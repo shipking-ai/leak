@@ -70,9 +70,9 @@ Known gaps: polling (no WebSocket push), no online rematch button, no reconnect/
 
 ## Controls / screenshots
 
-Round 2 visual pass: fighters rebuilt from the reference turntable (ROOK hood, mask, rune band, scarf and tendrils; CABLE cropped hi-vis jacket, grey hoodie, cargo pants, chunky boots, coil and lightning), two-tone hero shading with violet / white-blue rim and orange street kick, and a closer low-angle fight camera that pushes in on hits and Awakening.
+Round 3 visual pass: smooth material shading (roughness-based specular, hemisphere ambient, clear rim and wet fresnel, per-part ambient occlusion) replaces the cel look; comes with a filmy ACES grade, controlled bloom on neon and VFX only, FXAA plus sharpening, mirrors that reflect the real sky, puddles with rain ripples, contact shadows under the fighters, more rooftop props (railing, vents, cable trays, skylight, cabinet, antenna, rivets), a deeper skyline and a storm sky with a lightning bolt. ROOK's scarf now has four pointed tails and CABLE's head, face and shoulder shapes read better. The HUD and menu use thin geometric type, rounded glass panels and crisp gradient bars. Adaptive resolution never drops below native 1.0x scale.
 
 Final captures are in `shots/`:
-- `r2-menu-1440.png`, `r2-faceoff-1440.png`, `r2-hit-1440.png`, `r2-slam-1440.png`, `r2-awaken-1440.png`
-- `r2-menu-390.png`, `r2-faceoff-390.png`, `r2-hit-390.png`, `r2-awaken-390.png`
-- `online-room.png`, `online-fight-prod.png`
+- `r3-menu-1440.png`, `r3-fight-1440.png`
+- `r3-menu-390.png`, `r3-fight-390.png`
+- Round 2 archive: `r2-*.png`; online checks: `online-room.png`, `online-fight-prod.png`

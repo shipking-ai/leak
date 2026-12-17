@@ -13,7 +13,7 @@ export function buildArena(r: Renderer, a: ArenaAnimate) {
   const t = a.time;
   // ---------- Rooftop structure ----------
   // Rooftop slab thickness below the reflective plane
-  r.cube([0, -0.54, -2.8], [27, 0.94, 12.5], { color: [0.045, 0.06, 0.10], gloss: 0.2, rim: 0.7 });
+  r.cube([0, -0.54, -2.8], [27, 0.94, 12.5], { color: [0.010, 0.014, 0.026], gloss: 0.15, rim: 0.2 });
 
   // Back parapet wall with pillars and orange strip
   r.cube([0, 0.27, -4.9], [23.6, 0.54, 0.34], { color: concreteDark, gloss: 0.4 });
@@ -61,6 +61,13 @@ export function buildArena(r: Renderer, a: ArenaAnimate) {
     for (let i = 0; i < 4; i++) {
       r.cube([u.x + u.w / 2 + 0.012, 0.26 + i * (u.h - 0.36) / 4, u.z], [0.028, 0.05, u.d * 0.66], { color: metalDark, gloss: 0.3 });
     }
+    // panel seams and rivets (texture-free hard-surface detail)
+    r.cube([u.x, u.h * 0.5, u.z + u.d / 2 + 0.012], [0.03, u.h * 0.86, 0.02], { color: [0.035, 0.045, 0.065], gloss: 0.45 });
+    for (let k = 0; k < 6; k++) {
+      const rx = u.x - u.w * 0.44 + k * (u.w * 0.88 / 5);
+      r.sphere([rx, u.h - 0.06, u.z + u.d / 2 + 0.012], 0.028, { color: [0.17, 0.20, 0.26], gloss: 0.8 });
+      r.sphere([rx, 0.12, u.z + u.d / 2 + 0.012], 0.028, { color: [0.17, 0.20, 0.26], gloss: 0.8 });
+    }
     // top fan guard
     if (u.fan) {
       r.cube([u.x, u.h + 0.115, u.z], [u.w * 0.62, 0.03, u.d * 0.62], { color: [0.03, 0.04, 0.06], gloss: 0.3 });
@@ -84,6 +91,57 @@ export function buildArena(r: Renderer, a: ArenaAnimate) {
   r.capsule([6.4, 0.12, -4.15], [11.4, 0.12, -4.15], 0.07, { color: [0.08, 0.10, 0.14], gloss: 0.5 });
   r.cube([-1.0, 0.05, -4.15], [1.25, 0.10, 1.0], { color: [0.10, 0.13, 0.19], gloss: 0.45 });
   r.cube([-1.0, 0.115, -4.15], [1.1, 0.04, 0.86], { color: [0.16, 0.20, 0.28], gloss: 0.6 });
+
+  // ---------- Rooftop detail: railing, vents, cable trays, skylight, cabinet, antenna ----------
+  for (let i = 0; i < 13; i++) {
+    const x = -11.4 + i * 1.9;
+    r.capsule([x, 0.62, -4.66], [x, 1.12, -4.66], 0.028, { color: [0.09, 0.11, 0.15], gloss: 0.65 });
+  }
+  r.capsule([-11.4, 1.12, -4.66], [11.4, 1.12, -4.66], 0.034, { color: [0.11, 0.135, 0.18], gloss: 0.7 });
+  r.capsule([-11.4, 0.86, -4.66], [11.4, 0.86, -4.66], 0.022, { color: [0.085, 0.105, 0.145], gloss: 0.65 });
+  // vent stacks
+  for (const [vx, vz, vh] of [[-6.9, -3.0, 0.75], [6.8, -2.9, 0.62], [2.1, -4.0, 0.5], [-2.6, -4.05, 0.42]] as [number, number, number][]) {
+    r.capsule([vx, 0.02, vz], [vx, vh, vz], 0.15, { color: [0.085, 0.11, 0.155], gloss: 0.6 });
+    r.cone([vx, vh + 0.06, vz], [vx, vh + 0.34, vz], 0.30, { color: [0.12, 0.15, 0.21], gloss: 0.7 });
+    r.sphere([vx, vh + 0.04, vz], [0.36, 0.06, 0.36], { color: [0.05, 0.065, 0.09], gloss: 0.5 });
+  }
+  // cable trays along the parapet base
+  for (const side of [-1, 1]) {
+    const x0 = side * 3.0, x1 = side * 11.6;
+    r.cube([(x0 + x1) / 2, 0.44, -4.70], [Math.abs(x1 - x0), 0.05, 0.26], { color: [0.075, 0.095, 0.13], gloss: 0.55, rim: 0.9 });
+    for (let i = 0; i < 4; i++) {
+      r.capsule([x0, 0.39 + i * 0.035, -4.86], [x1, 0.39 + i * 0.035, -4.86], 0.028, { color: i % 2 ? [0.035, 0.04, 0.06] : [0.09, 0.07, 0.06], gloss: 0.45 });
+    }
+    for (let i = 0; i < 5; i++) {
+      const bx = x0 + side * (0.6 + i * 1.7);
+      r.cube([bx, 0.36, -4.74], [0.06, 0.28, 0.34], { color: metalDark, gloss: 0.5 });
+    }
+  }
+  // skylight glass box glowing softly from below
+  r.cube([-8.6, 0.16, -1.9], [2.3, 0.30, 1.35], { color: [0.06, 0.085, 0.13], gloss: 0.6 });
+  r.cube([-8.6, 0.315, -1.9], [2.05, 0.03, 1.12], { color: [0.9, 0.62, 0.36], matId: 1, intensity: 0.20 + 0.03 * Math.sin(t * 1.4) });
+  for (let i = 0; i < 4; i++) {
+    r.cube([-9.45 + i * 0.57, 0.34, -1.9], [0.05, 0.04, 1.16], { color: [0.12, 0.15, 0.20], gloss: 0.7 });
+  }
+  // electrical cabinet with panel line and rivets
+  r.cube([8.9, 0.62, -2.15], [1.15, 1.18, 0.62], { color: [0.095, 0.12, 0.17], gloss: 0.6, rim: 1.0 });
+  r.cube([8.9, 1.235, -2.15], [1.22, 0.06, 0.70], { color: [0.14, 0.17, 0.23], gloss: 0.68 });
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+    r.sphere([8.9 + sx * 0.48, 0.62 + sy * 0.48, -1.83], 0.045, { color: [0.2, 0.24, 0.3], gloss: 0.8 });
+  }
+  r.cube([8.9, 0.62, -1.835], [0.03, 0.98, 0.02], { color: [0.03, 0.04, 0.06], gloss: 0.4 });
+  r.cube([9.3, 0.78, -1.83], [0.10, 0.10, 0.03], { color: [1.6, 0.5, 0.2], matId: 1, intensity: 1.3 + 0.5 * Math.sin(t * 2.2) });
+  // antenna mast with guy wires
+  const mastX = -11.9, mastZ = -4.2;
+  r.capsule([mastX, 0.5, mastZ], [mastX, 6.2, mastZ], 0.06, { color: [0.08, 0.10, 0.14], gloss: 0.6 });
+  for (let i = 0; i < 3; i++) {
+    const ay = 4.2 + i * 0.72;
+    r.cube([mastX, ay, mastZ], [0.85 - i * 0.18, 0.04, 0.04], { color: [0.10, 0.13, 0.18], gloss: 0.65 });
+    r.cube([mastX, ay, mastZ], [0.04, 0.04, 0.85 - i * 0.18], { color: [0.10, 0.13, 0.18], gloss: 0.65 });
+  }
+  r.sphere([mastX, 6.24, mastZ], 0.075, { color: [2.2, 0.2, 0.14], matId: 1, intensity: 1.5 + 0.8 * Math.sin(t * 2.0) });
+  r.capsule([mastX, 5.6, mastZ], [mastX + 0.9, 0.6, mastZ + 0.2], 0.014, { color: [0.12, 0.14, 0.18], gloss: 0.5 });
+  r.capsule([mastX, 5.6, mastZ], [mastX - 0.3, 0.6, mastZ + 1.3], 0.014, { color: [0.12, 0.14, 0.18], gloss: 0.5 });
 
   // ---------- Distant city skyline ----------
   // Deterministic tower generator
@@ -116,6 +174,16 @@ export function buildArena(r: Renderer, a: ArenaAnimate) {
     const side = Math.min(1, Math.abs(x) / 20);
     const h = 15.6 + rnd() * 5.6 + side * 8.5;
     towers.push({ x, z, w, h, d, tone: rnd(), lit: 0.16 + rnd() * 0.2, cols: Math.max(6, Math.round(w * 1.45)), rows: Math.max(16, Math.round(h * 1.22)), style: Math.floor(rnd() * 3) });
+  }
+  // Deep background layer for skyline depth
+  for (let i = 0; i < 14; i++) {
+    const x = (rnd() * 2 - 1) * 85;
+    const z = -92 - rnd() * 22;
+    const w = 6.0 + rnd() * 5.0;
+    const d = 6.0 + rnd() * 4.0;
+    const side = Math.min(1, Math.abs(x) / 28);
+    const h = 22 + rnd() * 10 + side * 12;
+    towers.push({ x, z, w, h, d, tone: 0.1 + rnd() * 0.25, lit: 0.12 + rnd() * 0.16, cols: Math.max(6, Math.round(w * 1.1)), rows: Math.max(16, Math.round(h * 0.95)), style: 0 });
   }
   for (const tw of towers) {
     const baseR = 0.024 + tw.tone * 0.030;

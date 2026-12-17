@@ -82,7 +82,7 @@ const DEBUG_DPR = Math.max(0.25, Math.min(2, parseFloat(QUERY.get('dpr') ?? '') 
 function computeDpr(): number {
   if (DEBUG_DPR) return DEBUG_DPR;
   const raw = window.devicePixelRatio || 1;
-  return Math.min(dprCap, Math.max(0.75, raw));
+  return Math.min(dprCap, Math.max(1.0, raw));
 }
 
 function resize() {
@@ -474,9 +474,9 @@ function render(now: number) {
     awakenTint: tintCur, awakenAmt,
     shadows: [clamp(view.f[0].x, -11.5, 11.5), clamp(view.f[1].x, -11.5, 11.5)],
     shadowY: [clamp(view.f[0].rag?.joints.pelvis[2] ?? 0, -1.2, 1.2), clamp(view.f[1].rag?.joints.pelvis[2] ?? 0, -1.2, 1.2)],
-    exposure: 1.1,
-    bloom: 0.68 + finalBlow * 0.22 + zoom * 0.08,
-    saturation: 1.12 - finalBlow * 0.16,
+    exposure: 1.18,
+    bloom: 0.44 + finalBlow * 0.2 + zoom * 0.06,
+    saturation: 1.16 - finalBlow * 0.14,
     finalBlow, rain: 0.95, lights, groundGlow: 1.0,
   };
   renderer.begin();
@@ -503,7 +503,7 @@ function frame(now: number) {
   if (frameCount >= 30) {
     msValue = frameMsAcc / frameCount; worstMsValue = frameMsWorst; fpsValue = 1000 / msValue;
     frameMsAcc = 0; frameMsWorst = 0; frameCount = 0;
-    if (!DEBUG_DPR && msValue > 29 && dpr > 0.8) { lowPerfSamples++; if (lowPerfSamples >= 2) { dpr = Math.max(0.75, dpr - 0.2); dprCap = Math.min(dprCap, dpr); renderer.resize(window.innerWidth, window.innerHeight, dpr); lowPerfSamples = 0; } }
+    if (!DEBUG_DPR && msValue > 29 && dpr > 1.0) { lowPerfSamples++; if (lowPerfSamples >= 2) { dpr = Math.max(1.0, dpr - 0.25); dprCap = Math.min(dprCap, dpr); renderer.resize(window.innerWidth, window.innerHeight, dpr); lowPerfSamples = 0; } }
     else lowPerfSamples = 0;
   }
   void work;

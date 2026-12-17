@@ -8,6 +8,7 @@ export interface InstOpts {
   intensity?: number;
   gloss?: number;
   rim?: number;
+  ao?: number;
   rimColor?: Vec3;
   matId?: number;
   seed?: number;
@@ -54,7 +55,7 @@ export interface FrameEnv {
 }
 
 const MAX_LIGHTS = 10;
-const MAX_INSTANCES = 4500;
+const MAX_INSTANCES = 6500;
 const STRIDE = 32;
 const PARTICLE_MAX = 1400;
 const RAIN_COUNT = 1900;
@@ -72,7 +73,7 @@ const SKY_FS = `#version 300 es
 precision highp float;
 in vec2 vNdc;
 uniform vec3 uCamF, uCamR, uCamU;
-uniform float uAspect, uTan, uTime, uSkyFlash, uAwakenAmt;
+uniform float uAspect, uTan, uTime, uSkyFlash, uAwakenAmt, uMirror;
 uniform vec3 uAwakenTint;
 out vec4 o;
 float h21(vec2 p){ p = fract(p*vec2(123.34, 345.45)); p += dot(p, p+34.345); return fract(p.x*p.y); }
@@ -83,6 +84,8 @@ float vnoise(vec2 p){
 float fbm(vec2 p){ float a=0.5, s=0.0; for(int i=0;i<5;i++){ s+=a*vnoise(p); p=p*2.03+vec2(11.3,7.1); a*=0.5; } return s; }
 void main(){
   vec3 d = normalize(uCamF + uCamR*vNdc.x*uAspect*uTan + uCamU*vNdc.y*uTan);
+  // the reflection pass uses a mirrored camera: flip y so it samples the real upper sky
+  if(uMirror > 0.5) d.y = -d.y;
   float h = max(d.y, 0.0);
   vec3 zen = vec3(0.0025, 0.007, 0.032);
   vec3 mid = vec3(0.009, 0.028, 0.092);
@@ -94,13 +97,22 @@ void main(){
   col += vec3(1.0, 0.34, 0.16) * 0.115 * exp(-h*11.0) * (0.55 + 0.45*sin(az*2.0 + 0.7));
   col += vec3(0.95, 0.18, 0.55) * 0.12 * exp(-pow((d.x - 0.18)*2.6, 2.0) - h*7.0);
   col += vec3(0.08, 0.68, 0.95) * 0.14 * exp(-pow((d.x + 0.32)*2.2, 2.0) - h*8.0);
-  // storm clouds
-  vec2 cp = d.xz / (d.y + 0.22) * 1.35 + vec2(uTime*0.012, 0.0);
-  float c = fbm(cp*1.2);
-  float cl = smoothstep(0.42, 0.82, c + 0.2*fbm(cp*3.1 + 4.0));
-  vec3 cloudCol = mix(vec3(0.007, 0.016, 0.045), vec3(0.042, 0.075, 0.16), c);
-  cloudCol += uSkyFlash * vec3(0.55, 0.72, 1.25) * (0.18 + c*1.1);
-  col = mix(col, cloudCol, cl * smoothstep(0.0, 0.16, h) * 0.86);
+  // storm clouds with layered structure
+  vec2 cp = d.xz / (d.y + 0.20) * 1.15 + vec2(uTime*0.012, 0.0);
+  float c1 = fbm(cp*1.05);
+  float c2 = fbm(cp*2.7 + vec2(4.0, 2.0) + vec2(uTime*0.01, 0.0));
+  float c = c1*0.66 + c2*0.34;
+  float cl = smoothstep(0.43, 0.70, c);
+  float lit = smoothstep(0.36, 0.84, c + 0.35*(c2 - 0.5));
+  vec3 cloudCol = mix(vec3(0.008, 0.015, 0.040), vec3(0.070, 0.115, 0.235), lit);
+  cloudCol += uSkyFlash * vec3(0.55, 0.72, 1.25) * (0.22 + c*1.5);
+  col = mix(col, cloudCol, cl * smoothstep(0.0, 0.16, h) * 0.90);
+  // distant lightning bolt inside the storm when the flash fires
+  float elv = d.y;
+  float bx = -0.24 + 0.045*sin(elv*38.0 + uTime*2.5) + 0.03*sin(elv*97.0) + 0.035*sin(elv*17.0 + 1.0) + elv*0.10;
+  float bolt = smoothstep(0.016, 0.0, abs(az - bx)) * smoothstep(0.02, 0.09, elv) * smoothstep(0.46, 0.26, elv);
+  float br = smoothstep(0.012, 0.0, abs(az - bx - 0.11 - (elv - 0.24)*0.42)) * smoothstep(0.10, 0.18, elv) * smoothstep(0.34, 0.24, elv);
+  col += uSkyFlash * vec3(0.95, 1.10, 1.55) * (bolt + 0.45*br) * 2.4;
   // cold moon behind the storm
   float md = dot(d, normalize(vec3(-0.52, 0.46, -0.42)));
   float moon = smoothstep(0.99955, 0.99985, md);
@@ -115,7 +127,7 @@ void main(){
   // lightning sheet
   col += uSkyFlash * vec3(0.36, 0.50, 0.95) * (0.35 + cl*1.4) * smoothstep(-0.05, 0.2, h);
   // awakening tint
-  col = mix(col, col*0.55 + uAwakenTint * (0.18 + 0.45*exp(-h*3.5)), uAwakenAmt);
+  col = mix(col, col*0.62 + uAwakenTint * (0.10 + 0.30*exp(-h*3.5)), uAwakenAmt);
   // distant city haze just above the skyline
   col += vec3(0.10, 0.15, 0.36) * exp(-h*5.5) * 0.14;
   o = vec4(col, 1.0);
@@ -189,24 +201,28 @@ void main(){
     col = mix(col, uFogColor, fog*0.82);
     o = vec4(col, 1.0); return;
   }
-  vec3 base = vColor.rgb;
+  vec3 base = vColor.rgb * vColor.a;
   if(matId > 0.5 && matId < 1.5){
     col = base * max(vEmissive.w, 0.0001) + vEmissive.rgb * vEmissive.w;
   } else {
-    float ndl = dot(N, uSunDir);
     float hero = vExtra2.w;
-    float cel = mix(max(ndl, 0.0), floor(max(ndl, 0.0)*5.0 + 0.38)/5.0, 0.62);
-    vec3 amb = mix(vec3(0.035, 0.05, 0.12), vec3(0.12, 0.17, 0.30), N.y*0.5+0.5);
-    float key = smoothstep(0.08, 0.22, dot(N, normalize(vec3(0.26, 0.50, 0.82))));
-    vec3 diff;
-    if(hero > 0.5){
-      // two-tone cel hero shading: cool key from front-top, hard cast shadow side
-      float celH = smoothstep(-0.04, 0.05, ndl);
-      amb = mix(vec3(0.050, 0.058, 0.135), vec3(0.125, 0.15, 0.275), N.y*0.5+0.5);
-      diff = amb + vec3(0.50, 0.62, 0.95) * celH * 0.22 + vec3(0.66, 0.74, 0.95) * key * 0.44;
-    } else {
-      diff = amb + uSunColor * cel * 0.62;
-    }
+    float seed = vExtras.w;
+    float gloss = clamp(vExtras.x, 0.0, 1.0);
+    float rough = mix(0.90, 0.09, gloss);
+    // texture-free surface detail: fabric grain, brushed scratches, wet variation
+    float grain = h31(floor(vWorld * (hero > 0.5 ? 240.0 : 42.0)) + seed * 13.0);
+    float brush = sin(vWorld.y * 300.0 + vWorld.x * 23.0 + seed * 7.0) * sin(vWorld.y * 61.0 + vWorld.z * 37.0);
+    rough = clamp(rough + (grain - 0.5) * (gloss > 0.62 ? 0.10 : 0.16) + (gloss > 0.62 ? brush * 0.045 : 0.0), 0.05, 0.96);
+    float nv = max(dot(N, V), 0.0);
+    vec3 keyDir = normalize(vec3(0.26, 0.56, 0.80));
+    vec3 keyCol = vec3(0.72, 0.84, 1.0);
+    float kd = max(dot(N, keyDir), 0.0);
+    float backd = max(dot(N, uSunDir), 0.0);
+    // hemisphere ambient (cool sky above, warm street bounce below) + AO under faces
+    vec3 skyAmb = mix(vec3(0.020, 0.030, 0.062), vec3(0.085, 0.110, 0.205), N.y * 0.5 + 0.5);
+    vec3 bounce = vec3(0.075, 0.050, 0.045) * max(-N.y, 0.0);
+    vec3 diff = skyAmb + bounce + uSunColor * backd * (hero > 0.5 ? 0.26 : 0.42);
+    diff += keyCol * kd * (hero > 0.5 ? 0.78 : 0.22);
     for(int i=0;i<${MAX_LIGHTS};i++){
       if(i >= uLightCount) break;
       vec3 Lv = uLightPos[i].xyz - vWorld;
@@ -214,40 +230,48 @@ void main(){
       float att = clamp(1.0 - d / uLightPos[i].w, 0.0, 1.0);
       att *= att;
       float nl = max(dot(N, Lv/max(d, 0.001)), 0.0);
-      diff += uLightCol[i].rgb * (att * (0.22 + 0.78*nl));
+      diff += uLightCol[i].rgb * (att * (0.20 + 0.80*nl));
     }
     col = base * diff;
+    // warm orange kick from the street glow below
     if(hero > 0.5){
-      // warm orange kick light from the street glow below
-      float kick = dot(N, normalize(vec3(0.16, -0.60, 0.78)));
-      float kickCel = smoothstep(0.06, 0.30, kick) * (1.0 - 0.55*key);
-      col += (base * 0.9 + vec3(0.03, 0.013, 0.005)) * vec3(1.0, 0.32, 0.09) * kickCel * 0.24;
+      float kick = dot(N, normalize(vec3(0.12, -0.64, 0.76)));
+      float kc = smoothstep(0.0, 0.52, kick);
+      col += base * vec3(1.0, 0.36, 0.11) * kc * 0.34;
     }
-    // hard rim light: thin bright edge, violet or white-blue per hero, cold blue for props
-    float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), hero > 0.5 ? 3.4 : 3.1);
-    float rimSide = 0.30 + 0.70*clamp(dot(N, uSunDir)*0.5 + 0.62, 0.0, 1.0);
-    vec3 rimCol = (hero > 0.5) ? vExtra2.rgb : vec3(0.34, 0.52, 1.0);
-    float rimAmt = (hero > 0.5) ? (0.10*rim + 0.85*smoothstep(0.55, 0.86, rim)) : rim;
-    col += rimCol * rimAmt * rimSide * vExtras.y * 0.52;
-    // wet specular
-    vec3 H = normalize(V + uSunDir);
-    float spec = pow(max(dot(N, H), 0.0), 18.0 + vExtras.x*90.0) * vExtras.x;
-    col += uSunColor * spec * 0.35;
+    // specular: microfacet-style highlight, roughness from material gloss
+    float a = rough * rough; float a2 = a * a;
+    vec3 H = normalize(V + keyDir);
+    float ndh = max(dot(N, H), 0.0);
+    float dn = ndh * ndh * (a2 - 1.0) + 1.0;
+    float D = a2 / (3.14159 * dn * dn);
+    float fres = pow(1.0 - nv, 5.0);
+    float F = 0.04 + 0.96 * fres;
+    col += keyCol * (D * kd * F * (0.02 + 0.07 * gloss));
     for(int i=0;i<${MAX_LIGHTS};i++){
       if(i >= uLightCount) break;
       vec3 Lv = uLightPos[i].xyz - vWorld;
       float d = length(Lv);
-      float att = clamp(1.0 - d/uLightPos[i].w, 0.0, 1.0); att *= att;
+      float att = clamp(1.0 - d / uLightPos[i].w, 0.0, 1.0); att *= att;
+      float nl = max(dot(N, Lv/max(d, 0.001)), 0.0);
       vec3 H2 = normalize(V + Lv/max(d, 0.001));
-      col += uLightCol[i].rgb * pow(max(dot(N, H2), 0.0), 26.0) * att * vExtras.x * 0.35;
+      float ndh2 = max(dot(N, H2), 0.0);
+      float dn2 = ndh2 * ndh2 * (a2 - 1.0) + 1.0;
+      float D2 = a2 / (3.14159 * dn2 * dn2);
+      col += uLightCol[i].rgb * D2 * nl * att * F * (0.02 + 0.06 * gloss);
     }
+    // clear rim light for silhouette + wet fresnel sheen
+    vec3 rimCol = (hero > 0.5) ? vExtra2.rgb : vec3(0.34, 0.52, 1.0);
+    float rim = pow(1.0 - nv, 3.2) * (0.22 + 0.78 * clamp(backd * 0.8 + 0.45, 0.0, 1.0));
+    col += rimCol * rim * vExtras.y * (0.30 + 0.26 * gloss);
+    col += rimCol * fres * (0.04 + 0.12 * gloss * gloss);
     col += vEmissive.rgb * vEmissive.w;
     float fog = 1.0 - exp(-camDist * uFogDensity);
-    col = mix(col, uFogColor, fog*0.7);
+    col = mix(col, uFogColor, fog * 0.55);
   }
-  // awakening scene wash and lightning flash on lit things
-  col += uAwakenTint * uAwakenAmt * (0.06 + 0.14*max(dot(N, V), 0.0));
-  col += uSkyFlashCol * uSkyFlash * (0.10 + 0.3*max(N.y, 0.0));
+  // awakening wash and lightning flash (kept subtle so blacks stay deep)
+  col += uAwakenTint * uAwakenAmt * (0.03 + 0.09*max(dot(N, V), 0.0));
+  col += uSkyFlashCol * uSkyFlash * (0.06 + 0.22*max(N.y, 0.0));
   o = vec4(col, 1.0);
 }`;
 
@@ -281,11 +305,11 @@ void main(){
   vec2 tg = abs(fract(p*0.42 + 0.5) - 0.5) / fwidth(p*0.42);
   float grout = 1.0 - clamp(min(tg.x, tg.y), 0.0, 1.0);
   float grain = vnoise(p*17.0)*0.45 + vnoise(p*47.0)*0.25 + 0.3;
-  vec3 concrete = vec3(0.020, 0.028, 0.050) * (0.7 + 0.55*grain) * (1.0 - grout*0.5);
+  vec3 concrete = vec3(0.012, 0.017, 0.032) * (0.65 + 0.60*grain) * (1.0 - grout*0.6);
   // puddles: broad noise, concrete looks mostly damp with standing water patches
   float n = fbm(p*0.36 + vec2(3.1, 1.7));
-  float puddle = smoothstep(0.45, 0.64, n + 0.13*edge - 0.10*grout);
-  float wet = mix(0.16, 1.0, puddle);
+  float puddle = smoothstep(0.44, 0.56, n + 0.13*edge - 0.10*grout);
+  float wet = mix(0.12, 1.0, puddle);
   wet = mix(wet, 0.46, grout*0.6);
   // projected reflection
   vec2 uv = vClip.xy / vClip.w * 0.5 + 0.5;
@@ -299,33 +323,36 @@ void main(){
     vec2 d = rp - c + 0.5;
     float dist = length(d);
     float ring = sin((dist - t*0.85)*34.0) * smoothstep(0.09, 0.0, abs(dist - t*0.85)) * (1.0 - t);
-    ripple += normalize(d + 0.0001) * ring * 0.0030;
+    ripple += normalize(d + 0.0001) * ring * 0.0042;
     rp += 0.41;
   }
-  vec2 duv = uv + ripple * (0.3 + 1.1*puddle) + (vec2(vnoise(p*6.0), vnoise(p*6.0+9.0)) - 0.5) * 0.010 * puddle;
+  vec2 duv = uv + ripple * (0.3 + 1.1*puddle) + (vec2(vnoise(p*6.0), vnoise(p*6.0+9.0)) - 0.5) * 0.006 * puddle;
   vec3 refl = texture(uRefl, clamp(duv, vec2(0.002), vec2(0.998))).rgb;
-  vec3 refl2 = texture(uRefl, clamp(duv + vec2(0.004, 0.0), vec2(0.002), vec2(0.998))).rgb;
-  vec3 refl3 = texture(uRefl, clamp(duv - vec2(0.004, 0.0), vec2(0.002), vec2(0.998))).rgb;
-  refl = mix(refl, (refl + refl2 + refl3) / 3.0, 0.5);
+  vec3 refl2 = texture(uRefl, clamp(duv + vec2(0.003, 0.0), vec2(0.002), vec2(0.998))).rgb;
+  vec3 refl3 = texture(uRefl, clamp(duv - vec2(0.003, 0.0), vec2(0.002), vec2(0.998))).rgb;
+  refl = mix(refl, (refl + refl2 + refl3) / 3.0, 0.24);
   // fade mirror strength toward the camera's foreground so the wet concrete frames the fight
-  refl *= 0.28 + 0.72 * (1.0 - smoothstep(2.2, 5.8, p.y));
+  refl *= 0.55 + 0.45 * (1.0 - smoothstep(2.4, 5.6, p.y));
   float viewFres = pow(1.0 - clamp(normalize(uCamPos - vWorld).y, 0.0, 1.0), 2.0);
-  float reflectAmt = wet * (0.24 + 0.76*viewFres) * 0.92;
-  // fighters' contact shadows
+  float reflectAmt = wet * (0.42 + 0.58*viewFres) * 1.45;
+  // fighters' contact shadows: tight dark core plus soft falloff
   float sh = 1.0;
   for(int i=0;i<2;i++){
     vec2 sp = vec2(i==0 ? uShadows.x : uShadows.y, i==0 ? uShadows.z : uShadows.w);
-    vec2 q = (p - sp) / vec2(0.72, 0.42);
-    sh *= 1.0 - 0.82 * exp(-dot(q,q)*1.25);
+    vec2 q = (p - sp) / vec2(0.58, 0.30);
+    vec2 q2 = (p - sp) / vec2(1.15, 0.60);
+    sh *= 1.0 - clamp(0.86*exp(-dot(q,q)*1.7) + 0.32*exp(-dot(q2,q2)*1.2), 0.0, 0.94);
   }
+  sh = clamp(sh, 0.04, 1.0);
   // puddle rain sparkle
   float spark = step(0.9965, h21(floor(p*30.0) + floor(uTime*22.0))) * puddle;
-  vec3 base = concrete * (0.75 + 0.35*wet);
-  vec3 col = base * (0.42 + 0.58*sh);
+  vec3 base = concrete * (0.62 + 0.30*wet);
+  vec3 col = base * (0.40 + 0.60*sh);
   col += refl * reflectAmt * sh;
   // standing water reads slightly richer than damp concrete
-  col += refl * puddle * 0.10 * sh;
-  col += vec3(0.6, 0.8, 1.0) * spark * 0.45 * sh;
+  col += refl * puddle * 0.18 * sh;
+  col += vec3(0.03, 0.05, 0.11) * wet * (0.25 + 0.75*viewFres) * sh;
+  col += vec3(0.6, 0.8, 1.0) * spark * 0.7 * sh;
   // orange street glow seeping up through grates near edges
   float grate = smoothstep(0.035, 0.0, abs(abs(p.x) - 9.6)) * smoothstep(4.5, 0.5, abs(p.y));
   col += vec3(1.0, 0.42, 0.12) * grate * 0.45 * uGroundGlow;
@@ -337,8 +364,8 @@ void main(){
   col += vec3(0.10, 0.75, 1.0) * ring * 0.14 + vec3(0.9, 0.55, 0.1) * hazard * 0.08;
   // darken outside arena footprint
   col = mix(vec3(0.006, 0.009, 0.02), col, edge);
-  col += uAwakenTint * uAwakenAmt * (0.04 + 0.20*puddle) * sh;
-  col += vec3(0.25, 0.4, 0.8) * uSkyFlash * puddle * 0.22;
+  col += uAwakenTint * uAwakenAmt * (0.02 + 0.12*puddle) * sh;
+  col += vec3(0.25, 0.4, 0.8) * uSkyFlash * puddle * 0.18;
   o = vec4(col, 1.0);
 }`;
 
@@ -422,38 +449,66 @@ const COMPOSITE_FS = `#version 300 es
 precision highp float;
 in vec2 vUv;
 uniform sampler2D uScene, uBloom;
-uniform float uTime, uBloomAmt, uFlash, uExposure, uSaturation, uFinalBlow, uVignette;
+uniform vec2 uTexel;
+uniform float uTime, uBloomAmt, uFlash, uExposure, uSaturation, uFinalBlow, uVignette, uSharpen;
 uniform vec3 uFlashColor, uAwakenTint;
 uniform float uAwakenAmt;
 out vec4 o;
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
+float lum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+vec3 fxaa(vec2 uv){
+  vec3 rgbM = texture(uScene, uv).rgb;
+  float lM = lum(rgbM);
+  float lN = lum(texture(uScene, uv + vec2(0.0, uTexel.y)).rgb);
+  float lS = lum(texture(uScene, uv - vec2(0.0, uTexel.y)).rgb);
+  float lE = lum(texture(uScene, uv + vec2(uTexel.x, 0.0)).rgb);
+  float lW = lum(texture(uScene, uv - vec2(uTexel.x, 0.0)).rgb);
+  float lMin = min(lM, min(min(lN, lS), min(lE, lW)));
+  float lMax = max(lM, max(max(lN, lS), max(lE, lW)));
+  if(lMax - lMin < max(0.035, lMax * 0.125)) return rgbM;
+  vec2 dir = vec2(-((lN - lS)), (lE - lW));
+  float reduce = max((lN + lS) * 0.25, (lE + lW) * 0.25) * 0.125;
+  float rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + max(reduce, 0.0078125));
+  dir = clamp(dir * rcp, vec2(-8.0), vec2(8.0)) * uTexel;
+  vec3 rgbA = 0.5 * (texture(uScene, uv + dir * (1.0/3.0 - 0.5)).rgb + texture(uScene, uv + dir * (2.0/3.0 - 0.5)).rgb);
+  vec3 rgbB = rgbA * 0.5 + 0.25 * (texture(uScene, uv + dir * -0.5).rgb + texture(uScene, uv + dir * 0.5).rgb);
+  float lB = lum(rgbB);
+  if(lB < lMin || lB > lMax) return rgbA;
+  return mix(rgbA, rgbB, 0.5);
+}
 void main(){
   vec2 uv = vUv;
   vec2 cc = uv - 0.5;
   float r2 = dot(cc, cc);
-  float ab = 0.0012 + r2*0.004 + uFinalBlow*0.002;
-  vec3 scene;
-  scene.r = texture(uScene, uv + cc*ab).r;
-  scene.g = texture(uScene, uv).g;
-  scene.b = texture(uScene, uv - cc*ab).b;
+  vec3 scene = fxaa(uv);
+  // mild unsharp mask: keeps edges crisp when the render scale is below native
+  vec3 n = texture(uScene, uv + vec2(0.0, uTexel.y)).rgb;
+  vec3 s = texture(uScene, uv - vec2(0.0, uTexel.y)).rgb;
+  vec3 e = texture(uScene, uv + vec2(uTexel.x, 0.0)).rgb;
+  vec3 w = texture(uScene, uv - vec2(uTexel.x, 0.0)).rgb;
+  scene = max(scene + (scene - 0.25*(n + s + e + w)) * uSharpen, 0.0);
+  // very small chromatic punch
+  float ab = 0.0004 + r2 * 0.0016 + uFinalBlow * 0.0012;
+  scene.r = mix(scene.r, texture(uScene, uv + cc*ab).r, 0.7);
+  scene.b = mix(scene.b, texture(uScene, uv - cc*ab).b, 0.7);
   vec3 bloom = texture(uBloom, uv).rgb;
   vec3 col = scene + bloom * uBloomAmt;
-  col += uFlashColor * uFlash * (0.35 + 0.65*(1.0 - r2*1.4));
+  col += uFlashColor * uFlash * (0.22 + 0.42*(1.0 - r2*1.4));
   col *= uExposure;
   col = aces(col);
-  // filmic grade: cool shadows, crisp highlights
-  float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  // filmic grade: cool shadows, deep navy blacks, crisp highlights
+  float luma = lum(col);
   col = mix(vec3(luma), col, uSaturation);
-  col = mix(col, col*vec3(0.92, 0.98, 1.10), (1.0 - luma)*0.5);
-  col = mix(col, col + uAwakenTint * 0.10 * (0.3 + luma), uAwakenAmt);
-  // finisher crush
-  col = mix(col, vec3(luma)*vec3(0.75, 0.82, 1.15), uFinalBlow*0.25);
-  // vignette
-  float vig = smoothstep(0.84, 0.18, sqrt(r2) * (1.05 + uVignette*0.35));
-  col *= mix(1.0, vig, 0.72);
-  // grain
+  col = mix(col, col*vec3(0.88, 0.96, 1.12), (1.0 - luma) * 0.55);
+  col = mix(col, col + uAwakenTint * 0.07 * (0.3 + luma), uAwakenAmt);
+  col = mix(col, vec3(luma)*vec3(0.75, 0.82, 1.15), uFinalBlow * 0.22);
+  // contrast crush: keeps blacks deep navy rather than grey
+  col = pow(max(col, 0.0), vec3(1.10));
+  col = max(col - 0.012, 0.0) / 0.988;
+  float vig = smoothstep(0.88, 0.20, sqrt(r2) * (1.04 + uVignette * 0.3));
+  col *= mix(1.0, vig, 0.55);
   float g = fract(sin(dot(gl_FragCoord.xy + uTime*13.0, vec2(12.9898, 78.233))) * 43758.5453);
-  col += (g - 0.5) * 0.028;
+  col += (g - 0.5) * 0.010;
   col = pow(max(col, 0.0), vec3(1.0/2.2));
   o = vec4(col, 1.0);
 }`;
@@ -472,8 +527,8 @@ void main(){
   float z = mod(aSeed.y*26.0 - uCamPos.z + 6.0, 26.0) - 18.0 + uCamPos.z*0.3;
   float len = 0.55 + aSeed.w*0.9;
   vec3 p = vec3(x + y*0.085, y, z);
-  if(aSeed.w > 0.5){ p += vec3(-0.085, 1.42, 0.0) * len; }
-  vA = aSeed.w > 0.5 ? 0.05 : 0.38;
+  if(aSeed.w > 0.5){ p += vec3(-0.035, 0.95, 0.0) * len; }
+  vA = aSeed.w > 0.5 ? 0.012 : 0.30;
   gl_Position = uViewProj * vec4(p, 1.0);
 }`;
 }
@@ -524,7 +579,7 @@ function cubeMesh(): MeshData {
   return { pos, nrm, idx };
 }
 
-function sphereMesh(latSeg = 12, lonSeg = 18): MeshData {
+function sphereMesh(latSeg = 16, lonSeg = 22): MeshData {
   const pos: number[] = [], nrm: number[] = [], idx: number[] = [];
   for (let i = 0; i <= latSeg; i++) {
     const theta = (i / latSeg) * Math.PI;
@@ -545,9 +600,9 @@ function sphereMesh(latSeg = 12, lonSeg = 18): MeshData {
 }
 
 // Capsule geometry: radius 1, endpoints at y=0 and y=1 with hemispherical caps.
-function capsuleMesh(seg = 14): MeshData {
+function capsuleMesh(seg = 16): MeshData {
   const rings: { y: number; r: number; ny: number }[] = [];
-  const hemi = 4;
+  const hemi = 6;
   for (let i = 0; i <= hemi; i++) { const a = -Math.PI / 2 + (i / hemi) * (Math.PI / 2); rings.push({ y: Math.sin(a), r: Math.cos(a), ny: Math.sin(a) }); }
   for (let i = 0; i <= hemi; i++) { const a = (i / hemi) * (Math.PI / 2); rings.push({ y: 1 + Math.sin(a), r: Math.cos(a), ny: Math.sin(a) }); }
   const pos: number[] = [], nrm: number[] = [], idx: number[] = [];
@@ -568,7 +623,7 @@ function capsuleMesh(seg = 14): MeshData {
   return { pos, nrm, idx };
 }
 
-function coneMesh(seg = 18): MeshData {
+function coneMesh(seg = 24): MeshData {
   const pos: number[] = [], nrm: number[] = [], idx: number[] = [];
   // side
   for (let j = 0; j <= seg; j++) {
@@ -634,7 +689,7 @@ class Batch {
     if (this.count >= this.max) return;
     const b = this.buf, f = this.count * STRIDE;
     for (let i = 0; i < 16; i++) b[f + i] = m[i];
-    b[f + 16] = o.color[0]; b[f + 17] = o.color[1]; b[f + 18] = o.color[2]; b[f + 19] = 1;
+    b[f + 16] = o.color[0]; b[f + 17] = o.color[1]; b[f + 18] = o.color[2]; b[f + 19] = o.ao ?? 1;
     const ev = o.emissive ?? [0, 0, 0];
     const inten = o.intensity ?? (o.emissive ? 1 : o.matId === 1 ? 1 : 0);
     b[f + 20] = ev[0]; b[f + 21] = ev[1]; b[f + 22] = ev[2]; b[f + 23] = inten;
@@ -731,9 +786,9 @@ export class Renderer {
     // batches
     const cube = new Batch(gl, this.progInst, cubeMesh(), MAX_INSTANCES);
     cube.indices = 36;
-    const sphere = new Batch(gl, this.progInst, sphereMesh(), 3200); sphere.indices = 12 * 18 * 6;
-    const capsule = new Batch(gl, this.progInst, capsuleMesh(), 2600); capsule.indices = 14 * 8 * 6;
-    const cone = new Batch(gl, this.progInst, coneMesh(), 500); cone.indices = 18 * 6;
+    const sphere = new Batch(gl, this.progInst, sphereMesh(), 3200); sphere.indices = 16 * 22 * 6;
+    const capsule = new Batch(gl, this.progInst, capsuleMesh(), 2600); capsule.indices = 16 * 13 * 6;
+    const cone = new Batch(gl, this.progInst, coneMesh(), 500); cone.indices = 24 * 6;
     this.batches = { cube, sphere, capsule, cone };
     this.dummyVao = gl.createVertexArray()!;
     // ground quad
@@ -854,7 +909,7 @@ export class Renderer {
     gl.uniform1i(u('uLightCount'), n);
   }
 
-  private drawSky(vp: Mat4, camPos: Vec3, target: Vec3, env: FrameEnv, fov: number, aspect: number, roll = 0) {
+  private drawSky(vp: Mat4, camPos: Vec3, target: Vec3, env: FrameEnv, fov: number, aspect: number, roll = 0, mirror = false) {
     const gl = this.gl;
     gl.useProgram(this.progSky);
     gl.depthFunc(gl.LEQUAL);
@@ -872,6 +927,7 @@ export class Renderer {
     gl.uniform1f(this.uSky('uTime'), env.time);
     gl.uniform1f(this.uSky('uSkyFlash'), env.skyFlash);
     gl.uniform1f(this.uSky('uAwakenAmt'), env.awakenAmt);
+    gl.uniform1f(this.uSky('uMirror'), mirror ? 1 : 0);
     gl.uniform3fv(this.uSky('uAwakenTint'), env.awakenTint);
     gl.bindVertexArray(this.dummyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1006,7 +1062,7 @@ export class Renderer {
     gl.viewport(0, 0, this.reflT.w, this.reflT.h);
     gl.clearColor(0.01, 0.02, 0.05, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    this.drawSky(rVp, rEye, rTar, env, cam.fov, aspect, -(cam.roll ?? 0));
+    this.drawSky(rVp, rEye, rTar, env, cam.fov, aspect, -(cam.roll ?? 0), true);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
     this.drawInstances(rVp, rEye, env, true);
     this.drawRibbons(rVp, rEye);
@@ -1055,7 +1111,7 @@ export class Renderer {
     gl.useProgram(this.progBright);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.sceneT.tex);
     gl.uniform1i(this.uBright('uTex'), 0);
-    gl.uniform1f(this.uBright('uThreshold'), 0.72);
+    gl.uniform1f(this.uBright('uThreshold'), 0.90);
     gl.bindVertexArray(this.dummyVao); gl.drawArrays(gl.TRIANGLES, 0, 3);
     const blurPass = (src: Target, dst: Target, dx: number, dy: number) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
@@ -1066,10 +1122,10 @@ export class Renderer {
       gl.uniform2f(this.uBlur('uDir'), dx / dst.w, dy / dst.h);
       gl.bindVertexArray(this.dummyVao); gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
-    blurPass(this.bloomA, this.bloomB, 1, 0);
-    blurPass(this.bloomB, this.bloomA, 0, 1);
-    blurPass(this.bloomA, this.bloomB, 2.2, 0);
-    blurPass(this.bloomB, this.bloomA, 0, 2.2);
+    blurPass(this.bloomA, this.bloomB, 1.0, 0);
+    blurPass(this.bloomB, this.bloomA, 0, 1.0);
+    blurPass(this.bloomA, this.bloomB, 1.8, 0);
+    blurPass(this.bloomB, this.bloomA, 0, 1.8);
 
     // 4. composite to canvas
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -1081,6 +1137,8 @@ export class Renderer {
     gl.uniform1i(this.uComp('uScene'), 0); gl.uniform1i(this.uComp('uBloom'), 1);
     gl.uniform1f(this.uComp('uTime'), env.time);
     gl.uniform1f(this.uComp('uBloomAmt'), env.bloom);
+    gl.uniform2f(this.uComp('uTexel'), 1 / this.sceneT.w, 1 / this.sceneT.h);
+    gl.uniform1f(this.uComp('uSharpen'), 0.24);
     gl.uniform1f(this.uComp('uFlash'), env.flash);
     gl.uniform3fv(this.uComp('uFlashColor'), env.flashColor);
     gl.uniform1f(this.uComp('uExposure'), env.exposure);

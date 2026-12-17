@@ -17,7 +17,7 @@ export interface CharDims {
 }
 export const DIMS: [CharDims, CharDims] = [
   { hipY: 1.055, torso: 0.58, neck: 0.10, headOff: 0.19, headR: 0.155, upperArm: 0.48, foreArm: 0.48, thigh: 0.52, shin: 0.52, shoulderZ: 0.235, hipZ: 0.125, shoulderDrop: 0.06, bodyR: 0.145 },
-  { hipY: 0.86, torso: 0.56, neck: 0.10, headOff: 0.24, headR: 0.16, upperArm: 0.40, foreArm: 0.38, thigh: 0.42, shin: 0.42, shoulderZ: 0.36, hipZ: 0.215, shoulderDrop: 0.07, bodyR: 0.19 },
+  { hipY: 0.86, torso: 0.56, neck: 0.14, headOff: 0.28, headR: 0.16, upperArm: 0.40, foreArm: 0.38, thigh: 0.42, shin: 0.42, shoulderZ: 0.36, hipZ: 0.215, shoulderDrop: 0.07, bodyR: 0.19 },
 ];
 
 // 11 pose parameters + root vertical offset. Angles are absolute, measured from straight down, positive forward.
