@@ -1,0 +1,389 @@
+// Plain DOM/CSS menus, HUD, announcements and touch controls. No framework.
+import { MatchState, AWAKEN_TICKS } from './sim';
+import { CHAR_NAMES, CHAR_TAGS } from './game/moves';
+
+export interface UIActions {
+  onStartAI(): void;
+  onStartLocal(): void;
+  onOpenOnline(): void;
+  onCreateRoom(): void;
+  onJoinRoom(code: string): void;
+  onCancelRoom(): void;
+  onRematch(): void;
+  onMenu(): void;
+  onToggleSound(): void;
+}
+
+export interface HudInfo { online?: { ping: number; status: string } | null; }
+
+const TEMPLATE = `
+<div class="fight-fx" id="fight-fx"></div>
+
+<!-- ============ MAIN MENU ============ -->
+<section class="screen menu" id="menu">
+  <div class="menu-top">
+    <span class="brandmark">LEAK <em>//</em> ROOFTOP PROTOCOL</span>
+    <span class="meta">ROOF 07 · 02:41 AM · STORM WARNING · BUILD 0.1</span>
+  </div>
+  <div class="menu-main">
+    <div class="hero">
+      <div class="kicker">RAIN CITY BATTLEGROUNDS</div>
+      <div class="logo-wrap"><h1 class="logo" data-text="LEAK">LEAK</h1></div>
+      <div class="logo-slash"></div>
+      <p class="tagline">Two fighters. One rooftop. <b>No dry ground.</b></p>
+      <div class="mode-row">
+        <button class="btn-mode primary" id="btn-ai"><span class="big">ARCADE // VS AI</span><small>ONE PLAYER · NORMAL AI</small></button>
+        <button class="btn-mode secondary" id="btn-local"><span class="big">LOCAL // 2P</span><small>ONE KEYBOARD · NO MERCY</small></button>
+        <button class="btn-mode online" id="btn-online"><span class="big">ONLINE // 1V1</span><small>ROOM CODES · REFEREE</small><span class="tag">LIVE</span></button>
+      </div>
+    </div>
+    <div class="fighters">
+      <article class="fc rook">
+        <div class="emblem rook-e"></div>
+        <div class="fc-head"><span class="fc-num">01</span><span class="fc-name">ROOK</span><span class="fc-tag">SHADOW // VIOLET</span></div>
+        <p class="fc-desc">Lean hooded street fighter in dark techwear. Fast light chains, shadow-step dash, tendril launcher. His Awakening turns the arena violet with living shadow arms.</p>
+        <div class="fc-stats">
+          <span class="stat-label">SPEED</span><span class="stat-bar"><i style="width:92%"></i></span>
+          <span class="stat-label">POWER</span><span class="stat-bar"><i style="width:62%"></i></span>
+          <span class="stat-label">REACH</span><span class="stat-bar"><i style="width:86%"></i></span>
+          <span class="stat-label">WEIGHT</span><span class="stat-bar"><i style="width:40%"></i></span>
+        </div>
+      </article>
+      <div class="vs">VS</div>
+      <article class="fc cable">
+        <div class="emblem cable-e"></div>
+        <div class="fc-head"><span class="fc-num">02</span><span class="fc-name">CABLE</span><span class="fc-tag">STORM // WHITE-BLUE</span></div>
+        <p class="fc-desc">Stocky hi-vis brawler with a coil of cable over one shoulder. Heavy hooks, a slow earth-shaking slam, and white-blue lightning that never stands still.</p>
+        <div class="fc-stats">
+          <span class="stat-label">SPEED</span><span class="stat-bar"><i style="width:52%"></i></span>
+          <span class="stat-label">POWER</span><span class="stat-bar"><i style="width:96%"></i></span>
+          <span class="stat-label">REACH</span><span class="stat-bar"><i style="width:58%"></i></span>
+          <span class="stat-label">WEIGHT</span><span class="stat-bar"><i style="width:88%"></i></span>
+        </div>
+      </article>
+    </div>
+  </div>
+  <div class="menu-foot">
+    <div class="keyrow">
+      <span class="keygroup"><b>P1</b><kbd>A</kbd><kbd>D</kbd> MOVE <kbd>J</kbd> LIGHT <kbd>K</kbd> HEAVY <kbd>L</kbd> DASH <kbd>S</kbd> BLOCK/PARRY <kbd>Q</kbd> AWAKEN <kbd>E</kbd> BREAKER</span>
+      <span class="keygroup tc"><b>P2</b><kbd>←</kbd><kbd>→</kbd> MOVE <kbd>1</kbd> LIGHT <kbd>2</kbd> HEAVY <kbd>3</kbd> DASH <kbd>↓</kbd> BLOCK <kbd>4</kbd> AWAKEN <kbd>5</kbd> BREAKER</span>
+    </div>
+    <div class="foot-right"><button class="btn-mini" id="menu-sound">SOUND: ON</button><span>CUSTOM WEBGL2 ENGINE · PROCEDURAL EVERYTHING</span></div>
+  </div>
+</section>
+
+<!-- ============ ONLINE PANEL ============ -->
+<div class="overlay hidden" id="online-panel">
+  <div class="panel">
+    <button class="panel-close" id="online-close" aria-label="Close">ESC / CLOSE ✕</button>
+    <h2>ONLINE // 1V1</h2>
+    <p class="lede">Open a room and send the 5-character code to a friend. The rooftop referee runs the fight on the server and decides every hit. You are ROOK; your challenger is CABLE.</p>
+    <div class="online-grid">
+      <div class="online-box">
+        <h3>CREATE ROOM</h3>
+        <p>Host a private rooftop. You fight as ROOK.</p>
+        <button class="btn-main" id="btn-create-room">OPEN ROOM</button>
+      </div>
+      <div class="online-box">
+        <h3>JOIN ROOM</h3>
+        <p>Enter a friend's code. You fight as CABLE.</p>
+        <input class="code-input" id="room-code-input" maxlength="5" placeholder="CODE" autocapitalize="characters" autocomplete="off" spellcheck="false" inputmode="text" />
+        <button class="btn-main alt" id="btn-join-room">JOIN ROOM</button>
+      </div>
+    </div>
+    <div class="online-status" id="online-status">Create a room or enter a code to connect.</div>
+    <div class="wait-box hidden" id="wait-box">
+      <div class="room-code-big" id="room-code-big">-----</div>
+      <button class="btn-mini" id="btn-copy-code">COPY ROOM CODE</button>
+      <p id="wait-text">WAITING FOR CHALLENGER…</p>
+    </div>
+  </div>
+</div>
+
+<!-- ============ FIGHT HUD ============ -->
+<div class="hud hidden" id="hud">
+  <div class="fpanel p1" id="hud-p1">
+    <div class="fpanel-top">
+      <span class="fname" id="name-p1">ROOK</span><span class="ftag" id="tag-p1">SHADOW // VIOLET</span>
+      <span class="pips" id="pips-p1"><i class="pip"></i><i class="pip"></i></span>
+    </div>
+    <div class="hp-track"><div class="hp-lag" id="lag-p1"></div><div class="hp-fill" id="hp-p1"></div><div class="hp-shine"></div><span class="hp-num" id="hpnum-p1">100</span></div>
+    <div class="aw-row"><span class="aw-label" id="awlabel-p1">AWAKENING 0%</span><div class="aw-track" id="awtrack-p1"><div class="aw-fill" id="aw-p1"></div></div></div>
+  </div>
+  <div class="center-hud">
+    <div class="timer" id="timer">60</div>
+    <div class="round-label" id="round-label">ROUND 1 // FIRST TO 2</div>
+    <div class="hud-tools"><button id="hud-sound" aria-label="Toggle sound">♪ ON</button><button id="hud-exit" aria-label="Exit to menu">EXIT</button></div>
+  </div>
+  <div class="fpanel p2" id="hud-p2">
+    <div class="fpanel-top">
+      <span class="fname" id="name-p2">CABLE</span><span class="ftag" id="tag-p2">STORM // WHITE-BLUE</span>
+      <span class="pips" id="pips-p2"><i class="pip"></i><i class="pip"></i></span>
+    </div>
+    <div class="hp-track"><div class="hp-lag" id="lag-p2"></div><div class="hp-fill" id="hp-p2"></div><div class="hp-shine"></div><span class="hp-num" id="hpnum-p2">100</span></div>
+    <div class="aw-row"><span class="aw-label" id="awlabel-p2">AWAKENING 0%</span><div class="aw-track" id="awtrack-p2"><div class="aw-fill" id="aw-p2"></div></div></div>
+  </div>
+  <div class="net-pill hidden" id="net-pill">ONLINE</div>
+</div>
+
+<div class="combo p1" id="combo-p1"><span class="combo-hits" id="combo-hits-p1">2 HITS</span><span class="combo-dmg" id="combo-dmg-p1">0 DMG</span></div>
+<div class="combo p2" id="combo-p2"><span class="combo-hits" id="combo-hits-p2">2 HITS</span><span class="combo-dmg" id="combo-dmg-p2">0 DMG</span></div>
+
+<div class="announce" id="announce"><div class="ann-main" id="ann-main"></div><div class="ann-sub" id="ann-sub"></div></div>
+<div class="toast" id="toast"></div>
+
+<!-- ============ RESULT ============ -->
+<div class="overlay hidden" id="result">
+  <div class="panel result-card">
+    <div class="result-kicker" id="result-kicker">MATCH COMPLETE</div>
+    <h2 class="result-title" id="result-title">ROOK WINS</h2>
+    <p class="result-sub" id="result-sub">2 – 0 · ROOFTOP 07</p>
+    <div class="result-btns">
+      <button class="btn-main" id="btn-rematch">REMATCH</button>
+      <button class="btn-main ghost" id="btn-result-menu">MAIN MENU</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ TOUCH CONTROLS ============ -->
+<div class="touch-layer" id="touch">
+  <div class="stick" id="stick" aria-label="Move joystick"><div class="stick-ring"></div><div class="stick-knob" id="stick-knob"></div><span class="stick-label">MOVE</span></div>
+  <div class="pad">
+    <button class="tbtn t-awaken" data-t="awaken" aria-label="Awakening">AWAKEN</button>
+    <button class="tbtn t-dash" data-t="dash" aria-label="Dash">DASH</button>
+    <button class="tbtn t-light" data-t="light" aria-label="Light attack">LIGHT</button>
+    <button class="tbtn t-break" data-t="break" aria-label="Combo breaker">BREAK</button>
+    <button class="tbtn t-block" data-t="block" aria-label="Block and parry">BLOCK</button>
+    <button class="tbtn t-heavy" data-t="heavy" aria-label="Heavy attack">HEAVY</button>
+  </div>
+</div>
+`;
+
+export class UI {
+  root: HTMLElement;
+  private actions: UIActions;
+  private $ = <T extends HTMLElement>(id: string) => this.root.querySelector('#' + id) as T;
+  private menu!: HTMLElement; private hud!: HTMLElement; private fightFx!: HTMLElement;
+  private onlinePanel!: HTMLElement; private result!: HTMLElement;
+  private announceEl!: HTMLElement; private annMain!: HTMLElement; private annSub!: HTMLElement;
+  private toastEl!: HTMLElement; private netPill!: HTMLElement; private touch!: HTMLElement;
+  private onlineStatus!: HTMLElement; private waitBox!: HTMLElement; private roomCodeBig!: HTMLElement;
+  private waitText!: HTMLElement; private btnCreate!: HTMLButtonElement; private btnJoin!: HTMLButtonElement; private codeInput!: HTMLInputElement;
+  private annTimer = 0; private toastTimer = 0;
+  private lag: [number, number] = [100, 100];
+  private lagHold: [number, number] = [0, 0];
+  private lastFrame = 0;
+  private last = { hp: [-1, -1], aw: [-1, -1], timer: -1, round: -1, combo: [-1, -1], comboDmg: [-1, -1], awake: [-1, -1], pips: [-1, -1], hpnum: [-1, -1], online: '' };
+  private soundMuted = false;
+  onlineOpen = false;
+
+  constructor(root: HTMLElement, actions: UIActions) {
+    this.root = root; this.actions = actions;
+    root.innerHTML = TEMPLATE;
+    this.menu = this.$('menu'); this.hud = this.$('hud'); this.fightFx = this.$('fight-fx');
+    this.onlinePanel = this.$('online-panel'); this.result = this.$('result');
+    this.announceEl = this.$('announce'); this.annMain = this.$('ann-main'); this.annSub = this.$('ann-sub');
+    this.toastEl = this.$('toast'); this.netPill = this.$('net-pill'); this.touch = this.$('touch');
+    this.onlineStatus = this.$('online-status'); this.waitBox = this.$('wait-box'); this.roomCodeBig = this.$('room-code-big');
+    this.waitText = this.$('wait-text'); this.btnCreate = this.$('btn-create-room') as HTMLButtonElement; this.btnJoin = this.$('btn-join-room') as HTMLButtonElement;
+    this.codeInput = this.$('room-code-input') as HTMLInputElement;
+    this.$('btn-ai').addEventListener('click', () => this.actions.onStartAI());
+    this.$('btn-local').addEventListener('click', () => this.actions.onStartLocal());
+    this.$('btn-online').addEventListener('click', () => this.actions.onOpenOnline());
+    this.$('online-close').addEventListener('click', () => this.actions.onCancelRoom());
+    this.btnCreate.addEventListener('click', () => this.actions.onCreateRoom());
+    this.btnJoin.addEventListener('click', () => this.submitJoin());
+    this.codeInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') this.submitJoin(); });
+    this.codeInput.addEventListener('input', () => { this.codeInput.value = this.codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); });
+    this.$('btn-copy-code').addEventListener('click', () => this.copyCode());
+    this.$('hud-sound').addEventListener('click', () => this.actions.onToggleSound());
+    this.$('menu-sound').addEventListener('click', () => this.actions.onToggleSound());
+    this.$('hud-exit').addEventListener('click', () => this.actions.onMenu());
+    this.$('btn-rematch').addEventListener('click', () => this.actions.onRematch());
+    this.$('btn-result-menu').addEventListener('click', () => this.actions.onMenu());
+    this.$('online-panel').addEventListener('pointerdown', (e) => { e.stopPropagation(); });
+  }
+
+  private submitJoin() {
+    const code = this.codeInput.value.trim().toUpperCase();
+    if (code.length < 4) { this.setOnlineStatus('Enter a 4–5 character room code.', 'err'); return; }
+    this.actions.onJoinRoom(code);
+  }
+
+  private copyCode() {
+    const code = this.roomCodeBig.textContent ?? '';
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).then(() => { this.waitText.textContent = 'CODE COPIED · WAITING FOR CHALLENGER…'; }).catch(() => {});
+  }
+
+  showMenu() {
+    this.menu.classList.remove('hidden');
+    this.hud.classList.add('hidden');
+    this.fightFx.classList.remove('on');
+    this.result.classList.add('hidden');
+    this.touch.classList.remove('on');
+    this.hideAnnounce(); this.hideCombos();
+  }
+  showFight() {
+    this.menu.classList.add('hidden');
+    this.onlinePanel.classList.add('hidden'); this.onlineOpen = false;
+    this.result.classList.add('hidden');
+    this.hud.classList.remove('hidden');
+    this.fightFx.classList.add('on');
+  }
+  openOnlinePanel() {
+    this.onlineOpen = true;
+    this.onlinePanel.classList.remove('hidden');
+    this.waitBox.classList.add('hidden');
+    this.btnCreate.disabled = false; this.btnJoin.disabled = false;
+    this.setOnlineStatus('Create a room or enter a code to connect.', '');
+    setTimeout(() => { if (this.onlineOpen) this.codeInput.focus(); }, 100);
+  }
+  closeOnlinePanel() { this.onlineOpen = false; this.onlinePanel.classList.add('hidden'); }
+  setOnlineStatus(text: string, cls: 'ok' | 'err' | '' = '', waitingCode?: string) {
+    this.onlineStatus.textContent = text;
+    this.onlineStatus.className = 'online-status ' + cls;
+    if (waitingCode) {
+      this.waitBox.classList.remove('hidden');
+      this.roomCodeBig.textContent = waitingCode;
+      this.waitText.textContent = 'WAITING FOR CHALLENGER…';
+      this.btnCreate.disabled = true;
+    } else if (waitingCode === '') {
+      this.waitBox.classList.add('hidden');
+      this.btnCreate.disabled = false; this.btnJoin.disabled = false;
+    }
+  }
+  resetOnlineForm() {
+    this.waitBox.classList.add('hidden');
+    this.btnCreate.disabled = false; this.btnJoin.disabled = false;
+    this.codeInput.value = '';
+  }
+  setTouchVisible(on: boolean) { this.touch.classList.toggle('on', on); }
+  bumpOnline() {}
+
+  setSound(muted: boolean) {
+    this.soundMuted = muted;
+    this.$('menu-sound').textContent = muted ? 'SOUND: OFF' : 'SOUND: ON';
+    this.$('hud-sound').textContent = muted ? '♪ OFF' : '♪ ON';
+  }
+
+  announce(main: string, sub: string, cls: string, holdMs: number) {
+    this.annMain.textContent = main;
+    this.annMain.className = 'ann-main ' + cls;
+    this.annSub.textContent = sub;
+    this.announceEl.classList.remove('show');
+    void this.announceEl.offsetWidth;
+    this.announceEl.classList.add('show');
+    window.clearTimeout(this.annTimer);
+    if (holdMs > 0) this.annTimer = window.setTimeout(() => this.announceEl.classList.remove('show'), holdMs);
+  }
+  hideAnnounce() { window.clearTimeout(this.annTimer); this.announceEl.classList.remove('show'); }
+  toast(text: string, cls = '', ms = 900) {
+    this.toastEl.textContent = text;
+    this.toastEl.className = 'toast ' + cls;
+    void this.toastEl.offsetWidth;
+    this.toastEl.classList.add('show');
+    window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('show'), ms);
+  }
+  hideCombos() {
+    this.$('combo-p1').classList.remove('show'); this.$('combo-p2').classList.remove('show');
+  }
+  showResult(winner: number, names: [string, string], online: boolean, detail: string) {
+    const title = this.$('result-title');
+    title.textContent = winner === 0 ? names[0] + ' WINS' : names[1] + ' WINS';
+    title.className = 'result-title' + (winner === 1 ? ' cable-win' : '');
+    this.$('result-kicker').textContent = online ? 'ONLINE MATCH COMPLETE' : 'MATCH COMPLETE';
+    this.$('result-sub').textContent = detail;
+    const rematch = this.$('btn-rematch') as HTMLButtonElement;
+    rematch.style.display = online ? 'none' : '';
+    this.hideAnnounce();
+    this.result.classList.remove('hidden');
+    this.touch.classList.remove('on');
+  }
+
+  updateHUD(st: MatchState, info: HudInfo = {}) {
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - this.lastFrame) / 1000 || 0.016);
+    this.lastFrame = now;
+    for (let i = 0; i < 2; i++) {
+      const f = st.f[i], p = i === 0 ? 'p1' : 'p2';
+      // pips
+      if (this.last.pips[i] !== f.roundsWon) {
+        this.last.pips[i] = f.roundsWon;
+        const pips = this.root.querySelectorAll(`#pips-${p} .pip`);
+        pips.forEach((el, k) => el.classList.toggle('on', k < f.roundsWon));
+      }
+      // health lag bar
+      if (f.hp < this.lag[i] - 0.01) { this.lagHold[i] -= dt; if (this.lagHold[i] <= 0) this.lag[i] = Math.max(f.hp, this.lag[i] - dt * 46); }
+      else { this.lag[i] = f.hp; this.lagHold[i] = 0.32; }
+      const hp = Math.round(Math.max(0, f.hp) * 10) / 10;
+      if (this.last.hp[i] !== hp) {
+        this.last.hp[i] = hp;
+        this.$('hp-' + p).style.width = hp + '%';
+        this.$('lag-' + p).style.width = Math.max(hp, this.lag[i]).toFixed(1) + '%';
+        const num = Math.ceil(f.hp);
+        if (this.last.hpnum[i] !== num) { this.last.hpnum[i] = num; this.$('hpnum-' + p).textContent = String(num); }
+      } else {
+        this.$('lag-' + p).style.width = Math.max(hp, this.lag[i]).toFixed(1) + '%';
+      }
+      // awakening
+      const active = f.awakenTicks > 0;
+      const awVal = active ? (f.awakenTicks / AWAKEN_TICKS) * 100 : f.meter;
+      const awRound = Math.round(awVal * 10) / 10;
+      const awMode = active ? 2 : f.meter >= 100 ? 1 : 0;
+      if (this.last.aw[i] !== awRound || this.last.awake[i] !== awMode) {
+        this.last.aw[i] = awRound; this.last.awake[i] = awMode;
+        this.$('aw-' + p).style.width = Math.max(0, Math.min(100, awVal)).toFixed(1) + '%';
+        const track = this.$('awtrack-' + p);
+        track.classList.toggle('full', !active && f.meter >= 100);
+        track.classList.toggle('active', active);
+        const label = active ? 'AWAKENED' : f.meter >= 100 ? 'AWAKENING READY' : `AWAKENING ${Math.floor(f.meter)}%`;
+        const lbl = this.$('awlabel-' + p);
+        if (lbl.textContent !== label) lbl.textContent = label;
+      }
+      // combo
+      const showCombo = f.combo >= 2 && (f.state === 'hit' || f.state === 'ragdoll');
+      if (this.last.combo[i] !== f.combo || this.last.comboDmg[i] !== f.comboDmg) {
+        this.last.combo[i] = f.combo; this.last.comboDmg[i] = f.comboDmg;
+        const el = this.$('combo-' + p);
+        el.classList.toggle('show', showCombo);
+        this.$('combo-hits-' + p).textContent = `${f.combo} HIT${f.combo === 1 ? '' : 'S'}`;
+        this.$('combo-dmg-' + p).textContent = `${f.comboDmg} DMG`;
+      } else if (!showCombo) {
+        this.$('combo-' + p).classList.remove('show');
+      }
+    }
+    const secs = Math.max(0, Math.ceil(st.timer / 60));
+    if (this.last.timer !== secs) {
+      this.last.timer = secs;
+      const t = this.$('timer'); t.textContent = String(secs).padStart(2, '0'); t.classList.toggle('low', secs <= 10);
+    }
+    if (this.last.round !== st.round) {
+      this.last.round = st.round;
+      this.$('round-label').textContent = `ROUND ${st.round} // FIRST TO 2`;
+    }
+    const netKey = info.online ? `${info.online.status}|${Math.round(info.online.ping)}` : '';
+    if (this.last.online !== netKey) {
+      this.last.online = netKey;
+      if (info.online) {
+        this.netPill.classList.remove('hidden');
+        this.netPill.textContent = `ONLINE · ${info.online.status} · ${Math.round(info.online.ping)} MS`;
+        this.netPill.classList.toggle('bad', info.online.ping > 180 || info.online.status !== 'LIVE');
+      } else {
+        this.netPill.classList.add('hidden');
+      }
+    }
+  }
+
+  setFighterNames(p1: string, p2: string) {
+    this.$('name-p1').textContent = p1; this.$('tag-p1').textContent = CHAR_TAGS[p1 === 'ROOK' ? 0 : 1];
+    this.$('name-p2').textContent = p2; this.$('tag-p2').textContent = CHAR_TAGS[p2 === 'ROOK' ? 0 : 1];
+  }
+  resetHudCache() {
+    this.last.hp = [-1, -1]; this.last.aw = [-1, -1]; this.last.timer = -1; this.last.round = -1; this.last.combo = [-1, -1]; this.last.awake = [-1, -1]; this.last.pips = [-1, -1]; this.last.hpnum = [-1, -1]; this.last.online = '';
+    this.lag = [100, 100]; this.lagHold = [0, 0]; this.lastFrame = performance.now();
+    this.last.comboDmg = [-1, -1];
+  }
+  sfxButton() { return this.soundMuted; }
+  hideResult() { this.result.classList.add('hidden'); }
+}

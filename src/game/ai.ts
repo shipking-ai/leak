@@ -1,0 +1,77 @@
+// Lightweight fighting-game AI. It reads the public match state and returns an input mask for one tick.
+import { CHAIN, MOVES } from './moves';
+import { IN_AWAKEN, IN_BLOCK, IN_BREAK, IN_DASH, IN_HEAVY, IN_LEFT, IN_LIGHT, IN_RIGHT, MatchState } from '../sim';
+
+interface AIParams { block: number; parry: number; chain: number; aggro: number; special: number; breaker: number; dash: number; }
+
+const LEVELS: AIParams[] = [
+  { block: 0.022, parry: 0.004, chain: 0.07, aggro: 0.065, special: 0.06, breaker: 0.16, dash: 0.012 },
+  { block: 0.042, parry: 0.013, chain: 0.13, aggro: 0.11, special: 0.09, breaker: 0.34, dash: 0.025 },
+  { block: 0.065, parry: 0.024, chain: 0.22, aggro: 0.16, special: 0.13, breaker: 0.6, dash: 0.04 },
+];
+
+export class AIController {
+  params: AIParams;
+  constructor(level = 1) { this.params = LEVELS[level] ?? LEVELS[1]; }
+
+  think(st: MatchState, meIdx: number): number {
+    if (st.phase !== 'fight') return 0;
+    const me = st.f[meIdx], opp = st.f[1 - meIdx];
+    const p = this.params;
+    if (me.rag || me.state === 'getup') return 0;
+    const dx = opp.x - me.x;
+    const dist = Math.abs(dx);
+    const dir = dx >= 0 ? IN_RIGHT : IN_LEFT;
+    const back = dx >= 0 ? IN_LEFT : IN_RIGHT;
+
+    // Escape long combos with a breaker when meter allows.
+    if (me.state === 'hit' && me.meter >= 50 && me.combo >= 1 && Math.random() < p.breaker * 0.045) return IN_BREAK;
+
+    // Awakening when it is safe.
+    if (me.meter >= 100 && me.awakenTicks <= 0 && (me.state === 'idle' || me.state === 'block')) {
+      if (dist > 1.8 || Math.random() < 0.05) return IN_AWAKEN;
+    }
+
+    const oppMove = opp.attack ? MOVES[opp.char][opp.attack] : null;
+    const threat = opp.state === 'attack' && oppMove !== null && opp.attackTicks <= oppMove.startup + oppMove.active && dist < oppMove.range + 0.55;
+    if (threat && me.state !== 'attack' && me.state !== 'ragdoll' && me.invuln <= 0) {
+      // Fresh block press near the active frames can become a parry.
+      if (me.state !== 'block' && opp.attackTicks >= oppMove!.startup - 3 && Math.random() < p.parry * 2.2) return IN_BLOCK;
+      if (me.state === 'block' || Math.random() < p.block) {
+        // Occasionally shadow-step out of slow heavy wind-ups instead of blocking.
+        if (oppMove!.heavy && me.dashCd <= 0 && Math.random() < 0.035) return back | IN_DASH;
+        return IN_BLOCK;
+      }
+    }
+    if (me.state === 'block' && threat) return IN_BLOCK;
+
+    if (me.state === 'attack' && me.attack) {
+      const mv = MOVES[me.char][me.attack];
+      if (CHAIN[me.attack] && !me.chainQueued && me.attackTicks >= mv.startup - 1 && me.hitDone && Math.random() < p.chain) return IN_LIGHT;
+      return 0;
+    }
+
+    if (me.state === 'idle' || me.state === 'block') {
+      const pref = me.char === 0 ? 1.82 : 1.78;
+      // Punish whiffs and hit opponents with fast follow-ups.
+      if (dist > pref + 0.25) {
+        if (dist > 3.2 && me.dashCd <= 0 && Math.random() < p.dash && (opp.state === 'idle' || opp.state === 'attack')) return dir | IN_DASH;
+        return dir;
+      }
+      if (Math.random() < p.aggro) {
+        if (me.buf & 0) return 0;
+        if (me.char === 1) {
+          if (dist <= 2.05) return Math.random() < 0.2 ? IN_HEAVY : IN_LIGHT;
+          if (dist <= 3.6) return Math.random() < p.special * 1.8 ? IN_HEAVY : dir;
+        } else {
+          if (dist <= 2.05) return Math.random() < p.special * 0.45 ? IN_HEAVY : IN_LIGHT;
+          if (dist <= 3.5) return Math.random() < p.special ? IN_HEAVY : dir;
+        }
+      }
+      if (dist < 1.15 && Math.random() < 0.08) return back;
+      if (dist > pref + 0.1 && Math.random() < 0.7) return dir;
+      return 0;
+    }
+    return 0;
+  }
+}
