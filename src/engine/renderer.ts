@@ -8,6 +8,7 @@ export interface InstOpts {
   intensity?: number;
   gloss?: number;
   rim?: number;
+  rimColor?: Vec3;
   matId?: number;
   seed?: number;
   grid?: [number, number, number, number];
@@ -192,10 +193,20 @@ void main(){
   if(matId > 0.5 && matId < 1.5){
     col = base * max(vEmissive.w, 0.0001) + vEmissive.rgb * vEmissive.w;
   } else {
-    float ndl = max(dot(N, uSunDir), 0.0);
-    float cel = mix(ndl, floor(ndl*5.0 + 0.38)/5.0, 0.62);
+    float ndl = dot(N, uSunDir);
+    float hero = vExtra2.w;
+    float cel = mix(max(ndl, 0.0), floor(max(ndl, 0.0)*5.0 + 0.38)/5.0, 0.62);
     vec3 amb = mix(vec3(0.035, 0.05, 0.12), vec3(0.12, 0.17, 0.30), N.y*0.5+0.5);
-    vec3 diff = amb + uSunColor * cel * 0.62;
+    float key = smoothstep(0.08, 0.22, dot(N, normalize(vec3(0.26, 0.50, 0.82))));
+    vec3 diff;
+    if(hero > 0.5){
+      // two-tone cel hero shading: cool key from front-top, hard cast shadow side
+      float celH = smoothstep(-0.04, 0.05, ndl);
+      amb = mix(vec3(0.050, 0.058, 0.135), vec3(0.125, 0.15, 0.275), N.y*0.5+0.5);
+      diff = amb + vec3(0.50, 0.62, 0.95) * celH * 0.22 + vec3(0.66, 0.74, 0.95) * key * 0.44;
+    } else {
+      diff = amb + uSunColor * cel * 0.62;
+    }
     for(int i=0;i<${MAX_LIGHTS};i++){
       if(i >= uLightCount) break;
       vec3 Lv = uLightPos[i].xyz - vWorld;
@@ -206,10 +217,18 @@ void main(){
       diff += uLightCol[i].rgb * (att * (0.22 + 0.78*nl));
     }
     col = base * diff;
-    // hard cold rim light
-    float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.1);
-    float rimSide = 0.35 + 0.65*clamp(dot(N, uSunDir)*0.5 + 0.6, 0.0, 1.0);
-    col += vec3(0.34, 0.52, 1.0) * rim * rimSide * vExtras.y * 0.56;
+    if(hero > 0.5){
+      // warm orange kick light from the street glow below
+      float kick = dot(N, normalize(vec3(0.16, -0.60, 0.78)));
+      float kickCel = smoothstep(0.06, 0.30, kick) * (1.0 - 0.55*key);
+      col += (base * 0.9 + vec3(0.03, 0.013, 0.005)) * vec3(1.0, 0.32, 0.09) * kickCel * 0.24;
+    }
+    // hard rim light: thin bright edge, violet or white-blue per hero, cold blue for props
+    float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), hero > 0.5 ? 3.4 : 3.1);
+    float rimSide = 0.30 + 0.70*clamp(dot(N, uSunDir)*0.5 + 0.62, 0.0, 1.0);
+    vec3 rimCol = (hero > 0.5) ? vExtra2.rgb : vec3(0.34, 0.52, 1.0);
+    float rimAmt = (hero > 0.5) ? (0.10*rim + 0.85*smoothstep(0.55, 0.86, rim)) : rim;
+    col += rimCol * rimAmt * rimSide * vExtras.y * 0.52;
     // wet specular
     vec3 H = normalize(V + uSunDir);
     float spec = pow(max(dot(N, H), 0.0), 18.0 + vExtras.x*90.0) * vExtras.x;
@@ -620,7 +639,8 @@ class Batch {
     const inten = o.intensity ?? (o.emissive ? 1 : o.matId === 1 ? 1 : 0);
     b[f + 20] = ev[0]; b[f + 21] = ev[1]; b[f + 22] = ev[2]; b[f + 23] = inten;
     b[f + 24] = o.gloss ?? 0.35; b[f + 25] = o.rim ?? 1; b[f + 26] = o.matId ?? 0; b[f + 27] = o.seed ?? 0;
-    const g = o.grid ?? [0, 0, 0, 0];
+    // aExtra2: building windows (grid xyz + lit) OR hero rim tint (rgb) + hero flag (a)
+    const g = o.grid ?? [o.rimColor?.[0] ?? 0, o.rimColor?.[1] ?? 0, o.rimColor?.[2] ?? 0, o.rimColor ? 1 : 0];
     b[f + 28] = g[0]; b[f + 29] = g[1]; b[f + 30] = g[2]; b[f + 31] = g[3];
     this.count++;
   }

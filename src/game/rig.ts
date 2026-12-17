@@ -17,7 +17,7 @@ export interface CharDims {
 }
 export const DIMS: [CharDims, CharDims] = [
   { hipY: 1.055, torso: 0.58, neck: 0.10, headOff: 0.19, headR: 0.155, upperArm: 0.48, foreArm: 0.48, thigh: 0.52, shin: 0.52, shoulderZ: 0.235, hipZ: 0.125, shoulderDrop: 0.06, bodyR: 0.145 },
-  { hipY: 0.84, torso: 0.56, neck: 0.07, headOff: 0.17, headR: 0.16, upperArm: 0.40, foreArm: 0.38, thigh: 0.42, shin: 0.42, shoulderZ: 0.36, hipZ: 0.215, shoulderDrop: 0.07, bodyR: 0.19 },
+  { hipY: 0.86, torso: 0.56, neck: 0.10, headOff: 0.24, headR: 0.16, upperArm: 0.40, foreArm: 0.38, thigh: 0.42, shin: 0.42, shoulderZ: 0.36, hipZ: 0.215, shoulderDrop: 0.07, bodyR: 0.19 },
 ];
 
 // 11 pose parameters + root vertical offset. Angles are absolute, measured from straight down, positive forward.
@@ -45,9 +45,11 @@ export interface PoseCtx {
 export function idlePose(char: 0 | 1, t: number): Pose {
   const s = Math.sin(t * 0.085), s2 = Math.sin(t * 0.17 + 1.3);
   if (char === 0) {
-    return P(1.055 + s * 0.028, 0, 0.09 + s2 * 0.02, 0.56 + s * 0.05, 2.04 + s * 0.06, 0.28 - s * 0.04, 1.84 - s * 0.04, 0.36, 0.13, -0.37, -0.08);
+    // ROOK: tall, chest open, fists low and ready
+    return P(1.06 + s * 0.022, 0, 0.06 + s2 * 0.018, 0.50 + s * 0.04, 1.08 + s * 0.05, 0.20 - s * 0.035, 0.86 - s * 0.04, 0.30, 0.10, -0.32, -0.06);
   }
-  return P(0.84 + s * 0.03, 0, 0.16 + s2 * 0.025, 0.78 + s * 0.06, 2.24 + s * 0.05, 0.56 - s * 0.05, 2.08 - s * 0.05, 0.56, 0.12, -0.57, -0.10);
+  // CABLE: wide heavy stance, fists low, face clear
+  return P(0.86 + s * 0.024, 0, 0.10 + s2 * 0.02, 0.45 + s * 0.045, 1.02 + s * 0.05, 0.28 - s * 0.04, 0.92 - s * 0.04, 0.56, 0.12, -0.57, -0.10);
 }
 
 function runPose(char: 0 | 1, t: number): Pose {

@@ -96,6 +96,10 @@ function resize() {
   if (!wasTouch) dprCap = mobile ? 1.5 : 2;
   dpr = computeDpr();
   renderer.resize(w, h, dpr);
+  // keep both fighters framed in the menu diorama on narrow screens
+  const narrow = w / Math.max(1, h) < 0.92;
+  menuScene.f[0].x = narrow ? -1.3 : -0.62;
+  menuScene.f[1].x = narrow ? 1.3 : 0.80;
   updateTouchVisibility();
 }
 window.addEventListener('resize', resize);
@@ -364,12 +368,19 @@ function updateCamera(view: Sim.MatchState, dt: number, time: number) {
   const cw = renderer.width / renderer.dpr, ch = renderer.height / renderer.dpr;
   const aspect = Math.max(0.3, cw / Math.max(1, ch));
   const portrait = aspect < 0.92;
-  let desPos: Vec3, desTar: Vec3, desRoll = 0, desFov = 40, speed = 5.5;
+  let desPos: Vec3, desTar: Vec3, desRoll = 0, desFov = 38, speed = 5.5;
   if (mode === 'menu' || !state) {
     const sw = Math.sin(time * 0.11), sw2 = Math.sin(time * 0.07 + 1.0);
-    desPos = [-0.4 + sw * 1.5, 2.02 + sw2 * 0.14, 10.7 + sw * 0.5];
-    desTar = [-0.2, 1.38, -0.6];
-    desFov = portrait ? 44 : 40;
+    if (portrait) {
+      desPos = [0.08 + sw * 0.3, 1.52 + sw2 * 0.07, 11.0 + sw * 0.22];
+      desTar = [0.0, 1.36, 0.0];
+      desFov = 40;
+    } else {
+      // close hero face-off framed in the lower centre, below the menu panels
+      desPos = [0.0 + sw * 0.18, 1.35 + sw2 * 0.04, 7.5 + sw * 0.15];
+      desTar = [0.0, 2.34, 0.0];
+      desFov = 40;
+    }
     speed = 1.1;
     desRoll = Math.sin(time * 0.05) * 0.012;
   } else {
@@ -377,27 +388,29 @@ function updateCamera(view: Sim.MatchState, dt: number, time: number) {
     const a = st.f[0], b = st.f[1];
     const midX = (a.x + b.x) / 2;
     const sep = Math.abs(a.x - b.x);
-    let lift = 0;
+    let lift = 0, awF = 0;
     for (const f of st.f) {
       if (f.rag) lift = Math.max(lift, clamp((f.rag.joints.chest[1] - 1.4) * 0.32, 0, 1.3));
+      if (f.awakenTicks > 0 || f.state === 'awaken') awF = 1;
     }
-    const fovRad = (40 * Math.PI) / 180;
-    const tan = Math.tan(fovRad / 2);
-    const margin = portrait ? 1.35 : 2.6;
+    // close low-angle hero view: fighters fill about half the desktop screen height
+    const fovDeg = portrait ? 46 : 38;
+    const tan = Math.tan((fovDeg * Math.PI) / 360);
+    const margin = portrait ? 0.72 : 2.15;
     let dist = (sep * 0.5 + margin) / (aspect * tan);
-    dist = clamp(dist, portrait ? 11.4 : 6.75, portrait ? 30 : 15.5);
-    const baseDist = dist;
-    if (st.phase === 'intro') dist += 1.3 * (1 - clamp01(st.phaseTicks / 128));
-    let px = midX * 0.86 + (portrait ? 0.35 : 1.35);
-    let py = (portrait ? 2.75 : 2.18) + lift * 0.42;
+    dist = clamp(dist, portrait ? 8.6 : 6.2, portrait ? 26 : 13.5);
+    if (st.phase === 'intro') dist += (portrait ? 0.9 : 0.95) * (1 - clamp01(st.phaseTicks / 128));
+    dist *= 1 - 0.075 * awF;
+    let px = midX * 0.9 + (portrait ? 0.32 : 0.82);
+    let py = (portrait ? 1.42 : 1.30) + lift * 0.4 + awF * 0.02;
     let pz = dist;
-    let tx = midX * 0.86 + 0.12, ty = 1.24 + lift * 0.55, tz = 0.0;
+    let tx = midX * 0.92 + 0.05, ty = (portrait ? 1.34 : 1.45) + lift * 0.52 + awF * 0.03, tz = 0.0;
     if (st.phase === 'finisher') {
       const p = clamp01(st.phaseTicks / 44);
       const e = easeInOut(clamp01(p * 1.6));
-      pz = lerp(pz, portrait ? 10.4 : 5.3, e);
-      px = lerp(px, midX * 0.82 + (portrait ? 1.0 : 2.1) + Math.sin(p * 2.2) * 0.5, e);
-      py = lerp(py, 1.5 + lift * 0.45, e);
+      pz = lerp(pz, portrait ? 8.3 : 4.7, e);
+      px = lerp(px, midX * 0.82 + (portrait ? 0.8 : 1.35) + Math.sin(p * 2.2) * 0.4, e);
+      py = lerp(py, 1.38 + lift * 0.45, e);
       const wf = st.winner === 0 ? st.f[0] : st.winner === 1 ? st.f[1] : a;
       tx = lerp(tx, (wf.x * 0.5 + midX * 0.5), e);
       ty = lerp(ty, 1.18 + lift * 0.55, e);
@@ -406,7 +419,7 @@ function updateCamera(view: Sim.MatchState, dt: number, time: number) {
     }
     desPos = [px, py, pz];
     desTar = [tx, ty, tz];
-    desFov = 40;
+    desFov = fovDeg;
   }
   const k = 1 - Math.exp(-dt * speed);
   camPos = [lerp(camPos[0], desPos[0], k), lerp(camPos[1], desPos[1], k), lerp(camPos[2], desPos[2], k)];
@@ -447,9 +460,9 @@ function render(now: number) {
   const midX = (view.f[0].x + view.f[1].x) / 2;
   const lights = buildLights(view, time, midX);
   const cam: Camera = {
-    pos: [camPos[0] + (Math.random() - 0.5) * shake * 0.34, camPos[1] + (Math.random() - 0.5) * shake * 0.28, camPos[2] * (1 - zoom * 0.1)],
+    pos: [camPos[0] + (Math.random() - 0.5) * shake * 0.34, camPos[1] + (Math.random() - 0.5) * shake * 0.28, camPos[2] * (1 - zoom * 0.14)],
     target: [camTarget[0] + (Math.random() - 0.5) * shake * 0.12, camTarget[1] + (Math.random() - 0.5) * shake * 0.1, camTarget[2]],
-    fov: (camFov * Math.PI) / 180,
+    fov: ((camFov - zoom * 2.4) * Math.PI) / 180,
     roll: camRoll + (Math.random() - 0.5) * shake * 0.015,
   };
   const env: FrameEnv = {
