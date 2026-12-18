@@ -1,15 +1,24 @@
-// Procedural rooftop arena and neon skyline. Everything here is built from code each frame.
+// Procedural arenas: bright daytime city plaza (default) and the storm rooftop (second arena).
+// Everything here is built from code each frame.
 import { Renderer } from '../engine/renderer';
 import { Vec3 } from '../engine/math';
+import { buildPlaza } from './plaza';
+
+export { smashProps, stepArena, resetArena, arenaPropsAlive } from './plaza';
 
 const concreteDark: Vec3 = [0.075, 0.10, 0.16];
 const concreteMid: Vec3 = [0.12, 0.16, 0.24];
 const metal: Vec3 = [0.10, 0.13, 0.19];
 const metalDark: Vec3 = [0.035, 0.045, 0.065];
 
-export interface ArenaAnimate { time: number; lightning: number; }
+export interface ArenaAnimate { time: number; lightning: number; variant?: 'plaza' | 'roof'; }
 
 export function buildArena(r: Renderer, a: ArenaAnimate) {
+  if (a.variant === 'roof') buildRoof(r, a);
+  else buildPlaza(r, a);
+}
+
+function buildRoof(r: Renderer, a: ArenaAnimate) {
   const t = a.time;
   // ---------- Rooftop structure ----------
   // Rooftop slab thickness below the reflective plane

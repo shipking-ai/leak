@@ -52,13 +52,14 @@ export interface FrameEnv {
   rain: number;
   lights: PointLight[];
   groundGlow: number;
+  day: number;
 }
 
 const MAX_LIGHTS = 10;
 const MAX_INSTANCES = 6500;
 export const MAX_SKIN_BONES = 36;
 const STRIDE = 32;
-const PARTICLE_MAX = 1400;
+const PARTICLE_MAX = 2600;
 const RAIN_COUNT = 1900;
 
 const SKY_VS = `#version 300 es
@@ -74,7 +75,7 @@ const SKY_FS = `#version 300 es
 precision highp float;
 in vec2 vNdc;
 uniform vec3 uCamF, uCamR, uCamU;
-uniform float uAspect, uTan, uTime, uSkyFlash, uAwakenAmt, uMirror;
+uniform float uAspect, uTan, uTime, uSkyFlash, uAwakenAmt, uMirror, uDay;
 uniform vec3 uAwakenTint;
 out vec4 o;
 float h21(vec2 p){ p = fract(p*vec2(123.34, 345.45)); p += dot(p, p+34.345); return fract(p.x*p.y); }
@@ -131,6 +132,27 @@ void main(){
   col = mix(col, col*0.62 + uAwakenTint * (0.10 + 0.30*exp(-h*3.5)), uAwakenAmt);
   // distant city haze just above the skyline
   col += vec3(0.10, 0.15, 0.36) * exp(-h*5.5) * 0.14;
+  // ---- daylight battleground sky: clear blue, sun glow, bright cumulus, faint cosmic aurora ----
+  if(uDay > 0.001){
+    vec3 dHor = vec3(0.50, 0.74, 1.0);
+    vec3 dZen = vec3(0.11, 0.38, 0.88);
+    vec3 dcol = mix(dHor, dZen, smoothstep(0.0, 0.62, h));
+    vec3 sdir = normalize(vec3(-0.38, 0.50, -0.78));
+    float sdot = max(dot(d, sdir), 0.0);
+    dcol += vec3(1.0, 0.84, 0.58) * pow(sdot, 26.0) * 0.55;
+    dcol += vec3(1.0, 0.95, 0.82) * smoothstep(0.9986, 0.9996, sdot) * 7.0;
+    vec2 dp = d.xz / (d.y + 0.22) * 1.15 + vec2(uTime*0.01, 0.0);
+    float dc1 = fbm(dp*0.85 + vec2(1.7, 4.2));
+    float dc2 = fbm(dp*2.1 + vec2(8.0, 2.0) + vec2(uTime*0.008, 0.0));
+    float dcl = smoothstep(0.49, 0.76, dc1*0.68 + dc2*0.32);
+    vec3 dcCol = mix(vec3(0.66, 0.76, 0.90), vec3(1.0, 0.99, 0.97), smoothstep(0.42, 0.84, dc2 + 0.32*(dc1 - 0.5)));
+    dcol = mix(dcol, dcCol, dcl * smoothstep(0.0, 0.20, h) * 0.90);
+    // LEAK cosmic flavor: soft violet-cyan aurora veil high in the blue
+    float aur = pow(max(dot(d, normalize(vec3(-0.30, 0.62, -0.72))), 0.0), 5.0);
+    dcol += (vec3(0.46, 0.22, 0.82) + vec3(0.12, 0.30, 0.42)*sin(d.x*5.0 + uTime*0.25)) * aur * 0.20 * smoothstep(0.08, 0.45, h);
+    dcol += uSkyFlash * vec3(0.8, 0.9, 1.1) * 0.35;
+    col = mix(col, dcol, uDay);
+  }
   o = vec4(col, 1.0);
 }`;
 
@@ -162,7 +184,7 @@ void main(){
 
 const MAT_CORE = `
 uniform vec3 uCamPos, uSunDir, uSunColor, uFogColor, uAwakenTint, uSkyFlashCol;
-uniform float uTime, uFogDensity, uSkyFlash, uAwakenAmt, uFlashAmt;
+uniform float uTime, uFogDensity, uSkyFlash, uAwakenAmt, uFlashAmt, uDay;
 uniform vec4 uLightPos[${MAX_LIGHTS}];
 uniform vec4 uLightCol[${MAX_LIGHTS}];
 uniform int uLightCount;
@@ -182,6 +204,14 @@ vec3 shadeLit(vec3 N, vec3 V, vec3 world, vec3 base, float gloss, float seed, fl
   vec3 bounce = vec3(0.075, 0.050, 0.045) * max(-N.y, 0.0);
   vec3 diff = skyAmb + bounce + uSunColor * backd * (hero > 0.5 ? 0.26 : 0.42);
   diff += keyCol * kd * (hero > 0.5 ? 0.64 : 0.22);
+  // daylight fill: bright sky dome + warm directional sun so every surface reads in open shade
+  if(uDay > 0.001){
+    vec3 sdir = normalize(vec3(-0.38, 0.72, -0.58));
+    float sd = max(dot(N, sdir), 0.0);
+    vec3 fill = vec3(0.34, 0.40, 0.50) * (0.60 + 0.40*N.y) + vec3(1.05, 0.96, 0.82) * sd * 0.92;
+    fill += vec3(0.42, 0.38, 0.32) * max(-N.y, 0.0) * 0.8;
+    diff += uDay * fill;
+  }
   for(int i=0;i<${MAX_LIGHTS};i++){
     if(i >= uLightCount) break;
     vec3 Lv = uLightPos[i].xyz - world;
@@ -245,6 +275,7 @@ void main(){
     // procedural building facade with lit windows
     vec3 base = vColor.rgb;
     col = base * (0.30 + 0.5*max(N.y, 0.0));
+    col += uDay * base * (0.50 + 0.42*max(N.y, 0.0) + 0.30*max(dot(N, uSunDir), 0.0));
     if(abs(vLocal.y) < 0.495){
       float faceSel; vec2 face;
       if(abs(vNormal.x) > 0.5){ face = vec2(vLocal.z, vLocal.y) + 0.5; faceSel = 1.0 + step(0.0, vNormal.x); }
@@ -259,8 +290,11 @@ void main(){
       vec3 wc = h2 < 0.62 ? vec3(1.0, 0.70, 0.40) : (h2 < 0.9 ? vec3(0.50, 0.74, 1.0) : vec3(0.86, 0.42, 0.95));
       float flick = 0.86 + 0.14*sin(uTime*1.3 + h*70.0);
       col += vEmissive.rgb * wc * (m * lit * flick * vExtra2.w);
+      // daylight glass panes read as cool blue-grey windows
+      float shade = 0.75 + 0.25 * step(0.5, fract(f.y * 3.0 + h * 7.0));
+      col = mix(col, (vec3(0.10, 0.16, 0.26) + base * 0.25) * shade, m * uDay * 0.62);
       // dark mullions and spill
-      col += vEmissive.rgb * vec3(0.06, 0.14, 0.3) * (0.25 + 0.5*f.y) * 0.5;
+      col += vEmissive.rgb * vec3(0.06, 0.14, 0.3) * (0.25 + 0.5*f.y) * 0.5 * (1.0 - uDay);
     }
     float fog = 1.0 - exp(-camDist * uFogDensity * 1.15);
     col = mix(col, uFogColor, fog*0.82);
@@ -355,7 +389,7 @@ in vec3 vWorld; in vec4 vClip;
 uniform sampler2D uRefl;
 uniform vec2 uRes;
 uniform vec3 uCamPos;
-uniform float uTime, uAwakenAmt, uSkyFlash, uGroundGlow;
+uniform float uTime, uAwakenAmt, uSkyFlash, uGroundGlow, uDay;
 uniform vec3 uAwakenTint;
 uniform vec4 uShadows; // x1, x2, y1, y2 (screen-ish lane z)
 out vec4 o;
@@ -461,6 +495,7 @@ void main(){
   col += vec3(0.6, 0.8, 1.0) * spark * 0.85 * sh;
   // ---------- foreground hard-surface detail: grates, drains, debris ----------
   float det = smoothstep(-2.5, 1.5, p.y);
+  float slot = 0.0, bars = 0.0;
   if(det > 0.01){
     vec2 g1 = grate(p, vec2(0.0, 2.52), vec2(5.6, 0.27), 0.12, 0.0);
     vec2 g2 = grate(p, vec2(6.9, 1.90), vec2(0.62, 0.46), 0.13, 1.0);
@@ -468,8 +503,8 @@ void main(){
     vec2 dr1 = drain(p, vec2(-2.9, 1.55), 0.25);
     vec2 dr2 = drain(p, vec2(3.2, 1.35), 0.22);
     vec2 dr3 = drain(p, vec2(0.6, 3.7), 0.27);
-    float slot = clamp(g1.y*(1.0-g1.x) + g2.y*(1.0-g2.x) + g3.y*(1.0-g3.x) + dr1.x + dr2.x + dr3.x, 0.0, 1.0);
-    float bars = clamp(g1.y*g1.x + g2.y*g2.x + g3.y*g3.x + dr1.y + dr2.y + dr3.y, 0.0, 1.0);
+    slot = clamp(g1.y*(1.0-g1.x) + g2.y*(1.0-g2.x) + g3.y*(1.0-g3.x) + dr1.x + dr2.x + dr3.x, 0.0, 1.0);
+    bars = clamp(g1.y*g1.x + g2.y*g2.x + g3.y*g3.x + dr1.y + dr2.y + dr3.y, 0.0, 1.0);
     slot *= det; bars *= det;
     vec3 metalCol = vec3(0.060, 0.076, 0.112) + refl * 0.62 + vec3(0.07, 0.10, 0.17) * (0.25 + 0.55*viewFres);
     col = mix(col, vec3(0.003, 0.005, 0.011), slot * 0.94);
@@ -499,6 +534,26 @@ void main(){
   col = mix(vec3(0.006, 0.009, 0.02), col, edge);
   col += uAwakenTint * uAwakenAmt * (0.02 + 0.12*puddle) * sh;
   col += vec3(0.25, 0.4, 0.8) * uSkyFlash * puddle * 0.18;
+  // ---------- bright daylight plaza: sunlit concrete, damp patches, painted arena marks ----------
+  if(uDay > 0.001){
+    vec3 dayC = vec3(0.36, 0.385, 0.43) * (0.62 + 0.50*grain + 0.36*th) * (0.84 + 0.32*stain) * (1.0 - seam*0.66);
+    dayC *= 1.0 - crack*0.80;
+    float damp = smoothstep(0.49, 0.60, nTop);
+    dayC *= mix(1.0, 0.74, damp);
+    dayC *= 0.55 + 0.45*sh;
+    vec2 qd = abs(p) - vec2(6.2, 2.4);
+    float sdd = length(max(qd, 0.0)) + min(max(qd.x, qd.y), 0.0) - 0.05;
+    float ringd = smoothstep(0.085, 0.0, abs(sdd));
+    float hazardd = step(0.5, fract((p.x + p.y)*1.6)) * smoothstep(0.19, 0.09, abs(sdd));
+    dayC = mix(dayC, vec3(0.08, 0.32, 0.55), ringd*0.92);
+    dayC = mix(dayC, vec3(0.82, 0.58, 0.14), hazardd*0.85);
+    dayC = mix(dayC, vec3(0.018, 0.021, 0.030), slot*0.88*det);
+    dayC = mix(dayC, vec3(0.20, 0.22, 0.27), bars*0.85*det);
+    dayC += refl * (0.10 + 0.22*viewFres) * (0.35 + 0.65*damp);
+    dayC = mix(vec3(0.24, 0.27, 0.32), dayC, edge);
+    dayC += uAwakenTint * uAwakenAmt * 0.07;
+    col = mix(col, dayC, uDay);
+  }
   o = vec4(col, 1.0);
 }`;
 
@@ -583,7 +638,7 @@ precision highp float;
 in vec2 vUv;
 uniform sampler2D uScene, uBloom;
 uniform vec2 uTexel;
-uniform float uTime, uBloomAmt, uFlash, uExposure, uSaturation, uFinalBlow, uVignette, uSharpen;
+uniform float uTime, uBloomAmt, uFlash, uExposure, uSaturation, uFinalBlow, uVignette, uSharpen, uDay;
 uniform vec3 uFlashColor, uAwakenTint;
 uniform float uAwakenAmt;
 out vec4 o;
@@ -632,16 +687,16 @@ void main(){
   // filmic grade: cool shadows, deep navy blacks, crisp highlights
   float luma = lum(col);
   col = mix(vec3(luma), col, uSaturation);
-  col = mix(col, col*vec3(0.88, 0.96, 1.12), (1.0 - luma) * 0.55);
+  col = mix(col, col*vec3(0.88, 0.96, 1.12), (1.0 - luma) * 0.55 * (1.0 - 0.72*uDay));
   col = mix(col, col + uAwakenTint * 0.07 * (0.3 + luma), uAwakenAmt);
   col = mix(col, vec3(luma)*vec3(0.75, 0.82, 1.15), uFinalBlow * 0.22);
   // contrast crush: keeps blacks deep navy rather than grey
   col = pow(max(col, 0.0), vec3(1.10));
   col = max(col - 0.012, 0.0) / 0.988;
   float vig = smoothstep(0.88, 0.20, sqrt(r2) * (1.04 + uVignette * 0.3));
-  col *= mix(1.0, vig, 0.55);
+  col *= mix(1.0, vig, 0.55 * (1.0 - 0.55*uDay));
   float g = fract(sin(dot(gl_FragCoord.xy + uTime*13.0, vec2(12.9898, 78.233))) * 43758.5453);
-  col += (g - 0.5) * 0.010;
+  col += (g - 0.5) * 0.010 * (1.0 - 0.5*uDay);
   col = pow(max(col, 0.0), vec3(1.0/2.2));
   o = vec4(col, 1.0);
 }`;
@@ -1073,8 +1128,10 @@ export class Renderer {
     gl.uniform3fv(u('uCamPos'), camPos);
     gl.uniform3fv(u('uSunDir'), env.sunDir);
     gl.uniform3fv(u('uSunColor'), env.sunColor);
-    gl.uniform3fv(u('uFogColor'), [0.020, 0.044, 0.10]);
-    gl.uniform1f(u('uFogDensity'), 0.013);
+    gl.uniform1f(u('uDay'), env.day);
+    const dayF = env.day > 0.5;
+    gl.uniform3fv(u('uFogColor'), dayF ? [0.48, 0.64, 0.86] : [0.020, 0.044, 0.10]);
+    gl.uniform1f(u('uFogDensity'), dayF ? 0.0075 : 0.013);
     gl.uniform1f(u('uTime'), env.time);
     gl.uniform3fv(u('uAwakenTint'), env.awakenTint);
     gl.uniform1f(u('uAwakenAmt'), env.awakenAmt);
@@ -1111,6 +1168,7 @@ export class Renderer {
     gl.uniform1f(this.uSky('uSkyFlash'), env.skyFlash);
     gl.uniform1f(this.uSky('uAwakenAmt'), env.awakenAmt);
     gl.uniform1f(this.uSky('uMirror'), mirror ? 1 : 0);
+    gl.uniform1f(this.uSky('uDay'), env.day);
     gl.uniform3fv(this.uSky('uAwakenTint'), env.awakenTint);
     gl.bindVertexArray(this.dummyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1253,7 +1311,7 @@ export class Renderer {
     const rVp = mat4Multiply(proj, rView);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.reflT.fbo);
     gl.viewport(0, 0, this.reflT.w, this.reflT.h);
-    gl.clearColor(0.01, 0.02, 0.05, 1);
+    if (env.day > 0.5) gl.clearColor(0.42, 0.58, 0.82, 1); else gl.clearColor(0.01, 0.02, 0.05, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     this.drawSky(rVp, rEye, rTar, env, cam.fov, aspect, -(cam.roll ?? 0), true);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
@@ -1265,7 +1323,7 @@ export class Renderer {
     // 2. main HDR pass
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneT.fbo);
     gl.viewport(0, 0, this.sceneT.w, this.sceneT.h);
-    gl.clearColor(0.008, 0.014, 0.03, 1);
+    if (env.day > 0.5) gl.clearColor(0.40, 0.56, 0.80, 1); else gl.clearColor(0.008, 0.014, 0.03, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     this.drawSky(vp, cam.pos, cam.target, env, cam.fov, aspect, cam.roll ?? 0);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
@@ -1281,6 +1339,7 @@ export class Renderer {
     gl.uniform3fv(this.uGround('uAwakenTint'), env.awakenTint);
     gl.uniform1f(this.uGround('uSkyFlash'), env.skyFlash);
     gl.uniform1f(this.uGround('uGroundGlow'), env.groundGlow);
+    gl.uniform1f(this.uGround('uDay'), env.day);
     gl.uniform4f(this.uGround('uShadows'), env.shadows[0], env.shadows[1], env.shadowY[0], env.shadowY[1]);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.reflT.tex);
@@ -1295,7 +1354,7 @@ export class Renderer {
     const camU: Vec3 = [view[1], view[5], view[9]];
     if (stage === '' || stage === 'fx') {
       this.drawParticles(vp, cam.pos, camR, camU, particles, particleCount);
-      this.drawRain(vp, cam.pos, env);
+      if (env.rain > 0.001) this.drawRain(vp, cam.pos, env);
     }
     if (stage === '' || stage === 'inst') this.drawRibbons(vp, cam.pos);
 
@@ -1342,6 +1401,7 @@ export class Renderer {
     gl.uniform1f(this.uComp('uVignette'), 0.4);
     gl.uniform3fv(this.uComp('uAwakenTint'), env.awakenTint);
     gl.uniform1f(this.uComp('uAwakenAmt'), env.awakenAmt);
+    gl.uniform1f(this.uComp('uDay'), env.day);
     gl.bindVertexArray(this.dummyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true);

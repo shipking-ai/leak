@@ -18,6 +18,7 @@ export interface OnlineHooks {
   cancel?: () => void;
   masks?: () => [number, number];
   info?: () => { ping: number; status: string };
+  side?: () => number;
   step?: (dt: number, now: number) => { state: MatchState; events: SimEvent[] } | null;
 }
 export interface OnlineDeps { ui: UI; input: InputManager; onEnterMatch: () => void; }
@@ -275,5 +276,6 @@ export function attachOnline(hooks: OnlineHooks, d: OnlineDeps): void {
   hooks.cancel = () => { resetState(); };
   hooks.masks = () => [0, 0];
   hooks.info = () => ({ ping: Math.round(ping), status: inMatch ? (latest?.phase === 'matchOver' ? 'DONE' : 'LIVE') : 'WAITING' });
+  hooks.side = () => room?.side ?? 0;
   hooks.step = (dt) => stepOnline(dt);
 }

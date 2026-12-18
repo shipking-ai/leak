@@ -1,6 +1,6 @@
 // Plain DOM/CSS menus, HUD, announcements and touch controls. No framework.
-import { MatchState, AWAKEN_TICKS } from './sim';
-import { CHAR_NAMES, CHAR_TAGS } from './game/moves';
+import { MatchState, AWAKEN_TICKS, BREAK_COST } from './sim';
+import { CHAR_NAMES, CHAR_TAGS, MOVES, moveTotal } from './game/moves';
 
 export interface UIActions {
   onStartAI(): void;
@@ -12,9 +12,10 @@ export interface UIActions {
   onRematch(): void;
   onMenu(): void;
   onToggleSound(): void;
+  onToggleArena(): void;
 }
 
-export interface HudInfo { online?: { ping: number; status: string } | null; }
+export interface HudInfo { online?: { ping: number; status: string } | null; me?: number; }
 
 const TEMPLATE = `
 <div class="fight-fx" id="fight-fx"></div>
@@ -22,15 +23,15 @@ const TEMPLATE = `
 <!-- ============ MAIN MENU ============ -->
 <section class="screen menu" id="menu">
   <div class="menu-top">
-    <span class="brandmark">LEAK <em>//</em> ROOFTOP PROTOCOL</span>
-    <span class="meta">ROOF 07 · 02:41 AM · STORM WARNING · BUILD 0.1</span>
+    <span class="brandmark">LEAK <em>//</em> BATTLEGROUNDS PROTOCOL</span>
+    <span class="meta">PLAZA 09 · 14:20 PM · CLEAR SKIES · BUILD 0.2</span>
   </div>
   <div class="menu-main">
     <div class="hero">
-      <div class="kicker">RAIN CITY BATTLEGROUNDS</div>
+      <div class="kicker">DAYLIGHT CITY BATTLEGROUNDS</div>
       <div class="logo-wrap"><h1 class="logo" data-text="LEAK">LEAK</h1></div>
       <div class="logo-slash"></div>
-      <p class="tagline">Two fighters. One rooftop. <b>No dry ground.</b></p>
+      <p class="tagline">Two fighters. One city plaza. <b>No safe ground.</b></p>
       <div class="mode-row">
         <button class="btn-mode primary" id="btn-ai"><span class="big">ARCADE // VS AI</span><small>ONE PLAYER · NORMAL AI</small></button>
         <button class="btn-mode secondary" id="btn-local"><span class="big">LOCAL // 2P</span><small>ONE KEYBOARD · NO MERCY</small></button>
@@ -68,7 +69,7 @@ const TEMPLATE = `
       <span class="keygroup"><b>P1</b><kbd>A</kbd><kbd>D</kbd> MOVE <kbd>J</kbd> LIGHT <kbd>K</kbd> HEAVY <kbd>L</kbd> DASH <kbd>S</kbd> BLOCK/PARRY <kbd>Q</kbd> AWAKEN <kbd>E</kbd> BREAKER</span>
       <span class="keygroup tc"><b>P2</b><kbd>←</kbd><kbd>→</kbd> MOVE <kbd>1</kbd> LIGHT <kbd>2</kbd> HEAVY <kbd>3</kbd> DASH <kbd>↓</kbd> BLOCK <kbd>4</kbd> AWAKEN <kbd>5</kbd> BREAKER</span>
     </div>
-    <div class="foot-right"><button class="btn-mini" id="menu-sound">SOUND: ON</button><span>CUSTOM WEBGL2 ENGINE · PROCEDURAL EVERYTHING</span></div>
+    <div class="foot-right"><button class="btn-mini" id="menu-arena">ARENA: PLAZA</button><button class="btn-mini" id="menu-sound">SOUND: ON</button><span>CUSTOM WEBGL2 ENGINE · PROCEDURAL EVERYTHING</span></div>
   </div>
 </section>
 
@@ -77,11 +78,11 @@ const TEMPLATE = `
   <div class="panel">
     <button class="panel-close" id="online-close" aria-label="Close">ESC / CLOSE ✕</button>
     <h2>ONLINE // 1V1</h2>
-    <p class="lede">Open a room and send the 5-character code to a friend. The rooftop referee runs the fight on the server and decides every hit. You are ROOK; your challenger is CABLE.</p>
+    <p class="lede">Open a room and send the 5-character code to a friend. The LEAK referee runs the fight on the server and decides every hit. You are ROOK; your challenger is CABLE.</p>
     <div class="online-grid">
       <div class="online-box">
         <h3>CREATE ROOM</h3>
-        <p>Host a private rooftop. You fight as ROOK.</p>
+        <p>Host a private arena. You fight as ROOK.</p>
         <button class="btn-main" id="btn-create-room">OPEN ROOM</button>
       </div>
       <div class="online-box">
@@ -124,6 +125,16 @@ const TEMPLATE = `
     <div class="aw-row"><span class="aw-label" id="awlabel-p2">AWAKENING 0%</span><div class="aw-track" id="awtrack-p2"><div class="aw-fill" id="aw-p2"></div></div></div>
   </div>
   <div class="net-pill hidden" id="net-pill">ONLINE</div>
+</div>
+
+<!-- ============ BOTTOM SKILL HOTBAR ============ -->
+<div class="hotbar hidden" id="hotbar">
+  <div class="hslot s-light" data-slot="light"><span class="hnum">1</span><span class="hicon"><svg viewBox="0 0 24 24"><path d="M5 19L19 5M13 5h6v6M4 12c2.5 4.5 5.5 7 10 8"/></svg></span><span class="hname">LIGHT</span><span class="hkey">J</span><i class="hcd"></i></div>
+  <div class="hslot s-heavy" data-slot="heavy"><span class="hnum">2</span><span class="hicon"><svg viewBox="0 0 24 24"><path d="M12 2.5l2.5 5.6 6 .7-4.5 4 1.3 6-5.3-3.2L6.7 18.8l1.3-6-4.5-4 6-.7z"/></svg></span><span class="hname">HEAVY</span><span class="hkey">K</span><i class="hcd"></i></div>
+  <div class="hslot s-dash" data-slot="dash"><span class="hnum">3</span><span class="hicon"><svg viewBox="0 0 24 24"><path d="M4 6l6 6-6 6M12 6l6 6-6 6"/></svg></span><span class="hname">DASH</span><span class="hkey">L</span><i class="hcd"></i></div>
+  <div class="hslot s-guard" data-slot="guard"><span class="hnum">4</span><span class="hicon"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.2c0 4.3-2.9 7.9-7 9.8-4.1-1.9-7-5.5-7-9.8V6z"/></svg></span><span class="hname">GUARD</span><span class="hkey">S</span><i class="hcd"></i></div>
+  <div class="hslot s-awaken" data-slot="awaken"><span class="hnum">5</span><span class="hicon"><svg viewBox="0 0 24 24"><path d="M12 2.5c3 4.2 6.2 6.6 6.2 10.6a6.2 6.2 0 01-12.4 0c0-2.1 1-3.6 2.5-4.9.3 2.1 1 3.3 2.1 3.8.4-3.6 1-6.6 1.6-9.5z"/></svg></span><span class="hname">AWAKEN</span><span class="hkey">Q</span><i class="hcd"></i></div>
+  <div class="hslot s-breaker" data-slot="breaker"><span class="hnum">6</span><span class="hicon"><svg viewBox="0 0 24 24"><path d="M13 2L4.5 13.5H10L9 22l8.5-11.5H12z"/></svg></span><span class="hname">BREAKER</span><span class="hkey">E</span><i class="hcd"></i></div>
 </div>
 
 <div class="combo p1" id="combo-p1"><span class="combo-hits" id="combo-hits-p1">2 HITS</span><span class="combo-dmg" id="combo-dmg-p1">0 DMG</span></div>
@@ -175,6 +186,7 @@ export class UI {
   private lastFrame = 0;
   private last = { hp: [-1, -1], aw: [-1, -1], timer: -1, round: -1, combo: [-1, -1], comboDmg: [-1, -1], awake: [-1, -1], pips: [-1, -1], hpnum: [-1, -1], online: '' };
   private soundMuted = false;
+  private hots: Record<string, { el: HTMLElement; key: string }> = {};
   onlineOpen = false;
 
   constructor(root: HTMLElement, actions: UIActions) {
@@ -201,7 +213,15 @@ export class UI {
     this.$('hud-exit').addEventListener('click', () => this.actions.onMenu());
     this.$('btn-rematch').addEventListener('click', () => this.actions.onRematch());
     this.$('btn-result-menu').addEventListener('click', () => this.actions.onMenu());
+    this.$('menu-arena').addEventListener('click', () => this.actions.onToggleArena());
     this.$('online-panel').addEventListener('pointerdown', (e) => { e.stopPropagation(); });
+    this.root.querySelectorAll<HTMLElement>('.hslot').forEach((el) => { this.hots[el.dataset.slot ?? ''] = { el, key: '' }; });
+  }
+
+  setArenaLabel(variant: string) {
+    const el = this.$('menu-arena');
+    const label = 'ARENA: ' + variant.toUpperCase();
+    if (el.textContent !== label) el.textContent = label;
   }
 
   private submitJoin() {
@@ -218,6 +238,7 @@ export class UI {
   showMenu() {
     this.menu.classList.remove('hidden');
     this.hud.classList.add('hidden');
+    this.$('hotbar').classList.add('hidden');
     this.fightFx.classList.remove('on');
     this.result.classList.add('hidden');
     this.touch.classList.remove('on');
@@ -228,6 +249,7 @@ export class UI {
     this.onlinePanel.classList.add('hidden'); this.onlineOpen = false;
     this.result.classList.add('hidden');
     this.hud.classList.remove('hidden');
+    this.$('hotbar').classList.remove('hidden');
     this.fightFx.classList.add('on');
   }
   openOnlinePanel() {
@@ -299,6 +321,7 @@ export class UI {
     this.hideAnnounce();
     this.result.classList.remove('hidden');
     this.touch.classList.remove('on');
+    this.$('hotbar').classList.add('hidden');
   }
 
   updateHUD(st: MatchState, info: HudInfo = {}) {
@@ -362,6 +385,39 @@ export class UI {
       this.last.round = st.round;
       this.$('round-label').textContent = `ROUND ${st.round} // FIRST TO 2`;
     }
+    // ---- bottom skill hotbar: cooldown sweeps for the local player's fighter ----
+    const me = info.me ?? 0;
+    const f = st.f[me];
+    let lightCd = 0, heavyCd = 0;
+    if (f.state === 'attack' && f.attack) {
+      const mv = MOVES[f.char][f.attack];
+      const p = Math.max(0, Math.min(1, f.attackTicks / moveTotal(mv)));
+      if (f.attack === 'heavy') heavyCd = 1 - p; else lightCd = 1 - p;
+    }
+    const dashCd = Math.max(0, Math.min(1, f.dashCd / (f.char === 0 ? 18 : 24)));
+    const down = f.state === 'hit' || f.state === 'ragdoll' || f.state === 'getup' || f.state === 'awaken' || f.state === 'ko';
+    const awActive = f.awakenTicks > 0;
+    const awCd = awActive ? Math.max(0, Math.min(1, f.awakenTicks / AWAKEN_TICKS)) : 1 - Math.max(0, Math.min(1, f.meter / 100));
+    const brCd = 1 - Math.max(0, Math.min(1, f.meter / BREAK_COST));
+    const setSlot = (name: string, cd: number, flags: string) => {
+      const h = this.hots[name];
+      if (!h) return;
+      const c = Math.round(cd * 100) / 100;
+      const key = `${c}|${flags}`;
+      if (h.key === key) return;
+      h.key = key;
+      h.el.style.setProperty('--cd', Math.round(c * 100) + '%');
+      h.el.classList.toggle('active', flags.includes('a'));
+      h.el.classList.toggle('ready', flags.includes('r'));
+      h.el.classList.toggle('locked', flags.includes('l'));
+      h.el.classList.toggle('cooling', cd > 0.02 && !flags.includes('a'));
+    };
+    setSlot('light', lightCd, down ? 'l' : '');
+    setSlot('heavy', heavyCd, down ? 'l' : '');
+    setSlot('dash', dashCd, down ? 'l' : '');
+    setSlot('guard', 0, f.state === 'block' ? 'a' : down ? 'l' : '');
+    setSlot('awaken', awCd, awActive ? 'a' : (f.meter >= 100 && !down ? 'r' : ''));
+    setSlot('breaker', brCd, (f.meter >= BREAK_COST && (f.state === 'hit' || f.state === 'block')) ? 'r' : '');
     const netKey = info.online ? `${info.online.status}|${Math.round(info.online.ping)}` : '';
     if (this.last.online !== netKey) {
       this.last.online = netKey;
@@ -383,6 +439,7 @@ export class UI {
     this.last.hp = [-1, -1]; this.last.aw = [-1, -1]; this.last.timer = -1; this.last.round = -1; this.last.combo = [-1, -1]; this.last.awake = [-1, -1]; this.last.pips = [-1, -1]; this.last.hpnum = [-1, -1]; this.last.online = '';
     this.lag = [100, 100]; this.lagHold = [0, 0]; this.lastFrame = performance.now();
     this.last.comboDmg = [-1, -1];
+    for (const k of Object.keys(this.hots)) this.hots[k].key = '';
   }
   sfxButton() { return this.soundMuted; }
   hideResult() { this.result.classList.add('hidden'); }
