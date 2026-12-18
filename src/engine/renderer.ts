@@ -56,6 +56,7 @@ export interface FrameEnv {
 
 const MAX_LIGHTS = 10;
 const MAX_INSTANCES = 6500;
+export const MAX_SKIN_BONES = 36;
 const STRIDE = 32;
 const PARTICLE_MAX = 1400;
 const RAIN_COUNT = 1900;
@@ -159,17 +160,81 @@ void main(){
   gl_Position = uViewProj * wp;
 }`;
 
-const INST_FS = `#version 300 es
-precision highp float;
-in vec3 vWorld; in vec3 vNormal; in vec3 vLocal;
-in vec4 vColor; in vec4 vEmissive; in vec4 vExtras; in vec4 vExtra2;
+const MAT_CORE = `
 uniform vec3 uCamPos, uSunDir, uSunColor, uFogColor, uAwakenTint, uSkyFlashCol;
 uniform float uTime, uFogDensity, uSkyFlash, uAwakenAmt, uFlashAmt;
 uniform vec4 uLightPos[${MAX_LIGHTS}];
 uniform vec4 uLightCol[${MAX_LIGHTS}];
 uniform int uLightCount;
-out vec4 o;
 float h31(vec3 p){ p = fract(p*vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz+33.33); return fract((p.x+p.y)*p.z); }
+vec3 shadeLit(vec3 N, vec3 V, vec3 world, vec3 base, float gloss, float seed, float rimStrength, vec3 rimCol, float hero, vec3 emis, float emisI, float camDist){
+  float rough = mix(0.90, 0.09, gloss);
+  float grain = h31(floor(world * (hero > 0.5 ? 240.0 : 42.0)) + seed * 13.0);
+  float brush = sin(world.y * 300.0 + world.x * 23.0 + seed * 7.0) * sin(world.y * 61.0 + world.z * 37.0);
+  rough = clamp(rough + (grain - 0.5) * (gloss > 0.62 ? 0.10 : 0.16) + (gloss > 0.62 ? brush * 0.045 : 0.0), 0.05, 0.96);
+  float nv = max(dot(N, V), 0.0);
+  vec3 keyDir = normalize(vec3(0.26, 0.56, 0.80));
+  vec3 keyCol = vec3(0.72, 0.84, 1.0);
+  float kd = max(dot(N, keyDir), 0.0);
+  float backd = max(dot(N, uSunDir), 0.0);
+  // hemisphere ambient (cool sky above, warm street bounce below) + AO under faces
+  vec3 skyAmb = mix(vec3(0.020, 0.030, 0.062), vec3(0.085, 0.110, 0.205), N.y * 0.5 + 0.5);
+  vec3 bounce = vec3(0.075, 0.050, 0.045) * max(-N.y, 0.0);
+  vec3 diff = skyAmb + bounce + uSunColor * backd * (hero > 0.5 ? 0.26 : 0.42);
+  diff += keyCol * kd * (hero > 0.5 ? 0.64 : 0.22);
+  for(int i=0;i<${MAX_LIGHTS};i++){
+    if(i >= uLightCount) break;
+    vec3 Lv = uLightPos[i].xyz - world;
+    float d = length(Lv);
+    float att = clamp(1.0 - d / uLightPos[i].w, 0.0, 1.0);
+    att *= att;
+    float nl = max(dot(N, Lv/max(d, 0.001)), 0.0);
+    diff += uLightCol[i].rgb * (att * (0.20 + 0.80*nl));
+  }
+  vec3 col = base * diff;
+  // warm orange kick from the street glow below
+  if(hero > 0.5){
+    float kick = dot(N, normalize(vec3(0.12, -0.64, 0.76)));
+    float kc = smoothstep(0.0, 0.52, kick);
+    col += base * vec3(1.0, 0.36, 0.11) * kc * 0.27;
+  }
+  // specular: microfacet-style highlight, roughness from material gloss
+  float a = rough * rough; float a2 = a * a;
+  vec3 H = normalize(V + keyDir);
+  float ndh = max(dot(N, H), 0.0);
+  float dn = ndh * ndh * (a2 - 1.0) + 1.0;
+  float D = a2 / (3.14159 * dn * dn);
+  float fres = pow(1.0 - nv, 5.0);
+  float F = 0.04 + 0.96 * fres;
+  col += keyCol * (D * kd * F * (0.02 + 0.07 * gloss));
+  for(int i=0;i<${MAX_LIGHTS};i++){
+    if(i >= uLightCount) break;
+    vec3 Lv = uLightPos[i].xyz - world;
+    float d = length(Lv);
+    float att = clamp(1.0 - d / uLightPos[i].w, 0.0, 1.0); att *= att;
+    float nl = max(dot(N, Lv/max(d, 0.001)), 0.0);
+    vec3 H2 = normalize(V + Lv/max(d, 0.001));
+    float ndh2 = max(dot(N, H2), 0.0);
+    float dn2 = ndh2 * ndh2 * (a2 - 1.0) + 1.0;
+    float D2 = a2 / (3.14159 * dn2 * dn2);
+    col += uLightCol[i].rgb * D2 * nl * att * F * (0.02 + 0.06 * gloss);
+  }
+  // clear rim light for silhouette + wet fresnel sheen
+  float rim = pow(1.0 - nv, 3.2) * (0.22 + 0.78 * clamp(backd * 0.8 + 0.45, 0.0, 1.0));
+  col += rimCol * rim * rimStrength * (0.30 + 0.26 * gloss);
+  col += rimCol * fres * (0.04 + 0.12 * gloss * gloss);
+  col += emis * emisI;
+  float fog = 1.0 - exp(-camDist * uFogDensity);
+  col = mix(col, uFogColor, fog * 0.55);
+  return col;
+}`;
+
+const INST_FS = `#version 300 es
+precision highp float;
+in vec3 vWorld; in vec3 vNormal; in vec3 vLocal;
+in vec4 vColor; in vec4 vEmissive; in vec4 vExtras; in vec4 vExtra2;
+out vec4 o;
+${MAT_CORE}
 void main(){
   vec3 N = normalize(vNormal);
   vec3 V = normalize(uCamPos - vWorld);
@@ -206,70 +271,69 @@ void main(){
     col = base * max(vEmissive.w, 0.0001) + vEmissive.rgb * vEmissive.w;
   } else {
     float hero = vExtra2.w;
-    float seed = vExtras.w;
-    float gloss = clamp(vExtras.x, 0.0, 1.0);
-    float rough = mix(0.90, 0.09, gloss);
-    // texture-free surface detail: fabric grain, brushed scratches, wet variation
-    float grain = h31(floor(vWorld * (hero > 0.5 ? 240.0 : 42.0)) + seed * 13.0);
-    float brush = sin(vWorld.y * 300.0 + vWorld.x * 23.0 + seed * 7.0) * sin(vWorld.y * 61.0 + vWorld.z * 37.0);
-    rough = clamp(rough + (grain - 0.5) * (gloss > 0.62 ? 0.10 : 0.16) + (gloss > 0.62 ? brush * 0.045 : 0.0), 0.05, 0.96);
-    float nv = max(dot(N, V), 0.0);
-    vec3 keyDir = normalize(vec3(0.26, 0.56, 0.80));
-    vec3 keyCol = vec3(0.72, 0.84, 1.0);
-    float kd = max(dot(N, keyDir), 0.0);
-    float backd = max(dot(N, uSunDir), 0.0);
-    // hemisphere ambient (cool sky above, warm street bounce below) + AO under faces
-    vec3 skyAmb = mix(vec3(0.020, 0.030, 0.062), vec3(0.085, 0.110, 0.205), N.y * 0.5 + 0.5);
-    vec3 bounce = vec3(0.075, 0.050, 0.045) * max(-N.y, 0.0);
-    vec3 diff = skyAmb + bounce + uSunColor * backd * (hero > 0.5 ? 0.26 : 0.42);
-    diff += keyCol * kd * (hero > 0.5 ? 0.78 : 0.22);
-    for(int i=0;i<${MAX_LIGHTS};i++){
-      if(i >= uLightCount) break;
-      vec3 Lv = uLightPos[i].xyz - vWorld;
-      float d = length(Lv);
-      float att = clamp(1.0 - d / uLightPos[i].w, 0.0, 1.0);
-      att *= att;
-      float nl = max(dot(N, Lv/max(d, 0.001)), 0.0);
-      diff += uLightCol[i].rgb * (att * (0.20 + 0.80*nl));
-    }
-    col = base * diff;
-    // warm orange kick from the street glow below
-    if(hero > 0.5){
-      float kick = dot(N, normalize(vec3(0.12, -0.64, 0.76)));
-      float kc = smoothstep(0.0, 0.52, kick);
-      col += base * vec3(1.0, 0.36, 0.11) * kc * 0.34;
-    }
-    // specular: microfacet-style highlight, roughness from material gloss
-    float a = rough * rough; float a2 = a * a;
-    vec3 H = normalize(V + keyDir);
-    float ndh = max(dot(N, H), 0.0);
-    float dn = ndh * ndh * (a2 - 1.0) + 1.0;
-    float D = a2 / (3.14159 * dn * dn);
-    float fres = pow(1.0 - nv, 5.0);
-    float F = 0.04 + 0.96 * fres;
-    col += keyCol * (D * kd * F * (0.02 + 0.07 * gloss));
-    for(int i=0;i<${MAX_LIGHTS};i++){
-      if(i >= uLightCount) break;
-      vec3 Lv = uLightPos[i].xyz - vWorld;
-      float d = length(Lv);
-      float att = clamp(1.0 - d / uLightPos[i].w, 0.0, 1.0); att *= att;
-      float nl = max(dot(N, Lv/max(d, 0.001)), 0.0);
-      vec3 H2 = normalize(V + Lv/max(d, 0.001));
-      float ndh2 = max(dot(N, H2), 0.0);
-      float dn2 = ndh2 * ndh2 * (a2 - 1.0) + 1.0;
-      float D2 = a2 / (3.14159 * dn2 * dn2);
-      col += uLightCol[i].rgb * D2 * nl * att * F * (0.02 + 0.06 * gloss);
-    }
-    // clear rim light for silhouette + wet fresnel sheen
     vec3 rimCol = (hero > 0.5) ? vExtra2.rgb : vec3(0.34, 0.52, 1.0);
-    float rim = pow(1.0 - nv, 3.2) * (0.22 + 0.78 * clamp(backd * 0.8 + 0.45, 0.0, 1.0));
-    col += rimCol * rim * vExtras.y * (0.30 + 0.26 * gloss);
-    col += rimCol * fres * (0.04 + 0.12 * gloss * gloss);
-    col += vEmissive.rgb * vEmissive.w;
-    float fog = 1.0 - exp(-camDist * uFogDensity);
-    col = mix(col, uFogColor, fog * 0.55);
+    col = shadeLit(N, V, vWorld, base, vExtras.x, vExtras.w, vExtras.y, rimCol, hero, vEmissive.rgb, vEmissive.w, camDist);
   }
   // awakening wash and lightning flash (kept subtle so blacks stay deep)
+  col += uAwakenTint * uAwakenAmt * (0.03 + 0.09*max(dot(N, V), 0.0));
+  col += uSkyFlashCol * uSkyFlash * (0.06 + 0.22*max(N.y, 0.0));
+  o = vec4(col, 1.0);
+}`;
+
+// Skinned character mesh: 4 bone influences per vertex, linear blend skinning in the vertex shader.
+const SKIN_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNormal;
+layout(location=2) in vec4 aJI;
+layout(location=3) in vec4 aJW;
+layout(location=4) in vec4 aColor;
+layout(location=5) in vec4 aMat;
+layout(location=6) in vec4 aEmis;
+layout(location=7) in vec4 aRim;
+uniform mat4 uViewProj;
+uniform mat4 uBones[${MAX_SKIN_BONES}];
+out vec3 vWorld; out vec3 vNormal; out vec3 vLocal;
+out vec4 vColor; out vec4 vEmissive; out vec4 vExtras; out vec4 vExtra2;
+void main(){
+  vec4 sp = vec4(0.0); vec3 sn = vec3(0.0); float ws = 0.0;
+  for(int k=0;k<4;k++){
+    float w = aJW[k];
+    if(w > 0.001){
+      int bi = int(aJI[k] + 0.5);
+      mat4 M = uBones[bi];
+      sp += (M * vec4(aPos, 1.0)) * w;
+      sn += (mat3(M) * aNormal) * w;
+      ws += w;
+    }
+  }
+  sp /= max(ws, 0.0001);
+  vWorld = sp.xyz; vLocal = aPos; vNormal = normalize(sn);
+  vColor = aColor; vEmissive = aEmis; vExtras = aMat; vExtra2 = aRim;
+  gl_Position = uViewProj * sp;
+}`;
+
+const SKIN_FS = `#version 300 es
+precision highp float;
+in vec3 vWorld; in vec3 vNormal; in vec3 vLocal;
+in vec4 vColor; in vec4 vEmissive; in vec4 vExtras; in vec4 vExtra2;
+out vec4 o;
+${MAT_CORE}
+void main(){
+  vec3 N = normalize(vNormal);
+  vec3 V = normalize(uCamPos - vWorld);
+  vec3 base = vColor.rgb * vColor.a;
+  vec3 col;
+  float matId = vExtras.z;
+  if(matId > 2.5){
+    col = base;
+  } else if(matId > 0.5 && matId < 1.5){
+    col = base * max(vEmissive.w, 0.0001) + vEmissive.rgb * vEmissive.w;
+  } else {
+    float hero = vExtra2.w;
+    vec3 rimCol = (hero > 0.5) ? vExtra2.rgb : vec3(0.34, 0.52, 1.0);
+    col = shadeLit(N, V, vWorld, base, vExtras.x, vExtras.w, vExtras.y, rimCol, hero, vEmissive.rgb, vEmissive.w, length(uCamPos - vWorld));
+  }
   col += uAwakenTint * uAwakenAmt * (0.03 + 0.09*max(dot(N, V), 0.0));
   col += uSkyFlashCol * uSkyFlash * (0.06 + 0.22*max(N.y, 0.0));
   o = vec4(col, 1.0);
@@ -296,24 +360,63 @@ uniform vec3 uAwakenTint;
 uniform vec4 uShadows; // x1, x2, y1, y2 (screen-ish lane z)
 out vec4 o;
 float h21(vec2 p){ p = fract(p*vec2(123.34, 345.45)); p += dot(p, p+34.345); return fract(p.x*p.y); }
-float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.y), f.y); }
+float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
 float fbm(vec2 p){ float a=0.5, s=0.0; for(int i=0;i<4;i++){ s+=a*vnoise(p); p=p*2.07+vec2(5.2,1.3); a*=0.5; } return s; }
+// floor grate panel: x = metal bars, y = inside panel
+vec2 grate(vec2 p, vec2 c, vec2 hs, float pitch, float alongX){
+  vec2 d = abs(p - c) - hs;
+  float inside = step(max(d.x, d.y), 0.0);
+  if(inside < 0.5) return vec2(0.0);
+  float q = alongX > 0.5 ? p.x : p.y;
+  float bar = smoothstep(0.24, 0.38, abs(fract(q / pitch) - 0.5) * 2.0);
+  // stout end rails across the channel
+  float endRail = 1.0 - smoothstep(0.0, 0.05, hs.y - abs(p.y - c.y) - (alongX > 0.5 ? 0.0 : 0.0));
+  return vec2(max(bar, endRail * 0.0), inside);
+}
+// round floor drain: x = holes, y = metal cover
+vec2 drain(vec2 p, vec2 c, float r){
+  vec2 d = p - c; float l = length(d);
+  float inside = 1.0 - smoothstep(r*0.90, r, l);
+  if(inside < 0.01) return vec2(0.0);
+  float ang = atan(d.y, d.x);
+  float slot = smoothstep(0.42, 0.60, abs(sin(ang*5.0))) * (1.0 - smoothstep(r*0.56, r*0.66, l));
+  return vec2(inside * slot, inside * (1.0 - slot));
+}
 void main(){
   vec2 p = vWorld.xz;
   float edge = smoothstep(13.2, 11.0, abs(p.x)) * smoothstep(6.6, 4.8, abs(p.y));
-  // concrete tiles
-  vec2 tg = abs(fract(p*0.42 + 0.5) - 0.5) / fwidth(p*0.42);
-  float grout = 1.0 - clamp(min(tg.x, tg.y), 0.0, 1.0);
-  float grain = vnoise(p*17.0)*0.45 + vnoise(p*47.0)*0.25 + 0.3;
-  vec3 concrete = vec3(0.012, 0.017, 0.032) * (0.65 + 0.60*grain) * (1.0 - grout*0.6);
-  // puddles: broad noise, concrete looks mostly damp with standing water patches
-  float n = fbm(p*0.36 + vec2(3.1, 1.7));
-  float puddle = smoothstep(0.44, 0.56, n + 0.13*edge - 0.10*grout);
-  float wet = mix(0.12, 1.0, puddle);
-  wet = mix(wet, 0.46, grout*0.6);
-  // projected reflection
+  // concrete slabs in a running-bond grid, each slab a slightly different tone
+  vec2 tp = p / vec2(1.62, 1.30);
+  float row = floor(tp.y);
+  tp.x += 0.5 * mod(row, 2.0);
+  vec2 cell = floor(tp);
+  vec2 tf = fract(tp);
+  float th = h21(cell + 17.0);
+  float sdX = min(tf.x, 1.0 - tf.x) * 1.62;
+  float sdY = min(tf.y, 1.0 - tf.y) * 1.30;
+  float sdMin = min(sdX, sdY);
+  float seamAA = max(0.010, fwidth(sdMin) * 1.1);
+  float seam = 1.0 - smoothstep(0.010, 0.010 + seamAA * 2.2, sdMin);
+  float grain = vnoise(p*19.0)*0.45 + vnoise(p*53.0)*0.25 + 0.30;
+  float stain = fbm(p*0.85 + vec2(7.0, 2.0));
+  vec3 concrete = vec3(0.016, 0.021, 0.040) * (0.60 + 0.52*grain + 0.36*th) * (0.76 + 0.48*stain) * (1.0 - seam*0.74);
+  // hairline cracks running across the slabs, with a faint raised lit edge
+  float cr = fbm(p*1.22 + vec2(4.7, 9.1));
+  float crv = abs(cr - 0.487);
+  float crackMask = smoothstep(0.42, 0.78, vnoise(p*0.52 + vec2(3.0, 8.0)));
+  float crAA = max(0.0035, fwidth(cr) * 0.9);
+  float crack = (1.0 - smoothstep(0.002, crAA * 2.4, crv)) * crackMask;
+  float crackHi = smoothstep(crAA * 2.0, crAA * 4.0, crv) * (1.0 - smoothstep(crAA * 4.0, crAA * 8.0, crv)) * crackMask;
+  concrete *= 1.0 - crack * 0.86;
+  concrete += vec3(0.010, 0.015, 0.030) * crackHi * 0.5;
+  // puddles: crisp standing water with a darker damp rim and a thin bright meniscus
+  float nTop = fbm(p*0.52 + vec2(3.1, 1.7)) - 0.045*seam;
+  float puddle = smoothstep(0.548, 0.578, nTop);
+  float puddleRim = smoothstep(0.505, 0.548, nTop) * (1.0 - puddle);
+  float puddleHi = smoothstep(0.578, 0.586, nTop) * (1.0 - smoothstep(0.586, 0.593, nTop));
+  float wet = mix(0.14, 1.0, puddle);
+  // projected mirror reflection, sharp in standing water
   vec2 uv = vClip.xy / vClip.w * 0.5 + 0.5;
-  // ripple distortion from rain and puddles
   vec2 rp = p*1.35;
   vec2 ripple = vec2(0.0);
   for(int i=0;i<3;i++){
@@ -323,18 +426,21 @@ void main(){
     vec2 d = rp - c + 0.5;
     float dist = length(d);
     float ring = sin((dist - t*0.85)*34.0) * smoothstep(0.09, 0.0, abs(dist - t*0.85)) * (1.0 - t);
-    ripple += normalize(d + 0.0001) * ring * 0.0042;
+    ripple += normalize(d + 0.0001) * ring * 0.0032;
     rp += 0.41;
   }
-  vec2 duv = uv + ripple * (0.3 + 1.1*puddle) + (vec2(vnoise(p*6.0), vnoise(p*6.0+9.0)) - 0.5) * 0.006 * puddle;
+  vec2 wob = vec2(vnoise(p*5.0), vnoise(p*5.0 + 9.0)) - 0.5;
+  vec2 duv = uv + ripple * (0.10 + 0.62*puddle) + wob * 0.0050 * (1.0 - puddle);
   vec3 refl = texture(uRefl, clamp(duv, vec2(0.002), vec2(0.998))).rgb;
-  vec3 refl2 = texture(uRefl, clamp(duv + vec2(0.003, 0.0), vec2(0.002), vec2(0.998))).rgb;
-  vec3 refl3 = texture(uRefl, clamp(duv - vec2(0.003, 0.0), vec2(0.002), vec2(0.998))).rgb;
-  refl = mix(refl, (refl + refl2 + refl3) / 3.0, 0.24);
-  // fade mirror strength toward the camera's foreground so the wet concrete frames the fight
-  refl *= 0.55 + 0.45 * (1.0 - smoothstep(2.4, 5.6, p.y));
+  vec3 reflSoft = (refl * 2.0
+    + texture(uRefl, clamp(duv + vec2(0.006, 0.004), vec2(0.002), vec2(0.998))).rgb
+    + texture(uRefl, clamp(duv - vec2(0.006, 0.004), vec2(0.002), vec2(0.998))).rgb
+    + texture(uRefl, clamp(duv + vec2(0.002, -0.005), vec2(0.002), vec2(0.998))).rgb
+    + texture(uRefl, clamp(duv - vec2(0.002, 0.005), vec2(0.002), vec2(0.998))).rgb) / 6.0;
+  refl = mix(reflSoft, refl, 0.35 + 0.40 * puddle);
+  refl *= 0.88 + 0.12 * (1.0 - smoothstep(2.2, 6.4, p.y));
+  refl *= mix(1.0, 1.42, puddle);
   float viewFres = pow(1.0 - clamp(normalize(uCamPos - vWorld).y, 0.0, 1.0), 2.0);
-  float reflectAmt = wet * (0.42 + 0.58*viewFres) * 1.45;
   // fighters' contact shadows: tight dark core plus soft falloff
   float sh = 1.0;
   for(int i=0;i<2;i++){
@@ -346,16 +452,43 @@ void main(){
   sh = clamp(sh, 0.04, 1.0);
   // puddle rain sparkle
   float spark = step(0.9965, h21(floor(p*30.0) + floor(uTime*22.0))) * puddle;
-  vec3 base = concrete * (0.62 + 0.30*wet);
-  vec3 col = base * (0.40 + 0.60*sh);
-  col += refl * reflectAmt * sh;
-  // standing water reads slightly richer than damp concrete
-  col += refl * puddle * 0.18 * sh;
-  col += vec3(0.03, 0.05, 0.11) * wet * (0.25 + 0.75*viewFres) * sh;
-  col += vec3(0.6, 0.8, 1.0) * spark * 0.7 * sh;
+  vec3 base = concrete * mix(0.66, 0.34, puddle) * mix(1.0, 0.86, puddleRim);
+  vec3 col = base * (0.42 + 0.58*sh);
+  float reflectAmt = puddle * (0.80 + 0.45*viewFres) + (1.0 - puddle) * wet * (0.18 + 0.34*viewFres) * 0.40;
+  col += refl * reflectAmt * mix(0.35 + 0.65*sh, 1.0, puddle);
+  col += vec3(0.006, 0.011, 0.022) * puddle * (0.15 + 0.35*viewFres);
+  col += vec3(0.028, 0.045, 0.085) * puddleHi * (0.35 + 0.65*viewFres);
+  col += vec3(0.6, 0.8, 1.0) * spark * 0.85 * sh;
+  // ---------- foreground hard-surface detail: grates, drains, debris ----------
+  float det = smoothstep(-2.5, 1.5, p.y);
+  if(det > 0.01){
+    vec2 g1 = grate(p, vec2(0.0, 2.52), vec2(5.6, 0.27), 0.12, 0.0);
+    vec2 g2 = grate(p, vec2(6.9, 1.90), vec2(0.62, 0.46), 0.13, 1.0);
+    vec2 g3 = grate(p, vec2(-7.1, 2.10), vec2(0.62, 0.46), 0.13, 1.0);
+    vec2 dr1 = drain(p, vec2(-2.9, 1.55), 0.25);
+    vec2 dr2 = drain(p, vec2(3.2, 1.35), 0.22);
+    vec2 dr3 = drain(p, vec2(0.6, 3.7), 0.27);
+    float slot = clamp(g1.y*(1.0-g1.x) + g2.y*(1.0-g2.x) + g3.y*(1.0-g3.x) + dr1.x + dr2.x + dr3.x, 0.0, 1.0);
+    float bars = clamp(g1.y*g1.x + g2.y*g2.x + g3.y*g3.x + dr1.y + dr2.y + dr3.y, 0.0, 1.0);
+    slot *= det; bars *= det;
+    vec3 metalCol = vec3(0.060, 0.076, 0.112) + refl * 0.62 + vec3(0.07, 0.10, 0.17) * (0.25 + 0.55*viewFres);
+    col = mix(col, vec3(0.003, 0.005, 0.011), slot * 0.94);
+    col = mix(col, metalCol, bars * 0.92 * (1.0 - slot));
+    // small debris: grit, paper scraps and pebbles
+    vec2 dp = p * 15.0;
+    vec2 dc = floor(dp);
+    vec2 df = fract(dp) - 0.5;
+    float dh = h21(dc + 41.0);
+    float deb = step(0.945, dh) * (1.0 - smoothstep(0.09, 0.30, length(df * vec2(1.0, 2.1))));
+    vec3 debCol = dh > 0.991 ? vec3(0.13, 0.15, 0.19) : (dh > 0.975 ? vec3(0.085, 0.072, 0.058) : vec3(0.022, 0.030, 0.048));
+    col = mix(col, debCol * (0.55 + 0.45*sh), deb * det * (1.0 - puddle * 0.65) * 0.85 * (1.0 - bars));
+    // chipped slab corners
+    float chip = smoothstep(0.045, 0.0, sdMin) * step(0.80, h21(cell + 5.0)) * (1.0 - seam);
+    col += vec3(0.03, 0.04, 0.06) * chip * 0.35 * det;
+  }
   // orange street glow seeping up through grates near edges
-  float grate = smoothstep(0.035, 0.0, abs(abs(p.x) - 9.6)) * smoothstep(4.5, 0.5, abs(p.y));
-  col += vec3(1.0, 0.42, 0.12) * grate * 0.45 * uGroundGlow;
+  float grateGlow = smoothstep(0.035, 0.0, abs(abs(p.x) - 9.6)) * smoothstep(4.5, 0.5, abs(p.y));
+  col += vec3(1.0, 0.42, 0.12) * grateGlow * 0.45 * uGroundGlow;
   // subtle painted arena ring / hazard mark
   vec2 q = abs(p) - vec2(6.2, 2.4);
   float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.04;
@@ -646,6 +779,41 @@ function coneMesh(seg = 24): MeshData {
   return { pos, nrm, idx };
 }
 
+export interface SkinData {
+  pos: Float32Array; nrm: Float32Array; ji: Float32Array; jw: Float32Array;
+  color: Float32Array; mat: Float32Array; emis: Float32Array; rim: Float32Array; idx: Uint32Array;
+}
+
+// One merged, skinned character mesh. Attached to a VAO once; vertices follow the bone matrices.
+class SkinBatch {
+  gl: WebGL2RenderingContext;
+  vao: WebGLVertexArrayObject;
+  count: number;
+  constructor(gl: WebGL2RenderingContext, data: SkinData) {
+    this.gl = gl; this.count = data.idx.length;
+    this.vao = gl.createVertexArray()!;
+    gl.bindVertexArray(this.vao);
+    const attr = (loc: number, size: number, arr: Float32Array, divisor: number) => {
+      const b = gl.createBuffer()!;
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+      if (divisor) gl.vertexAttribDivisor(loc, divisor);
+    };
+    attr(0, 3, data.pos, 0); attr(1, 3, data.nrm, 0); attr(2, 4, data.ji, 0); attr(3, 4, data.jw, 0);
+    attr(4, 4, data.color, 0); attr(5, 4, data.mat, 0); attr(6, 4, data.emis, 0); attr(7, 4, data.rim, 0);
+    const eb = gl.createBuffer()!;
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, eb);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data.idx, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+  }
+  draw() {
+    if (this.count === 0) return;
+    this.gl.bindVertexArray(this.vao);
+    this.gl.drawElements(this.gl.TRIANGLES, this.count, this.gl.UNSIGNED_INT, 0);
+  }
+}
+
 class Batch {
   gl: WebGL2RenderingContext;
   vao: WebGLVertexArrayObject;
@@ -740,9 +908,11 @@ export class Renderer {
   gl: WebGL2RenderingContext;
   width = 1; height = 1; dpr = 1;
   private progInst: WebGLProgram; private progSky: WebGLProgram; private progGround: WebGLProgram;
+  private progSkin: WebGLProgram;
   private progRibbon: WebGLProgram; private progParticle: WebGLProgram; private progRain: WebGLProgram;
   private progBright: WebGLProgram; private progBlur: WebGLProgram; private progComp: WebGLProgram;
   private uInst: (n: string) => WebGLUniformLocation | null;
+  private uSkin: (n: string) => WebGLUniformLocation | null;
   private uSky: (n: string) => WebGLUniformLocation | null;
   private uGround: (n: string) => WebGLUniformLocation | null;
   private uRibbon: (n: string) => WebGLUniformLocation | null;
@@ -752,6 +922,8 @@ export class Renderer {
   private uBlur: (n: string) => WebGLUniformLocation | null;
   private uComp: (n: string) => WebGLUniformLocation | null;
   private batches: Record<'cube' | 'sphere' | 'capsule' | 'cone', Batch>;
+  private skinBatches = new Map<string, SkinBatch>();
+  private skinQueue: { batch: SkinBatch; bones: Float32Array }[] = [];
   private dummyVao: WebGLVertexArrayObject;
   private groundVao: WebGLVertexArrayObject;
   private ribbonVao: WebGLVertexArrayObject; private ribbonVbo: WebGLBuffer; private ribbonCap = 0;
@@ -771,6 +943,7 @@ export class Renderer {
     this.hdr = this.hdrSupported;
     gl.getExtension('OES_texture_float_linear');
     this.progInst = program(gl, INST_VS, INST_FS);
+    this.progSkin = program(gl, SKIN_VS, SKIN_FS);
     this.progSky = program(gl, SKY_VS, SKY_FS);
     this.progGround = program(gl, GROUND_VS, GROUND_FS);
     this.progRibbon = program(gl, RIBBON_VS, RIBBON_FS);
@@ -779,7 +952,7 @@ export class Renderer {
     this.progBright = program(gl, FS_VS, BRIGHT_FS);
     this.progBlur = program(gl, FS_VS, BLUR_FS);
     this.progComp = program(gl, FS_VS, COMPOSITE_FS);
-    this.uInst = U(gl, this.progInst); this.uSky = U(gl, this.progSky);
+    this.uInst = U(gl, this.progInst); this.uSkin = U(gl, this.progSkin); this.uSky = U(gl, this.progSky);
     this.uGround = U(gl, this.progGround); this.uRibbon = U(gl, this.progRibbon);
     this.uParticle = U(gl, this.progParticle); this.uRain = U(gl, this.progRain);
     this.uBright = U(gl, this.progBright); this.uBlur = U(gl, this.progBlur); this.uComp = U(gl, this.progComp);
@@ -859,6 +1032,16 @@ export class Renderer {
   begin() {
     for (const k of ['cube', 'sphere', 'capsule', 'cone'] as const) this.batches[k].count = 0;
     this.ribbons.length = 0;
+    this.skinQueue.length = 0;
+  }
+  // Upload (or replace) a named skinned mesh. Call once per mesh; geometry is static.
+  setSkin(key: string, data: SkinData) {
+    this.skinBatches.set(key, new SkinBatch(this.gl, data));
+  }
+  // Queue a skinned mesh for this frame with world-space bone matrices (MAX_SKIN_BONES * 16 floats).
+  drawSkin(key: string, bones: Float32Array) {
+    const b = this.skinBatches.get(key);
+    if (b) this.skinQueue.push({ batch: b, bones });
   }
   private push(key: 'cube' | 'sphere' | 'capsule' | 'cone', m: Mat4, o: InstOpts) { this.batches[key].push(m, o); }
   cube(pos: Vec3, scale: Vec3, o: InstOpts) { this.push('cube', composeWrap(pos, scale, o.rot), o); }
@@ -939,6 +1122,16 @@ export class Renderer {
     const gl = this.gl;
     this.bindInstUniforms(this.progInst, this.uInst, vp, camPos, env, reflect);
     for (const k of ['cube', 'sphere', 'capsule', 'cone'] as const) this.batches[k].draw();
+  }
+
+  private drawSkins(vp: Mat4, camPos: Vec3, env: FrameEnv) {
+    if (!this.skinQueue.length) return;
+    const gl = this.gl;
+    this.bindInstUniforms(this.progSkin, this.uSkin, vp, camPos, env, false);
+    for (const s of this.skinQueue) {
+      gl.uniformMatrix4fv(this.uSkin('uBones'), false, s.bones);
+      s.batch.draw();
+    }
   }
 
   private buildRibbonVerts(camPos: Vec3): Float32Array {
@@ -1065,6 +1258,7 @@ export class Renderer {
     this.drawSky(rVp, rEye, rTar, env, cam.fov, aspect, -(cam.roll ?? 0), true);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
     this.drawInstances(rVp, rEye, env, true);
+    this.drawSkins(rVp, rEye, env);
     this.drawRibbons(rVp, rEye);
     }
 
@@ -1095,6 +1289,7 @@ export class Renderer {
     }
     // opaque world
     if (stage === '' || stage === 'inst' || stage === 'fx') this.drawInstances(vp, cam.pos, env, false);
+    if (stage === '' || stage === 'inst' || stage === 'skin') this.drawSkins(vp, cam.pos, env);
     // particles + energy ribbons
     const camR: Vec3 = [view[0], view[4], view[8]];
     const camU: Vec3 = [view[1], view[5], view[9]];

@@ -364,7 +364,15 @@ function update(dt: number, now: number) {
   if (Math.abs(inten - lastIntensity) > 0.04) { lastIntensity = inten; audio.setIntensity(inten); }
 }
 
+// Debug-only camera hold (used for close-up screenshots through window.__LEAK__.cam).
+let camOverride: { pos: Vec3; target: Vec3; fov: number; lock: boolean } | null = null;
 function updateCamera(view: Sim.MatchState, dt: number, time: number) {
+  if (camOverride && camOverride.lock) {
+    camPos = [camOverride.pos[0], camOverride.pos[1], camOverride.pos[2]];
+    camTarget = [camOverride.target[0], camOverride.target[1], camOverride.target[2]];
+    camFov = camOverride.fov; camRoll = 0;
+    return;
+  }
   const cw = renderer.width / renderer.dpr, ch = renderer.height / renderer.dpr;
   const aspect = Math.max(0.3, cw / Math.max(1, ch));
   const portrait = aspect < 0.92;
@@ -451,6 +459,7 @@ function buildLights(view: Sim.MatchState, time: number, midX: number): PointLig
 }
 
 const DEBUG_NO_RENDER = new URLSearchParams(location.search).has('norender');
+let debugPaused = new URLSearchParams(location.search).has('pause');
 renderer.stage = new URLSearchParams(location.search).get('stage') ?? '';
 function render(now: number) {
   if (DEBUG_NO_RENDER) return;
@@ -495,7 +504,7 @@ function frame(now: number) {
   lastTime = now;
   const dt = clamp(rawDt, 0.0001, 0.05);
   const t0 = performance.now();
-  update(dt, now);
+  if (!debugPaused) update(dt, now);
   render(now);
   const work = performance.now() - t0;
   // js update+render cost + rAF cadence
@@ -541,6 +550,8 @@ declare global {
       setHp: (p1: number, p2: number) => void;
       awaken: (who: 0 | 1) => void;
       input: InputManager; ui: UI; fx: FX; onlineBridge: OnlineBridge;
+      cam: (pos: Vec3 | null, target?: Vec3, fov?: number, lock?: boolean) => void;
+      pause: (p: boolean) => void;
       forcePhase?: (p: any) => void;
     };
   }
@@ -555,6 +566,12 @@ window.__LEAK__ = {
   setHp: (p1, p2) => { if (state) { state.f[0].hp = p1; state.f[1].hp = p2; } },
   awaken: (who) => { if (state) { state.f[who].meter = 100; state.f[who].buf |= Sim.IN_AWAKEN; state.f[who].bufTicks = 9; } },
   input, ui, fx: audioFX, onlineBridge: onlineHooks,
+  pause: (p) => { debugPaused = p; },
+  cam: (pos, target, fov, lock = true) => {
+    if (!pos) { camOverride = null; return; }
+    camOverride = { pos, target: target ?? [0, 1.4, 0], fov: fov ?? 38, lock };
+    if (lock) { camPos = [...pos]; camTarget = [...camOverride.target]; camFov = camOverride.fov; camRoll = 0; }
+  },
 };
 // Expose a couple of helpers for online module integration.
 (window as any).__leakStartOnlineMatch = () => { startMatch('online'); };
