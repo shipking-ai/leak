@@ -215,7 +215,7 @@ function updateRoam(dt: number) {
   const dx = fwdX * iy + rightX * ix;
   const dz = fwdZ * iy + rightZ * ix;
   const sprint = input.anyDown('ShiftLeft', 'ShiftRight');
-  const maxSpeed = sprint ? 8.4 : 7.2;
+  const maxSpeed = sprint ? 6.0 : 4.8;
   const tvx = mag > 0.04 ? dx * mag * maxSpeed : 0;
   const tvz = mag > 0.04 ? dz * mag * maxSpeed : 0;
   const k = 1 - Math.exp(-dt * (mag > 0.04 ? 11 : 14));
@@ -264,14 +264,14 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
           audioFX.slam(ix, -0.15, 1, 1, f.awakenTicks > 0);
           smashProps(ix, 3.4, 10, f.facing);
           audio.play('slam', { char: 'cable', pan, power: 1 });
-          shake = Math.min(3.0, shake + 1.45); zoom = Math.min(0.9, zoom + 0.4); flashScreen += 0.06; flashColor = [0.6, 0.82, 1.25];
+          shake = Math.min(3.0, shake + 1.2); zoom = Math.min(0.9, zoom + 0.24); flashScreen += 0.03; flashColor = [0.6, 0.82, 1.25];
         } else {
           const ix = clamp(f.x + f.facing * 1.3, -11, 11);
           audioFX.tendrilLaunch(ix, 1.3, f.facing, f.awakenTicks > 0);
           smashProps(ix, 3.0, 9, f.facing);
           audio.play('whoosh_heavy', { char: 'rook', pan, power: 0.8 });
           audio.play('land', { pan, power: 0.55 });
-          shake = Math.min(2.8, shake + 0.8); zoom = Math.min(0.8, zoom + 0.25); flashScreen += 0.04; flashColor = [0.62, 0.34, 1.15];
+          shake = Math.min(2.8, shake + 0.7); zoom = Math.min(0.8, zoom + 0.16); flashScreen += 0.02; flashColor = [0.62, 0.34, 1.15];
         }
         break;
       }
@@ -289,7 +289,7 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         flashColor = att.char === 0 ? [0.72, 0.36, 1.3] : [0.45, 0.72, 1.35];
         shake = Math.min(3.0, shake + (ev.heavy ? 1.05 : ev.move === 'light3' ? 0.58 : 0.3));
         zoom = Math.min(0.95, zoom + (ev.heavy ? 0.5 : ev.move === 'light3' ? 0.3 : 0.15));
-        flashScreen += ev.heavy ? 0.075 : ev.move === 'light3' ? 0.05 : 0.028;
+        flashScreen += ev.heavy ? 0.04 : ev.move === 'light3' ? 0.035 : 0.022;
         if (ev.heavy || ev.move === 'light3' || ev.ko) smashProps(ev.x, ev.heavy || ev.ko ? 3.2 : 1.8, ev.heavy || ev.ko ? 9.5 : 5.5, att.facing);
         if (ev.ko) { audio.play('hit_heavy', { char: ch, pan, power: 1.2 }); audio.play('ko', { char: ch, pan, power: 1 }); }
         else if (ev.heavy) audio.play('hit_heavy', { char: ch, pan, power: 1 });
@@ -309,7 +309,7 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         audioFX.parry(ev.x, ev.y, 0.3);
         audio.play('parry', { pan, power: 1 });
         ui.toast('PERFECT PARRY', 'parry', 850);
-        shake = Math.min(2.4, shake + 0.35); zoom = Math.min(0.8, zoom + 0.22); flashScreen += 0.12; flashColor = [1.2, 1.05, 0.75];
+        shake = Math.min(2.4, shake + 0.35); zoom = Math.min(0.8, zoom + 0.22);         flashScreen += 0.07; flashColor = [1.2, 1.05, 0.75];
         break;
       }
       case 'breaker': {
@@ -317,7 +317,7 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         audio.play('breaker', { pan, power: 1 });
         ui.toast('COMBO BREAKER', 'breaker', 900);
         smashProps(ev.x, 2.2, 6.5, st.f[ev.attacker].facing);
-        shake = Math.min(2.6, shake + 0.7); zoom = Math.min(0.85, zoom + 0.3); flashScreen += 0.09; flashColor = [0.9, 0.7, 1.25];
+        shake = Math.min(2.6, shake + 0.6); zoom = Math.min(0.85, zoom + 0.22); flashScreen += 0.05; flashColor = [0.9, 0.7, 1.25];
         break;
       }
       case 'awaken': {
@@ -325,7 +325,7 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         awakenBurst[ev.fighter] = 1;
         audioFX.awaken(f.x, 1.1, f.char);
         smashProps(f.x, 3.4, 8.5, f.facing);
-        flashScreen += 0.075; flashColor = f.char === 0 ? [0.65, 0.35, 1.25] : [0.45, 0.78, 1.3];
+        flashScreen += 0.045; flashColor = f.char === 0 ? [0.65, 0.35, 1.25] : [0.45, 0.78, 1.3];
         shake = Math.min(2.8, shake + 0.7); zoom = Math.min(0.9, zoom + 0.4);
         if (f.char === 1) audioFX.triggerLightning(true);
         audio.play('awaken', { char: f.char === 0 ? 'rook' : 'cable', pan, power: 1 });
@@ -341,7 +341,7 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         smashProps(ev.x, 4.2, 11.5, win.facing);
         ui.announce('K.O.', '', 'ko', 0);
         ui.hideCombos();
-        flashScreen += 0.13; flashColor = [1.1, 1.05, 1.4];
+        flashScreen += 0.07; flashColor = [1.1, 1.05, 1.4];
         shake = Math.min(3.2, shake + 1.0); zoom = Math.min(1.1, zoom + 0.62);
         koReal = 0;
         break;
@@ -608,13 +608,13 @@ function render(now: number) {
     time, camera: cam, aspect,
     sunDir: day ? SUN_DIR_DAY : SUN_DIR, sunColor: day ? SUN_COLOR_DAY : SUN_COLOR,
     skyFlash: audioFX.skyFlash,
-    flash: Math.min(0.14, flashScreen * 0.5),
+    flash: Math.min(0.08, flashScreen * 0.32),
     flashColor,
     awakenTint: tintCur, awakenAmt,
     shadows: [clamp(view.f[0].x, -11.5, 11.5), clamp(view.f[1].x, -11.5, 11.5)],
     shadowY: [clamp(view.f[0].rag?.joints.pelvis[2] ?? 0, -1.2, 1.2), clamp(view.f[1].rag?.joints.pelvis[2] ?? 0, -1.2, 1.2)],
     exposure: day ? 1.06 : 1.16,
-    bloom: (day ? 0.32 : 0.42) + finalBlow * 0.16 + zoom * 0.05,
+    bloom: (day ? 0.3 : 0.42) + finalBlow * 0.12 + zoom * 0.04,
     saturation: day ? 1.12 : 1.16 - finalBlow * 0.14,
     finalBlow, rain: day ? 0 : 0.95, lights, groundGlow: day ? 0.22 : 1.0,
     day: day ? 1 : 0,

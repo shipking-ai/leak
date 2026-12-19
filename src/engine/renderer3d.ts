@@ -533,12 +533,12 @@ export class ThreeRenderer implements RenderAPI {
       this.arenaRing.visible = false; this.arenaHazard.visible = false;
     }
     this.flashLight.color.setRGB(env.flashColor[0], env.flashColor[1], env.flashColor[2]);
-    this.flashLight.intensity = env.flash * 26;
+    this.flashLight.intensity = env.flash * 18;
     this.flashLight.position.set(cam.target[0], 2.2, Math.max(0.5, cam.target[2] + 1.6));
 
     // bloom + exporter
-    this.bloom.strength = day ? env.bloom * 0.48 : env.bloom * 0.85;
-    this.bloom.radius = 0.42; this.bloom.threshold = 0.9;
+    this.bloom.strength = day ? env.bloom * 0.34 : env.bloom * 0.8;
+    this.bloom.radius = 0.38; this.bloom.threshold = 1.0;
 
     // finalize instance buckets
     const allowEnv = this.stage === '' || this.stage === 'inst';

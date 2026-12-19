@@ -141,13 +141,14 @@ console.log('fighter_base.glb', (glbLen / 1024).toFixed(0) + ' KB', 'cable.webp'
 fs.rmSync(path.join(OUT, 'chars/rook_preview.jpg'), { force: true });
 
 // --------------------------------------------------------- animation library
+const baseGltfNames = gltf.nodes.map((n) => n.name);
 const A = readGlb(path.join(SRC, 'ual1x/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb'));
 const B = readGlb(path.join(SRC, 'ual2x/Universal Animation Library 2[Standard]/Unreal-Godot/UAL2_Standard.glb'));
 const CLIPS = [
-  ['Idle_Loop', 'idle', A], ['Walk_Loop', 'walk', A], ['Jog_Fwd_Loop', 'jog', A], ['Sprint_Loop', 'run', A],
-  ['Sword_Dash', 'dash', B], ['Idle_Shield_Loop', 'block', B], ['Punch_Jab', 'light1', A], ['Punch_Cross', 'light2', A],
+  ['Idle_Loop', 'idle', A], ['Pistol_Idle_Loop', 'idle_ready', A], ['Walk_Loop', 'walk', A], ['Jog_Fwd_Loop', 'jog', A], ['Sprint_Loop', 'run', A],
+  ['Shield_Dash', 'dash', B], ['Idle_Shield_Loop', 'block', B], ['Punch_Jab', 'light1', A], ['Punch_Cross', 'light2', A],
   ['Melee_Hook', 'light3', B], ['OverhandThrow', 'heavy', B], ['Hit_Chest', 'hit', A], ['Hit_Knockback', 'knockback', B],
-  ['Death01', 'ko', A], ['LayToIdle', 'getup', B], ['Spell_Simple_Enter', 'awaken', A], ['Spell_Simple_Idle_Loop', 'awaken_idle', A],
+  ['Death01', 'ko', A], ['LayToIdle', 'getup', B], ['Idle_Shield_Break', 'awaken', B], ['Spell_Simple_Idle_Loop', 'awaken_idle', A],
 ];
 const outJson = {
   asset: { version: '2.0', generator: 'LEAK animation merge (Quaternius UAL 1 + 2, CC0)' },
@@ -183,14 +184,15 @@ function addAcc(G, accIdx) {
   outJson.accessors.push({ bufferView: outJson.bufferViews.length - 1, componentType: acc.componentType, count: acc.count, type: acc.type, ...(acc.min ? { min: acc.min } : {}), ...(acc.max ? { max: acc.max } : {}) });
   return outJson.accessors.length - 1;
 }
-const cache = new Map();
 for (const [srcName, dstName, G] of CLIPS) {
   const anim = G.json.animations.find((a) => a.name === srcName);
   if (!anim) { console.error('MISSING clip', srcName); process.exit(1); }
+  // Cache is per clip: sampler indices are local to each source animation.
+  const cache = new Map();
   const samplers = []; const channels = [];
   for (const c of anim.channels) {
     const s = anim.samplers[c.sampler];
-    const key = (G === A ? 'A' : 'B') + ':' + c.sampler;
+    const key = (G === A ? 'A' : 'B') + ':' + srcName + ':' + c.sampler;
     let acc = cache.get(key);
     if (acc === undefined) {
       acc = { input: addAcc(G, s.input), output: addAcc(G, s.output), interpolation: s.interpolation || 'LINEAR' };
@@ -199,6 +201,12 @@ for (const [srcName, dstName, G] of CLIPS) {
     const si = samplers.length;
     samplers.push({ ...acc });
     channels.push({ sampler: si, target: { node: c.target.node, path: c.target.path } });
+  }
+  // sanity check: every track must target a joint that exists on the base character
+  const baseNames = new Set(baseGltfNames);
+  for (const ch of channels) {
+    const nm = outJson.nodes[ch.target.node]?.name;
+    if (!baseNames.has(nm)) throw new Error(`clip ${dstName}: channel targets unknown bone ${nm}`);
   }
   outJson.animations.push({ name: dstName, samplers, channels });
 }
