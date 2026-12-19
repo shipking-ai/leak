@@ -1,45 +1,21 @@
-// Fighter rendering: skinned procedural meshes for both bodies plus energy FX and the guard barrier.
-import { Renderer } from '../engine/renderer';
+// Fighter energy FX and guard barrier. The fighter bodies themselves are real rigged models
+// rendered by FighterStage (characters.ts); this module only adds the violet / lightning effects.
+import { RenderAPI } from '../engine/renderApi';
 import { Vec3, Vec4, clamp01, hash1 } from '../engine/math';
 import { computeJointsFor, Joints } from './rig';
 import { FighterState, MatchState } from '../sim';
-import { buildRookMesh, animateRookTails } from './rookMesh';
-import { buildCableMesh } from './cableMesh';
-import { SKIN_FLOATS, writeBodyBones, NB } from './skinRig';
 
-export interface FighterVisualCtx { f: FighterState; st: MatchState; time: number; flash: number; awakenBurst: number; }
+export interface FighterVisualCtx { f: FighterState; st: MatchState; time: number; flash: number; awakenBurst: number; z?: number; worldX?: number; worldZ?: number; }
 
-const ensured = new WeakSet<Renderer>();
-function ensureSkins(R: Renderer) {
-  if (ensured.has(R)) return;
-  ensured.add(R);
-  R.setSkin('rook', buildRookMesh());
-  R.setSkin('cable', buildCableMesh());
-}
-const bonesBuf: [Float32Array, Float32Array] = [new Float32Array(SKIN_FLOATS), new Float32Array(SKIN_FLOATS)];
-
-export function buildFighterVisual(R: Renderer, ctx: FighterVisualCtx) {
-  ensureSkins(R);
+export function buildFighterVisual(R: RenderAPI, ctx: FighterVisualCtx) {
   const { f, st, time, flash, awakenBurst } = ctx;
-  const char = f.char;
   const face = f.facing;
   const posedState = f.rag ? 'ragdoll' : f.state;
   const J: Joints = f.rag ? f.rag.joints : computeJointsFor({
-    char, x: f.x, facing: face, state: posedState, stateTicks: f.stateTicks,
+    char: f.char, x: f.x, facing: face, state: posedState, stateTicks: f.stateTicks,
     attack: f.attack, attackTicks: f.attackTicks, vx: f.vx, time: st.tick,
   });
-  // fill body bone matrices (identity for every unused slot)
-  const bones = bonesBuf[char];
-  bones.fill(0);
-  for (let b = 0; b < NB; b++) { const o = b * 16; bones[o] = 1; bones[o + 5] = 1; bones[o + 10] = 1; bones[o + 15] = 1; }
-  const frames = writeBodyBones(char, J, face, bones);
-  if (char === 0) {
-    const drift = clamp01(Math.abs(f.vx) / 8);
-    const flick = f.state === 'dash' ? 1.3 : 1 + (f.awakenTicks > 0 ? 0.2 : 0) + (f.state === 'attack' ? 0.14 : 0);
-    animateRookTails(bones, frames[2], time, drift, flick);
-  }
-  R.drawSkin(char === 0 ? 'rook' : 'cable', bones);
-  if (char === 0) rookFX(R, f, J, time, flash, awakenBurst);
+  if (f.char === 0) rookFX(R, f, J, time, flash, awakenBurst);
   else cableFX(R, f, J, time, flash, awakenBurst);
 
   // Guard / parry barrier flash in front of a blocking fighter
@@ -64,7 +40,7 @@ export function buildFighterVisual(R: Renderer, ctx: FighterVisualCtx) {
 // =====================================================================================
 // ROOK FX — shadow tendrils from fists and back, awakened shadow arms, eye glow.
 // =====================================================================================
-function rookFX(R: Renderer, f: FighterState, J: Joints, time: number, flash: number, burst: number) {
+function rookFX(R: RenderAPI, f: FighterState, J: Joints, time: number, flash: number, burst: number) {
   const face = f.facing;
   const awakened = f.awakenTicks > 0;
   const aw = awakened ? 1 : 0;
@@ -106,7 +82,7 @@ function rookFX(R: Renderer, f: FighterState, J: Joints, time: number, flash: nu
   }
 }
 
-function addTendril(R: Renderer, base: Vec3, bias: Vec3, len: number, width: number, seed: number, time: number, hot: number, arm: boolean) {
+function addTendril(R: RenderAPI, base: Vec3, bias: Vec3, len: number, width: number, seed: number, time: number, hot: number, arm: boolean) {
   const N = arm ? 14 : 10;
   const pts: Vec3[] = [], widths: number[] = [], cols: Vec4[] = [];
   const glowPts: Vec3[] = [], glowW: number[] = [], glowC: Vec4[] = [];
@@ -142,7 +118,7 @@ const mix3 = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a
 // =====================================================================================
 // CABLE FX — white-blue lightning arcs on fists, elbows, shoulders, coil and Awakening.
 // =====================================================================================
-function cableFX(R: Renderer, f: FighterState, J: Joints, time: number, flash: number, burst: number) {
+function cableFX(R: RenderAPI, f: FighterState, J: Joints, time: number, flash: number, burst: number) {
   const face = f.facing;
   const awakened = f.awakenTicks > 0;
   const aw = awakened ? 1 : 0;
@@ -185,7 +161,7 @@ function cableFX(R: Renderer, f: FighterState, J: Joints, time: number, flash: n
 }
 const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
-function addBolt(R: Renderer, a: Vec3, b: Vec3, seed: number, time: number, jitter: number, width: number, alpha: number, hot: Vec3, glow: Vec3) {
+function addBolt(R: RenderAPI, a: Vec3, b: Vec3, seed: number, time: number, jitter: number, width: number, alpha: number, hot: Vec3, glow: Vec3) {
   const N = 7;
   const step = Math.floor(time * 26 + seed * 3.1);
   const dx = b[0] - a[0], dy = b[1] - a[1];

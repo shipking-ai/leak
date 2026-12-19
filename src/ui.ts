@@ -13,6 +13,8 @@ export interface UIActions {
   onMenu(): void;
   onToggleSound(): void;
   onToggleArena(): void;
+  onStartRoam(): void;
+  onRoamFight(): void;
 }
 
 export interface HudInfo { online?: { ping: number; status: string } | null; me?: number; }
@@ -24,7 +26,7 @@ const TEMPLATE = `
 <section class="screen menu" id="menu">
   <div class="menu-top">
     <span class="brandmark">LEAK <em>//</em> BATTLEGROUNDS PROTOCOL</span>
-    <span class="meta">PLAZA 09 · 14:20 PM · CLEAR SKIES · BUILD 0.2</span>
+          <span class="meta">PLAZA 09 · 14:20 PM · CLEAR SKIES · BUILD 0.6</span>
   </div>
   <div class="menu-main">
     <div class="hero">
@@ -33,7 +35,8 @@ const TEMPLATE = `
       <div class="logo-slash"></div>
       <p class="tagline">Two fighters. One city plaza. <b>No safe ground.</b></p>
       <div class="mode-row">
-        <button class="btn-mode primary" id="btn-ai"><span class="big">ARCADE // VS AI</span><small>ONE PLAYER · NORMAL AI</small></button>
+        <button class="btn-mode primary" id="btn-ai"><span class="big">PLAY // VS AI</span><small>ONE PLAYER · NORMAL AI</small></button>
+        <button class="btn-mode roam" id="btn-roam"><span class="big">ROAM // FREE WALK</span><small>EXPLORE · DRAG TO LOOK · START A FIGHT</small></button>
         <button class="btn-mode secondary" id="btn-local"><span class="big">LOCAL // 2P</span><small>ONE KEYBOARD · NO MERCY</small></button>
         <button class="btn-mode online" id="btn-online"><span class="big">ONLINE // 1V1</span><small>ROOM CODES · REFEREE</small><span class="tag">LIVE</span></button>
       </div>
@@ -69,7 +72,7 @@ const TEMPLATE = `
       <span class="keygroup"><b>P1</b><kbd>A</kbd><kbd>D</kbd> MOVE <kbd>J</kbd> LIGHT <kbd>K</kbd> HEAVY <kbd>L</kbd> DASH <kbd>S</kbd> BLOCK/PARRY <kbd>Q</kbd> AWAKEN <kbd>E</kbd> BREAKER</span>
       <span class="keygroup tc"><b>P2</b><kbd>←</kbd><kbd>→</kbd> MOVE <kbd>1</kbd> LIGHT <kbd>2</kbd> HEAVY <kbd>3</kbd> DASH <kbd>↓</kbd> BLOCK <kbd>4</kbd> AWAKEN <kbd>5</kbd> BREAKER</span>
     </div>
-    <div class="foot-right"><button class="btn-mini" id="menu-arena">ARENA: PLAZA</button><button class="btn-mini" id="menu-sound">SOUND: ON</button><span>CUSTOM WEBGL2 ENGINE · PROCEDURAL EVERYTHING</span></div>
+    <div class="foot-right"><button class="btn-mini" id="menu-arena">ARENA: PLAZA</button><button class="btn-mini" id="menu-sound">SOUND: ON</button><span>REAL CC0 MODELS · FREE CAMERA · DRAG TO LOOK</span></div>
   </div>
 </section>
 
@@ -137,6 +140,19 @@ const TEMPLATE = `
   <div class="hslot s-breaker" data-slot="breaker"><span class="hnum">6</span><span class="hicon"><svg viewBox="0 0 24 24"><path d="M13 2L4.5 13.5H10L9 22l8.5-11.5H12z"/></svg></span><span class="hname">BREAKER</span><span class="hkey">E</span><i class="hcd"></i></div>
 </div>
 
+<!-- ============ ROAM HUD ============ -->
+<div class="roam-hud hidden" id="roam-hud">
+  <div class="roam-top">
+    <span class="roam-kicker">ROAM MODE <em>//</em> PLAZA 09</span>
+    <span class="roam-tip">WALK INTO THE GLOWING RING OR PRESS <kbd>F</kbd> TO START THE FIGHT</span>
+  </div>
+  <div class="roam-btns">
+    <button class="btn-main" id="btn-roam-fight">FIGHT NOW <kbd>F</kbd></button>
+    <button class="btn-mini" id="btn-roam-menu">MENU <kbd>ESC</kbd></button>
+  </div>
+  <div class="roam-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> MOVE · DRAG ORBIT · WHEEL ZOOM · <kbd>SHIFT</kbd> SPRINT</div>
+</div>
+
 <div class="combo p1" id="combo-p1"><span class="combo-hits" id="combo-hits-p1">2 HITS</span><span class="combo-dmg" id="combo-dmg-p1">0 DMG</span></div>
 <div class="combo p2" id="combo-p2"><span class="combo-hits" id="combo-hits-p2">2 HITS</span><span class="combo-dmg" id="combo-dmg-p2">0 DMG</span></div>
 
@@ -159,6 +175,7 @@ const TEMPLATE = `
 <!-- ============ TOUCH CONTROLS ============ -->
 <div class="touch-layer" id="touch">
   <div class="stick" id="stick" aria-label="Move joystick"><div class="stick-ring"></div><div class="stick-knob" id="stick-knob"></div><span class="stick-label">MOVE</span></div>
+  <button class="roam-fight" id="tbtn-fight" aria-label="Start fight">FIGHT</button>
   <div class="pad">
     <button class="tbtn t-awaken" data-t="awaken" aria-label="Awakening">AWAKEN</button>
     <button class="tbtn t-dash" data-t="dash" aria-label="Dash">DASH</button>
@@ -187,6 +204,7 @@ export class UI {
   private last = { hp: [-1, -1], aw: [-1, -1], timer: -1, round: -1, combo: [-1, -1], comboDmg: [-1, -1], awake: [-1, -1], pips: [-1, -1], hpnum: [-1, -1], online: '' };
   private soundMuted = false;
   private hots: Record<string, { el: HTMLElement; key: string }> = {};
+  private roamHud!: HTMLElement;
   onlineOpen = false;
 
   constructor(root: HTMLElement, actions: UIActions) {
@@ -195,11 +213,15 @@ export class UI {
     this.menu = this.$('menu'); this.hud = this.$('hud'); this.fightFx = this.$('fight-fx');
     this.onlinePanel = this.$('online-panel'); this.result = this.$('result');
     this.announceEl = this.$('announce'); this.annMain = this.$('ann-main'); this.annSub = this.$('ann-sub');
-    this.toastEl = this.$('toast'); this.netPill = this.$('net-pill'); this.touch = this.$('touch');
+    this.toastEl = this.$('toast'); this.netPill = this.$('net-pill'); this.touch = this.$('touch'); this.roamHud = this.$('roam-hud');
     this.onlineStatus = this.$('online-status'); this.waitBox = this.$('wait-box'); this.roomCodeBig = this.$('room-code-big');
     this.waitText = this.$('wait-text'); this.btnCreate = this.$('btn-create-room') as HTMLButtonElement; this.btnJoin = this.$('btn-join-room') as HTMLButtonElement;
     this.codeInput = this.$('room-code-input') as HTMLInputElement;
     this.$('btn-ai').addEventListener('click', () => this.actions.onStartAI());
+    this.$('btn-roam').addEventListener('click', () => this.actions.onStartRoam());
+    this.$('btn-roam-fight').addEventListener('click', () => this.actions.onRoamFight());
+    this.$('btn-roam-menu').addEventListener('click', () => this.actions.onMenu());
+    this.$('tbtn-fight').addEventListener('click', () => this.actions.onRoamFight());
     this.$('btn-local').addEventListener('click', () => this.actions.onStartLocal());
     this.$('btn-online').addEventListener('click', () => this.actions.onOpenOnline());
     this.$('online-close').addEventListener('click', () => this.actions.onCancelRoom());
@@ -238,20 +260,34 @@ export class UI {
   showMenu() {
     this.menu.classList.remove('hidden');
     this.hud.classList.add('hidden');
+    this.roamHud.classList.add('hidden');
     this.$('hotbar').classList.add('hidden');
     this.fightFx.classList.remove('on');
     this.result.classList.add('hidden');
-    this.touch.classList.remove('on');
+    this.touch.classList.remove('on', 'roam');
     this.hideAnnounce(); this.hideCombos();
   }
   showFight() {
     this.menu.classList.add('hidden');
     this.onlinePanel.classList.add('hidden'); this.onlineOpen = false;
+    this.roamHud.classList.add('hidden');
     this.result.classList.add('hidden');
     this.hud.classList.remove('hidden');
     this.$('hotbar').classList.remove('hidden');
     this.fightFx.classList.add('on');
+    this.touch.classList.remove('roam');
   }
+  showRoam() {
+    this.menu.classList.add('hidden');
+    this.onlinePanel.classList.add('hidden'); this.onlineOpen = false;
+    this.result.classList.add('hidden');
+    this.hud.classList.add('hidden');
+    this.$('hotbar').classList.add('hidden');
+    this.fightFx.classList.add('on');
+    this.roamHud.classList.remove('hidden');
+    this.hideAnnounce(); this.hideCombos();
+  }
+  setTouchMode(roam: boolean) { this.touch.classList.toggle('roam', roam); }
   openOnlinePanel() {
     this.onlineOpen = true;
     this.onlinePanel.classList.remove('hidden');

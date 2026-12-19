@@ -1,6 +1,6 @@
 // Screen-filling battleground VFX: shockwave rings and domes, beams, light pillars, ground cracks,
 // dust clouds, flying debris, sparks and storm lightning. All visuals are code generated.
-import { Renderer } from '../engine/renderer';
+import { RenderAPI } from '../engine/renderApi';
 import { TAU, Vec3, Vec4, clamp01, hash1 } from '../engine/math';
 import { MatchState } from '../sim';
 
@@ -116,8 +116,8 @@ export class FX {
     const sparkCol: Vec3 = char === 0 ? [0.78, 0.36, 1.65] : [0.66, 1.0, 1.95];
     const inkCol: Vec3 = char === 0 ? [0.035, 0.01, 0.085] : [0.11, 0.035, 0.02];
     // large core flash (kept saturated so the arena stays readable under it)
-    this.burst(x, y, z, [core[0] * 0.72, core[1] * 0.72, core[2] * 0.72], (heavy ? 1.85 : 1.1) * enh, heavy ? 0.26 : 0.15);
-    this.addP({ x, y, z: z + 0.12, life: 0.09, s0: (heavy ? 0.95 : 0.6) * enh, s1: 0.14, r: 1.8, g: 1.8, b: 2.3, a: 0, add: true, drag: 0.8 });
+    this.burst(x, y, z, [core[0] * 0.66, core[1] * 0.66, core[2] * 0.66], (heavy ? 1.38 : 1.0) * enh, heavy ? 0.24 : 0.15);
+    this.addP({ x, y, z: z + 0.12, life: 0.09, s0: (heavy ? 0.66 : 0.46) * enh, s1: 0.14, r: 1.6, g: 1.6, b: 2.0, a: 0, add: true, drag: 0.8 });
     // ink blobs with glow rim
     const inkN = char === 0 ? (heavy ? 24 : 8) : heavy ? 10 : 4;
     for (let i = 0; i < inkN; i++) {
@@ -130,25 +130,25 @@ export class FX {
       if (char === 0) this.addP({ x, y, z: z + 0.12, vx: vx * 0.8, vy: vy * 0.8, vz: 0, life: life * 0.6, s0: size * 0.8, s1: size * 0.15, r: sparkCol[0] * 0.5, g: sparkCol[1] * 0.5, b: sparkCol[2] * 0.62, a: 0, grav: -7, drag: 0.96, add: true });
     }
     // bright sparks
-    this.sparks(x, y, z, sparkCol, heavy ? 92 : 34 + Math.min(18, combo * 3), heavy ? 7 : 5, heavy ? 33 : 19, enh);
+    this.sparks(x, y, z, sparkCol, heavy ? 62 : 34 + Math.min(18, combo * 3), heavy ? 7 : 5, heavy ? 27 : 19, enh);
     // energy crescents
-    const arcs = heavy ? 5 : 2 + (combo >= 3 ? 1 : 0);
+    const arcs = heavy ? 3 : 2 + (combo >= 3 ? 1 : 0);
     for (let i = 0; i < arcs; i++) {
       this.arcs.push({
         x: x - dir * 0.15, y: y + (i - (arcs - 1) / 2) * 0.2, z: z + 0.12 + i * 0.02, dir,
         tilt: dir * this.rr(-0.5, 0.5) + (i - 1) * 0.32,
-        radius: (heavy ? this.rr(1.9, 3.6) : this.rr(1.0, 1.85)) * enh,
-        r0: 0.7, width: heavy ? 0.42 : 0.2, life: heavy ? 0.36 : 0.24, max: heavy ? 0.36 : 0.24, col: sparkCol,
+        radius: (heavy ? this.rr(0.8, 1.4) : this.rr(0.9, 1.5)) * enh,
+        r0: 0.7, width: heavy ? 0.16 : 0.14, life: heavy ? 0.23 : 0.2, max: heavy ? 0.23 : 0.2, col: sparkCol,
       });
     }
     if (heavy) {
       // long slash beam across the screen
-      this.addBeam(x - dir * 0.3, y, z + 0.2, dir, 6.8 * enh, 1.35 * enh, 0.28, sparkCol);
+      this.addBeam(x - dir * 0.3, y, z + 0.2, dir, 4.0 * enh, 0.52 * enh, 0.22, sparkCol);
       // stacked shockwave dome
       for (let i = 0; i < 3; i++) {
-        this.rings.push({ x, z: 0.3, y: 0.03 + i * 0.02, r0: 0.5, r1: (4.0 + i * 1.4) * enh, w: 0.4 - i * 0.08, life: 0.5 + i * 0.14, max: 0.5 + i * 0.14, col: sparkCol, alpha: 0.85 - i * 0.18, tall: 2.2 });
+        this.rings.push({ x, z: 0.3, y: 0.03 + i * 0.02, r0: 0.5, r1: (2.4 + i * 0.7) * enh, w: 0.22 - i * 0.035, life: 0.5 + i * 0.14, max: 0.5 + i * 0.14, col: sparkCol, alpha: 0.3 - i * 0.06, tall: 1.0 });
       }
-      this.burst(x, y + 0.2, z + 0.4, [sparkCol[0] * 0.6, sparkCol[1] * 0.6, sparkCol[2] * 0.66], 2.2 * enh, 0.3);
+      this.burst(x, y + 0.2, z + 0.4, [sparkCol[0] * 0.46, sparkCol[1] * 0.46, sparkCol[2] * 0.5], 1.0 * enh, 0.24);
       this.dust(x, 0.4, 1.35, char === 0 ? DUST_LIGHT : DUST_WARM, 14);
       this.chunks(x, 0.4, 1.15, 16, char === 0 ? INK : STONE, 1.05, dir);
       this.addCrack(x, 0.5, sparkCol, 0.95);
@@ -196,12 +196,12 @@ export class FX {
     const enh = awakened ? 1.28 : 1;
     // stacked shockwave rings that fill the arena
     for (let i = 0; i < 4; i++) {
-      this.rings.push({ x, z, y: 0.03 + i * 0.014, r0: 0.4 + i * 0.3, r1: (6.0 + i * 1.7) * enh, w: 0.46 - i * 0.08, life: 0.58 + i * 0.16, max: 0.58 + i * 0.16, col: pal, alpha: 0.86 - i * 0.15, tall: 3.0 });
+      this.rings.push({ x, z, y: 0.03 + i * 0.014, r0: 0.4 + i * 0.3, r1: (3.4 + i * 0.7) * enh, w: 0.24 - i * 0.04, life: 0.58 + i * 0.16, max: 0.58 + i * 0.16, col: pal, alpha: 0.38 - i * 0.07, tall: 1.5 });
     }
     // central pillar of energy + giant flash
-    this.addPillar(x, z + 0.15, 0.8 * enh, 19 * enh, 0.55, pal);
-    this.burst(x, 0.75, z + 0.25, [pal[0] * 0.82, pal[1] * 0.82, pal[2] * 0.86], 3.0 * enh, 0.32);
-    this.addP({ x, y: 0.35, z: z + 0.35, life: 0.15, s0: 1.5, s1: 0.25, r: 1.8, g: 1.9, b: 2.3, a: 0, add: true, drag: 0.8 });
+    this.addPillar(x, z + 0.15, 0.32 * enh, 9 * enh, 0.5, pal);
+    this.burst(x, 0.75, z + 0.25, [pal[0] * 0.55, pal[1] * 0.55, pal[2] * 0.6], 1.25 * enh, 0.26);
+    this.addP({ x, y: 0.35, z: z + 0.35, life: 0.13, s0: 0.85, s1: 0.2, r: 1.3, g: 1.4, b: 1.7, a: 0, add: true, drag: 0.8 });
     // flying chunks, sparks and dust
     this.chunks(x, z + 0.25, 1.6, 58, char === 1 ? STONE : INK, 1.15, 0);
     for (let i = 0; i < 62; i++) {
@@ -241,15 +241,15 @@ export class FX {
   awaken(x: number, y: number, char: number) {
     const pal: Vec3 = char === 0 ? [0.78, 0.34, 1.75] : [0.58, 0.94, 1.85];
     // towering light pillar + ground shock rings
-    this.addPillar(x, 0.2, 1.15, 24, 0.95, pal);
-    this.addPillar(x, 0.2, 0.42, 26, 0.85, [pal[0] * 1.2, pal[1] * 1.15, pal[2] * 1.2]);
-    this.burst(x, 1.25, 0.3, [pal[0] * 0.8, pal[1] * 0.8, pal[2] * 0.9], 2.3, 0.42);
-    for (let i = 0; i < 4; i++) this.rings.push({ x, z: 0.1, y: 0.04 + i * 0.02, r0: 0.3, r1: 5.6 + i * 1.8, w: 0.44 - i * 0.06, life: 0.68 + i * 0.16, max: 0.68 + i * 0.16, col: pal, alpha: 0.86 - i * 0.16, tall: 2.4 });
+    this.addPillar(x, 0.2, 0.4, 11, 0.9, pal);
+    this.addPillar(x, 0.2, 0.15, 12, 0.8, [pal[0] * 1.1, pal[1] * 1.05, pal[2] * 1.1]);
+    this.burst(x, 1.25, 0.3, [pal[0] * 0.5, pal[1] * 0.5, pal[2] * 0.56], 0.95, 0.32);
+    for (let i = 0; i < 4; i++) this.rings.push({ x, z: 0.1, y: 0.04 + i * 0.02, r0: 0.3, r1: 3.2 + i * 0.8, w: 0.24 - i * 0.035, life: 0.68 + i * 0.16, max: 0.68 + i * 0.16, col: pal, alpha: 0.52 - i * 0.1, tall: 1.7 });
     for (let i = 0; i < 150; i++) {
       const ang = this.rr(0, TAU), sp = this.rr(1.2, 8.5), h = this.rr(0.2, 3.2);
       this.addP({ x: x + Math.cos(ang) * 0.5, y: h, z: 0.25 + Math.sin(ang) * 0.35, vx: Math.cos(ang) * sp * 0.6, vy: this.rr(3, 16), vz: Math.sin(ang) * sp * 0.35, life: this.rr(0.5, 1.5), s0: this.rr(0.07, 0.26), s1: 0.02, r: pal[0] * 1.25, g: pal[1] * 1.25, b: pal[2] * 1.4, a: 0, grav: this.rr(-3, 3), drag: 0.965, add: true });
     }
-    for (let i = 0; i < 7; i++) this.arcs.push({ x, y: 1.2, z: 0.35, dir: i % 2 ? 1 : -1, tilt: this.rr(-1.3, 1.3), radius: this.rr(2.4, 4.6), r0: 0.6, width: 0.5, life: 0.7, max: 0.7, col: pal });
+    for (let i = 0; i < 7; i++) this.arcs.push({ x, y: 1.2, z: 0.35, dir: i % 2 ? 1 : -1, tilt: this.rr(-1.3, 1.3), radius: this.rr(1.5, 2.8), r0: 0.6, width: 0.22, life: 0.7, max: 0.7, col: pal });
     this.dust(x, 0.35, 1.7, DUST_LIGHT, 16, 4.2);
     this.chunks(x, 0.35, 1.3, 14, char === 0 ? INK : STONE, 0.95, 0);
     this.addCrack(x, 0.3, pal, 1.1);
@@ -258,8 +258,8 @@ export class FX {
 
   breaker(x: number, y: number, z: number) {
     const pal: Vec3 = [1.2, 0.85, 1.9];
-    this.rings.push({ x, z: 0.2, y: 0.04, r0: 0.2, r1: 4.4, w: 0.34, life: 0.4, max: 0.4, col: pal, alpha: 0.95, tall: 1.6 });
-    this.burst(x, y, z + 0.2, [1.65, 1.4, 2.25], 1.9, 0.22);
+    this.rings.push({ x, z: 0.2, y: 0.04, r0: 0.2, r1: 3.2, w: 0.24, life: 0.4, max: 0.4, col: pal, alpha: 0.62, tall: 1.3 });
+    this.burst(x, y, z + 0.2, [1.4, 1.2, 1.9], 1.35, 0.22);
     for (let i = 0; i < 44; i++) {
       const ang = this.rr(0, TAU), sp = this.rr(5, 18);
       this.addP({ x, y, z: z + 0.2, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, vz: this.rr(-2, 2), life: this.rr(0.22, 0.55), s0: this.rr(0.07, 0.18), s1: 0.012, r: 1.25, g: 0.95, b: 1.65, a: 0, drag: 0.955, add: true });
@@ -272,7 +272,7 @@ export class FX {
     const pal: Vec3 = attackerChar === 0 ? [0.78, 0.34, 1.75] : [0.62, 0.95, 1.85];
     this.burst(x, y, z + 0.2, [pal[0] * 0.8, pal[1] * 0.8, pal[2] * 0.88], 2.5, 0.4);
     this.addP({ x, y, z: z + 0.3, life: 0.18, s0: 1.15, s1: 0.2, r: 1.7, g: 1.7, b: 2.1, a: 0, add: true, drag: 0.82 });
-    for (let i = 0; i < 4; i++) this.rings.push({ x, z: 0.3, y: 0.04 + i * 0.02, r0: 0.5, r1: 6.2 + i * 1.8, w: 0.44 - i * 0.07, life: 0.6 + i * 0.16, max: 0.6 + i * 0.16, col: pal, alpha: 0.86 - i * 0.15, tall: 2.8 });
+    for (let i = 0; i < 4; i++) this.rings.push({ x, z: 0.3, y: 0.04 + i * 0.02, r0: 0.5, r1: 4.6 + i * 1.1, w: 0.3 - i * 0.05, life: 0.6 + i * 0.16, max: 0.6 + i * 0.16, col: pal, alpha: 0.52 - i * 0.09, tall: 2.0 });
     for (let i = 0; i < 140; i++) {
       const ang = this.rr(0, TAU), sp = this.rr(4, 24);
       this.addP({ x, y, z: z + 0.25, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp + 2.5, vz: this.rr(-3, 3), life: this.rr(0.35, 1.1), s0: this.rr(0.07, 0.24), s1: 0.012, r: pal[0] * 1.1, g: pal[1] * 1.1, b: pal[2] * 1.25, a: 0, grav: -8, drag: 0.965, add: true });
@@ -286,17 +286,17 @@ export class FX {
   tendrilLaunch(x: number, y: number, dir: number, awakened: boolean) {
     const pal: Vec3 = [0.7, 0.31, 1.6];
     const enh = awakened ? 1.3 : 1;
-    this.addBeam(x - dir * 0.2, y, 0.35, dir, 8.2 * enh, 1.6 * enh, 0.36, pal);
-    for (let i = 0; i < 7; i++) {
-      this.arcs.push({ x, y: y + this.rr(-0.2, 0.45), z: 0.3 + i * 0.03, dir, tilt: dir * this.rr(-0.45, 0.6) + (i - 3) * 0.13, radius: this.rr(2.0, 3.6) * enh, r0: 0.4, width: 0.55, life: 0.5, max: 0.5, col: pal });
+    this.addBeam(x - dir * 0.2, y, 0.35, dir, 4.2 * enh, 0.55 * enh, 0.3, pal);
+    for (let i = 0; i < 3; i++) {
+      this.arcs.push({ x, y: y + this.rr(-0.2, 0.35), z: 0.3 + i * 0.03, dir, tilt: dir * this.rr(-0.35, 0.45) + (i - 1) * 0.13, radius: this.rr(1.0, 1.7) * enh, r0: 0.4, width: 0.16, life: 0.42, max: 0.42, col: pal });
     }
     for (let i = 0; i < 46; i++) {
       const sp = this.rr(4, 17) * enh;
       const isInk = i % 2 === 0;
       this.addP({ x: x - dir * 0.2, y: y + this.rr(-0.4, 0.5), z: this.rr(0, 0.45), vx: dir * sp, vy: this.rr(-1, 7), vz: this.rr(-1, 2.6), life: this.rr(0.32, 0.9), s0: isInk ? this.rr(0.2, 0.6) : this.rr(0.07, 0.22), s1: isInk ? 0.5 : 0.012, r: isInk ? 0.035 : pal[0] * 1.2, g: isInk ? 0.01 : pal[1] * 1.2, b: isInk ? 0.09 : pal[2] * 1.3, a: isInk ? 0.9 : 0, grav: -8, drag: 0.97, add: !isInk });
     }
-    this.rings.push({ x: x + dir * 1.2, z: 0.3, y: 0.03, r0: 0.2, r1: 4.4 * enh, w: 0.32, life: 0.4, max: 0.4, col: pal, alpha: 0.85, tall: 1.9 });
-    this.burst(x + dir * 0.6, y, 0.35, [1.2, 0.6, 2.1], 1.7 * enh, 0.22);
+    this.rings.push({ x: x + dir * 1.2, z: 0.3, y: 0.03, r0: 0.2, r1: 3.4 * enh, w: 0.24, life: 0.4, max: 0.4, col: pal, alpha: 0.55, tall: 1.4 });
+    this.burst(x + dir * 0.6, y, 0.35, [1.0, 0.5, 1.8], 1.15 * enh, 0.2);
     this.dust(x + dir * 1.2, 0.35, 1.2, DUST_LIGHT, 10);
     this.chunks(x + dir * 1.0, 0.35, 1.0, 8, INK, 0.95, dir);
     this.addCrack(x + dir * 1.0, 0.4, pal, 0.75);
@@ -393,7 +393,7 @@ export class FX {
   }
 
   // adds transient ribbons and fills the particle buffer; returns particle instance count
-  render(R: Renderer, particleBuf: Float32Array, time: number): number {
+  render(R: RenderAPI, particleBuf: Float32Array, time: number): number {
     // ground cracks (dark fissures with a hot energy seam)
     for (const ck of this.cracks) {
       const u = 1 - ck.life / ck.max;
@@ -463,7 +463,7 @@ export class FX {
       for (let layer = 0; layer < 3; layer++) {
         const lw = bm.width * (layer === 0 ? 1.15 : layer === 1 ? 0.62 : 0.26);
         const lcol: Vec3 = layer === 2 ? [bm.col[0] * 1.25 + 0.18, bm.col[1] * 1.25 + 0.18, bm.col[2] * 1.25 + 0.18] : bm.col;
-        const la = alpha * (layer === 0 ? 0.28 : layer === 1 ? 0.62 : 0.85);
+        const la = alpha * (layer === 0 ? 0.1 : layer === 1 ? 0.24 : 0.34);
         const pts: Vec3[] = [], widths: number[] = [], cols: Vec4[] = [];
         const K = 12;
         for (let k = 0; k <= K; k++) {
@@ -471,7 +471,7 @@ export class FX {
           const w = lw * Math.pow(Math.sin(Math.min(1, t * 1.08) * Math.PI * 0.5), 0.6) * (1 - 0.72 * t * t);
           pts.push([bm.x + bm.dir * len * t, bm.y + Math.sin(t * 6.0 + time * 18) * 0.06 * (1 - t), bm.z + 0.05 + layer * 0.03]);
           widths.push(Math.max(0.02, w));
-          cols.push([lcol[0] * 1.15 * la, lcol[1] * 1.15 * la, lcol[2] * 1.3 * la, 0.95]);
+          cols.push([lcol[0] * 1.0 * la, lcol[1] * 1.0 * la, lcol[2] * 1.12 * la, 0.95]);
         }
         R.ribbon({ pts, widths, colors: cols, additive: true });
       }
@@ -487,7 +487,7 @@ export class FX {
           const pts: Vec3[] = [], widths: number[] = [], cols: Vec4[] = [];
           const r0 = pl.r * (layer === 0 ? 1.2 : 0.46);
           const col: Vec3 = layer === 0 ? pl.col : [pl.col[0] * 1.15 + 0.08, pl.col[1] * 1.15 + 0.08, pl.col[2] * 1.15 + 0.12];
-          const la = alpha * (layer === 0 ? 0.26 : 0.58);
+          const la = alpha * (layer === 0 ? 0.09 : 0.2);
           const K = 8;
           for (let k = 0; k <= K; k++) {
             const t = k / K;
@@ -516,12 +516,12 @@ export class FX {
         const taper = Math.sin(uu * Math.PI);
         const r = rad * (0.9 + 0.14 * Math.sin(uu * Math.PI));
         pts.push([ar.x + ar.dir * Math.cos(ang) * r * 0.72 + ar.r0 * ar.dir * (1 - grow) * -0.4, ar.y + Math.sin(ang) * r * 0.86, ar.z + 0.1]);
-        widths.push(ar.width * (0.25 + 0.85 * taper) * (1 - u * 0.55));
-        cols.push([ar.col[0] * 2.1 * alpha * taper, ar.col[1] * 2.1 * alpha * taper, ar.col[2] * 2.4 * alpha * taper, 0.95]);
+        widths.push(ar.width * (0.2 + 0.72 * taper) * (1 - u * 0.55));
+        cols.push([ar.col[0] * 0.17 * alpha * taper, ar.col[1] * 0.17 * alpha * taper, ar.col[2] * 0.21 * alpha * taper, 0.95]);
       }
       R.ribbon({ pts, widths, colors: cols, additive: true });
       const pts2 = pts.map((p) => [p[0], p[1] + 0.01, p[2] + 0.02] as Vec3);
-      R.ribbon({ pts: pts2, widths: widths.map((w) => w * 0.32), colors: cols.map((c) => [c[0] * 1.2, c[1] * 1.2, c[2] * 1.2, 0.95] as Vec4), additive: true });
+      R.ribbon({ pts: pts2, widths: widths.map((w) => w * 0.32), colors: cols.map((c) => [c[0] * 1.1, c[1] * 1.1, c[2] * 1.1, 0.95] as Vec4), additive: true });
     }
     // sky bolts
     for (const b of this.skyBolts) {
@@ -547,7 +547,7 @@ export class FX {
       if (n >= P_MAX) break;
       const u = clamp01(p.life / p.max);
       const fade = Math.pow(u, 0.75);
-      const size = p.s0 + (p.s1 - p.s0) * (1 - u);
+      const size = (p.s0 + (p.s1 - p.s0) * (1 - u)) * (p.add ? 0.82 : 1);
       const o = n * 8;
       particleBuf[o] = p.x; particleBuf[o + 1] = p.y; particleBuf[o + 2] = p.z; particleBuf[o + 3] = size;
       if (p.add) {

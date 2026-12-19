@@ -1,6 +1,6 @@
 // Procedural arenas: bright daytime city plaza (default) and the storm rooftop (second arena).
 // Everything here is built from code each frame.
-import { Renderer } from '../engine/renderer';
+import { RenderAPI } from '../engine/renderApi';
 import { Vec3 } from '../engine/math';
 import { buildPlaza } from './plaza';
 
@@ -13,12 +13,12 @@ const metalDark: Vec3 = [0.035, 0.045, 0.065];
 
 export interface ArenaAnimate { time: number; lightning: number; variant?: 'plaza' | 'roof'; }
 
-export function buildArena(r: Renderer, a: ArenaAnimate) {
+export function buildArena(r: RenderAPI, a: ArenaAnimate) {
   if (a.variant === 'roof') buildRoof(r, a);
   else buildPlaza(r, a);
 }
 
-function buildRoof(r: Renderer, a: ArenaAnimate) {
+function buildRoof(r: RenderAPI, a: ArenaAnimate) {
   const t = a.time;
   // ---------- Rooftop structure ----------
   // Rooftop slab thickness below the reflective plane

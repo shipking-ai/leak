@@ -1,6 +1,6 @@
 // Bright daytime city plaza arena with breakable street props and physics debris chunks.
 // Code-only geometry; no textures or models.
-import { Renderer } from '../engine/renderer';
+import { RenderAPI } from '../engine/renderApi';
 import { Vec3 } from '../engine/math';
 
 type PropKind = 'crate' | 'barrier' | 'car' | 'tree' | 'lamp' | 'pillar';
@@ -159,7 +159,7 @@ export function stepArena(dt: number, rags?: RagHit[]) {
   }
 }
 
-function drawProp(r: Renderer, p: PropSpec, t: number) {
+function drawProp(r: RenderAPI, p: PropSpec, t: number) {
   if (p.kind === 'crate') {
     const s = 0.88;
     r.cube([p.x, p.y + 0.45, p.z], [s, s, s], { color: p.color, gloss: 0.3, rim: 0.45 });
@@ -211,7 +211,7 @@ function drawProp(r: Renderer, p: PropSpec, t: number) {
   }
 }
 
-export function buildPlaza(r: Renderer, a: { time: number; lightning: number }) {
+export function buildPlaza(r: RenderAPI, a: { time: number; lightning: number }) {
   if (!layoutBuilt) buildLayout();
   const t = a.time;
   // ---------- sidewalks and curbs ----------
@@ -355,6 +355,76 @@ export function buildPlaza(r: Renderer, a: { time: number; lightning: number }) 
   // big tarp-covered pallets near the sides
   r.cube([-10.8, 0.55, -4.7], [1.5, 0.8, 1.0], { color: [0.30, 0.42, 0.56], gloss: 0.35 });
   r.cube([10.9, 0.55, -4.8], [1.5, 0.8, 1.0], { color: [0.36, 0.48, 0.60], gloss: 0.35 });
+
+  // ---------- roam district: street markings, planters, benches, lamps, fountain ----------
+  // zebra crossing at the north end of the plaza
+  for (let i = 0; i < 13; i++) {
+    r.cube([-12.2 + i * 2.03, 0.012, 13.5], [0.62, 0.016, 2.1], { color: [0.84, 0.84, 0.80], gloss: 0.3 });
+  }
+  for (let i = 0; i < 7; i++) r.cube([-13.2 + i * 4.4, 0.012, 10.2], [2.1, 0.016, 0.13], { color: [0.86, 0.72, 0.22], gloss: 0.35 });
+  // pedestrian lane border strips framing the open plaza
+  for (const sz of [6.1, 16.0]) {
+    r.cube([0, 0.012, sz], [29.4, 0.016, 0.12], { color: [0.82, 0.82, 0.84], gloss: 0.3 });
+  }
+  // timber benches with steel frames
+  const bench = (bx: number, bz: number, rot = 0) => {
+    const along = (ox: number, oy: number, w: number, h: number, d: number, col: Vec3, gloss: number, off = 0) => {
+      const c = Math.cos(rot), sn = Math.sin(rot);
+      r.cube([bx + ox * c - off * sn, oy, bz + ox * sn + off * c], [w, h, d], { color: col, gloss, rot: [0, rot, 0] });
+    };
+    const wood: Vec3 = [0.48, 0.30, 0.16]; const metal: Vec3 = [0.16, 0.18, 0.22];
+    along(0, 0.48, 2.1, 0.08, 0.56, wood, 0.25);
+    along(0, 0.86, 2.1, 0.34, 0.07, wood, 0.25, -0.28);
+    for (const ox of [-0.88, 0.88]) { along(ox, 0.24, 0.09, 0.48, 0.52, metal, 0.6); along(ox, 0.72, 0.08, 0.5, 0.08, metal, 0.6, -0.27); }
+    along(0, 0.32, 1.9, 0.07, 0.07, metal, 0.55, -0.02);
+  };
+  const planter = (px: number, pz: number, seed: number) => {
+    r.cube([px, 0.32, pz], [2.5, 0.6, 1.25], { color: [0.48, 0.47, 0.45], gloss: 0.35, rim: 0.5 });
+    r.cube([px, 0.635, pz], [2.32, 0.06, 1.07], { color: [0.17, 0.14, 0.10], gloss: 0.15 });
+    r.capsule([px, 0.62, pz], [px, 2.25, pz], 0.12, { color: [0.31, 0.21, 0.12], gloss: 0.2 });
+    const sw = Math.sin(t * 0.8 + seed) * 0.04;
+    r.sphere([px + sw, 2.7, pz], [1.25, 1.1, 1.1], { color: [0.20, 0.60, 0.24], gloss: 0.15, rim: 0.6 });
+    r.sphere([px + 0.62 + sw, 2.38, pz + 0.22], [0.8, 0.75, 0.8], { color: [0.28, 0.70, 0.27], gloss: 0.15, rim: 0.6 });
+    r.sphere([px - 0.58 + sw, 2.95, pz - 0.16], [0.74, 0.68, 0.74], { color: [0.34, 0.76, 0.30], gloss: 0.15, rim: 0.6 });
+    // small flowers
+    for (let k = 0; k < 7; k++) r.sphere([px + Math.cos(k * 1.9 + seed) * (0.35 + (k % 3) * 0.25), 2.15 + (k % 3) * 0.22, pz + Math.sin(k * 2.3 + seed) * 0.42], 0.11, { color: k % 2 ? [0.96, 0.52, 0.68] : [0.98, 0.84, 0.34], matId: 0, gloss: 0.2 });
+  };
+  const lampPost = (lx: number, lz: number) => {
+    r.cube([lx, 0.2, lz], [0.42, 0.4, 0.42], { color: [0.22, 0.24, 0.28], gloss: 0.4 });
+    r.capsule([lx, 0.35, lz], [lx, 4.2, lz], 0.085, { color: [0.16, 0.18, 0.23], gloss: 0.75, rim: 0.8 });
+    r.capsule([lx, 4.2, lz], [lx + (lx > 0 ? -0.7 : 0.7), 4.35, lz - 0.3], 0.07, { color: [0.16, 0.18, 0.23], gloss: 0.75 });
+    r.sphere([lx + (lx > 0 ? -0.72 : 0.72), 4.28, lz - 0.3], [0.42, 0.2, 0.42], { color: [1.0, 0.86, 0.58], matId: 1, intensity: 0.75 });
+  };
+  planter(-9.4, 4.9, 1.1); planter(9.4, 4.9, 2.6); planter(-9.6, 14.2, 4.0); planter(9.6, 14.2, 5.3);
+  bench(-6.6, 4.9, 0); bench(6.6, 4.9, 0); bench(-6.4, 14.2, Math.PI); bench(6.4, 14.2, Math.PI);
+  for (const [lx, lz] of [[-13.6, 6.6], [13.6, 6.6], [-13.6, 12.6], [13.6, 12.6]] as [number, number][]) lampPost(lx, lz);
+  // low bollards along the curb of the north lane
+  for (let i = 0; i < 15; i++) {
+    if (i === 7) continue;
+    const bx = -14 + i * 2.0;
+    r.capsule([bx, 0.02, 15.6], [bx, 0.62, 15.6], 0.09, { color: [0.26, 0.28, 0.33], gloss: 0.55 });
+    r.sphere([bx, 0.66, 15.6], 0.19, { color: [0.92, 0.88, 0.70], gloss: 0.4 });
+  }
+  // central fountain / light sculpture behind the roam start point
+  r.capsule([-11.6, 0.02, 9.4], [-11.6, 0.5, 9.4], 1.5, { color: [0.52, 0.52, 0.55], gloss: 0.4, rim: 0.6 });
+  r.capsule([-11.6, 0.5, 9.4], [-11.6, 0.62, 9.4], 1.3, { color: [0.10, 0.34, 0.48], gloss: 0.95, rim: 1.0 });
+  r.cube([-11.6, 1.2, 9.4], [0.5, 1.5, 0.5], { color: [0.42, 0.44, 0.48], gloss: 0.55 });
+  const glow = 0.8 + 0.2 * Math.sin(t * 2.2);
+  r.sphere([-11.6, 2.4, 9.4], 0.95, { color: [0.42, 0.85, 1.15], matId: 1, intensity: 0.9 * glow });
+  for (let k = 0; k < 3; k++) {
+    const a = t * 0.5 + k * 2.094;
+    r.sphere([-11.6 + Math.cos(a) * 0.72, 2.4 + Math.sin(t * 1.7 + k) * 0.16, 9.4 + Math.sin(a) * 0.72], 0.24, { color: k === 0 ? [1.1, 0.5, 1.5] : [0.45, 0.95, 1.6], matId: 1, intensity: 1.1 });
+  }
+  // north shopfront dressing: awnings, glass doors and signs along the z=17 facade wall
+  for (let k = 0; k < 8; k++) {
+    const sx = -42 + k * 12;
+    const col: Vec3 = k % 3 === 0 ? [0.86, 0.30, 0.26] : k % 3 === 1 ? [0.14, 0.46, 0.70] : [0.92, 0.62, 0.16];
+    r.cube([sx, 3.0, 16.55], [8.2, 0.16, 1.0], { color: col, gloss: 0.35 });
+    r.cube([sx, 1.45, 16.96], [6.6, 2.5, 0.1], { color: [0.07, 0.12, 0.22], gloss: 0.95, rim: 1.0 });
+    for (const ox of [-2.2, 0, 2.2]) r.cube([sx + ox, 1.45, 16.9], [0.12, 2.5, 0.12], { color: [0.86, 0.85, 0.82], gloss: 0.45 });
+    r.cube([sx, 4.4, 16.94], [6.0, 1.1, 0.14], { color: [0.05, 0.06, 0.10], gloss: 0.5, rim: 0.7 });
+    r.cube([sx, 4.4, 16.84], [4.4, 0.28, 0.06], { color: k % 2 ? [2.4, 0.55, 1.2] : [0.4, 2.2, 2.8], matId: 1, intensity: 1.0 });
+  }
 
   // ---------- breakable props ----------
   for (let i = 0; i < props.length; i++) if (alive[i]) drawProp(r, props[i], t);

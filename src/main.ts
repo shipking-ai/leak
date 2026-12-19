@@ -1,18 +1,21 @@
-// LEAK — main game loop, camera, effects/audio routing and local modes.
-import { Renderer, FrameEnv, Camera, PointLight } from './engine/renderer';
+// LEAK — main game loop, free-look camera, roam mode, effects/audio routing and local modes.
+import { ThreeRenderer } from './engine/renderer3d';
+import type { FrameEnv, Camera, PointLight } from './engine/renderApi';
 import { Vec3, clamp, clamp01, lerp, easeInOut, v3 } from './engine/math';
 import { InputManager } from './input';
+import { OrbitLook } from './orbit';
 import { UI } from './ui';
 import { audio } from './audio';
 import { AIController } from './game/ai';
 import { FX } from './game/fx';
 import { buildArena, resetArena, smashProps, stepArena } from './game/arena';
 import { buildFighterVisual } from './game/fighterVisual';
+import { FighterStage } from './game/characters';
 import { CHAR_NAMES, CHAR_TAGS } from './game/moves';
 import { attachOnline, OnlineHooks } from './online';
 import * as Sim from './sim';
 
-type Mode = 'menu' | 'ai' | 'local' | 'online';
+type Mode = 'menu' | 'ai' | 'local' | 'online' | 'roam';
 
 const SUN_DIR: Vec3 = v3.norm([-0.42, 0.78, -0.62]);
 const SUN_COLOR: Vec3 = [0.62, 0.82, 1.3];
@@ -22,11 +25,15 @@ const SCREEN_TICK = 1 / 60;
 
 const canvas = document.getElementById('gl') as HTMLCanvasElement;
 const uiRoot = document.getElementById('ui') as HTMLElement;
-const renderer = new Renderer(canvas);
+const renderer = new ThreeRenderer(canvas);
+const stage = new FighterStage();
+const orbit = new OrbitLook(canvas);
 const input = new InputManager();
 const audioFX = new FX();
 const ui = new UI(uiRoot, {
   onStartAI: () => startMatch('ai'),
+  onStartRoam: () => startRoam(),
+  onRoamFight: () => { if (mode === 'roam') startMatch('ai'); },
   onStartLocal: () => startMatch('local'),
   onOpenOnline: () => { ui.openOnlinePanel(); onlineHooks.open?.(); },
   onCreateRoom: () => onlineHooks.create?.(),
@@ -51,14 +58,14 @@ let soundMuted = false;
 
 // ------- render/visual state -------
 const menuScene = Sim.createMatch(0, 1, 0x51ee7);
-Sim.resetFighterForRound(menuScene.f[0], -2.35, 1);
-Sim.resetFighterForRound(menuScene.f[1], 2.35, -1);
+Sim.resetFighterForRound(menuScene.f[0], -0.95, 1);
+Sim.resetFighterForRound(menuScene.f[1], 0.98, -1);
 
 const particleBuf = new Float32Array(2600 * 8);
 const hitFlash: [number, number] = [0, 0];
 const awakenBurst: [number, number] = [0, 0];
-let camPos: Vec3 = [0, 2.7, 11.5];
-let camTarget: Vec3 = [0, 1.45, -0.4];
+let camPos: Vec3 = [0, 1.5, 6.7];
+let camTarget: Vec3 = [0, 1.25, 0];
 let camRoll = 0;
 let camFov = 40;
 let shake = 0;
@@ -72,6 +79,13 @@ let awakenAmt = 0;
 let lastIntensity = -1;
 let touchUI = false;
 let arenaVariant: 'plaza' | 'roof' = 'plaza';
+let dispDt = 0;
+
+// ------- roam (free walk) state -------
+const ROAM = { minX: -14.7, maxX: 14.7, minZ: -6.0, maxZ: 16.2 };
+const FIGHT_ZONE = { x: 0, z: 0.9, r: 5.6 };
+const roam = { x: 0, z: 10.6, yaw: Math.PI, vx: 0, vz: 0, speed: 0, moving: false };
+let roamGrace = 0;
 
 // ------- performance -------
 let lastTime = 0;
@@ -112,8 +126,8 @@ function resize() {
   renderer.resize(w, h, dpr);
   // keep both fighters framed in the menu diorama on narrow screens
   const narrow = w / Math.max(1, h) < 0.92;
-  menuScene.f[0].x = narrow ? -1.3 : -0.62;
-  menuScene.f[1].x = narrow ? 1.3 : 0.80;
+  menuScene.f[0].x = narrow ? -1.15 : -0.95;
+  menuScene.f[1].x = narrow ? 1.18 : 0.98;
   updateTouchVisibility();
 }
 window.addEventListener('resize', resize);
@@ -125,7 +139,9 @@ function toggleSound() {
 }
 
 function updateTouchVisibility() {
-  const show = touchUI && mode !== 'menu' && state !== null && state.phase !== 'matchOver';
+  const inFight = mode !== 'menu' && state !== null && state.phase !== 'matchOver';
+  const show = touchUI && (mode === 'roam' || inFight);
+  ui.setTouchMode(mode === 'roam');
   ui.setTouchVisible(show);
 }
 
@@ -137,14 +153,37 @@ function resetVisuals() {
   resetArena();
 }
 
+function defaultOrbitForFight() {
+  const portrait = window.innerWidth / Math.max(1, window.innerHeight) < 0.92;
+  orbit.reset(0, portrait ? 0.24 : 0.17, portrait ? 6.4 : 4.9);
+}
+
 function startMatch(nextMode: 'ai' | 'local' | 'online') {
   mode = nextMode;
   state = Sim.createMatch(0, 1, (Date.now() & 0xfffffff) | 1);
   ai = new AIController(1);
   matchOverShown = false; acc = 0;
   resetVisuals();
+  defaultOrbitForFight();
   input.clearPressed(); input.releaseTouch();
   ui.resetHudCache(); ui.setFighterNames('ROOK', 'CABLE'); ui.showFight(); ui.hideCombos();
+  updateTouchVisibility();
+}
+
+function startRoam() {
+  if (mode === 'online') onlineHooks.cancel?.();
+  mode = 'roam';
+  state = null; matchOverShown = false; acc = 0;
+  resetVisuals();
+  roam.x = 0; roam.z = 10.6; roam.yaw = Math.PI; roam.vx = 0; roam.vz = 0; roam.speed = 0; roam.moving = false;
+  roamGrace = 0.6;
+  orbit.reset(-Math.PI / 2, 0.22, 4.9);
+  const cp = Math.cos(orbit.pitch), sp = Math.sin(orbit.pitch);
+  camPos = [roam.x, 1.55 + orbit.dist * sp + 0.35, roam.z + orbit.dist * cp];
+  camTarget = [roam.x, 1.45, roam.z - 0.9];
+  input.clearPressed(); input.releaseTouch();
+  ui.showRoam(); ui.setTouchMode(true);
+  audio.setIntensity(0); lastIntensity = 0;
   updateTouchVisibility();
 }
 
@@ -155,6 +194,47 @@ function leaveMatch() {
   ui.showMenu(); ui.hideResult(); ui.closeOnlinePanel(); ui.resetOnlineForm();
   audio.setIntensity(0); lastIntensity = 0;
   resetVisuals();
+  orbit.reset(0, 0.22, 5.6);
+}
+
+// ------- roam input / movement -------
+function updateRoam(dt: number) {
+  roamGrace = Math.max(0, roamGrace - dt);
+  let ix = 0, iy = 0;
+  if (input.anyDown('KeyA', 'ArrowLeft')) ix -= 1;
+  if (input.anyDown('KeyD', 'ArrowRight')) ix += 1;
+  if (input.anyDown('KeyW', 'ArrowUp')) iy += 1;
+  if (input.anyDown('KeyS', 'ArrowDown')) iy -= 1;
+  const stick = input.getMove2D();
+  ix += stick.x; iy += stick.y;
+  let mag = Math.hypot(ix, iy);
+  if (mag > 1) { ix /= mag; iy /= mag; mag = 1; }
+  const cy = orbit.yaw;
+  const fwdX = Math.cos(cy), fwdZ = Math.sin(cy);
+  const rightX = Math.sin(cy), rightZ = -Math.cos(cy);
+  const dx = fwdX * iy + rightX * ix;
+  const dz = fwdZ * iy + rightZ * ix;
+  const sprint = input.anyDown('ShiftLeft', 'ShiftRight');
+  const maxSpeed = sprint ? 8.4 : 7.2;
+  const tvx = mag > 0.04 ? dx * mag * maxSpeed : 0;
+  const tvz = mag > 0.04 ? dz * mag * maxSpeed : 0;
+  const k = 1 - Math.exp(-dt * (mag > 0.04 ? 11 : 14));
+  roam.vx = lerp(roam.vx, tvx, k); roam.vz = lerp(roam.vz, tvz, k);
+  roam.x = clamp(roam.x + roam.vx * dt, ROAM.minX, ROAM.maxX);
+  roam.z = clamp(roam.z + roam.vz * dt, ROAM.minZ, ROAM.maxZ);
+  roam.speed = Math.hypot(roam.vx, roam.vz);
+  roam.moving = mag > 0.04 && roam.speed > 0.35;
+  if (mag > 0.08) {
+    const want = Math.atan2(dx, dz);
+    let d = want - roam.yaw;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    roam.yaw += d * (1 - Math.exp(-dt * 13));
+  }
+  const wantFight = input.consumeKey('KeyF') || input.consumeKey('Enter');
+  const dzx = roam.x - FIGHT_ZONE.x, dzz = roam.z - FIGHT_ZONE.z;
+  const inRing = Math.hypot(dzx, dzz) < FIGHT_ZONE.r && roamGrace <= 0;
+  if (wantFight || inRing) startMatch('ai');
 }
 
 // ------- event handling -------
@@ -184,14 +264,14 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
           audioFX.slam(ix, -0.15, 1, 1, f.awakenTicks > 0);
           smashProps(ix, 3.4, 10, f.facing);
           audio.play('slam', { char: 'cable', pan, power: 1 });
-          shake = Math.min(3.0, shake + 1.45); zoom = Math.min(0.9, zoom + 0.46); flashScreen += 0.22; flashColor = [0.6, 0.82, 1.25];
+          shake = Math.min(3.0, shake + 1.45); zoom = Math.min(0.9, zoom + 0.4); flashScreen += 0.06; flashColor = [0.6, 0.82, 1.25];
         } else {
           const ix = clamp(f.x + f.facing * 1.3, -11, 11);
           audioFX.tendrilLaunch(ix, 1.3, f.facing, f.awakenTicks > 0);
           smashProps(ix, 3.0, 9, f.facing);
           audio.play('whoosh_heavy', { char: 'rook', pan, power: 0.8 });
           audio.play('land', { pan, power: 0.55 });
-          shake = Math.min(2.8, shake + 0.8); zoom = Math.min(0.8, zoom + 0.28); flashScreen += 0.12; flashColor = [0.62, 0.34, 1.15];
+          shake = Math.min(2.8, shake + 0.8); zoom = Math.min(0.8, zoom + 0.25); flashScreen += 0.04; flashColor = [0.62, 0.34, 1.15];
         }
         break;
       }
@@ -204,13 +284,12 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
       case 'hit': {
         const att = st.f[ev.attacker];
         const ch = att.char === 0 ? 'rook' : 'cable';
-        const isHeavy = ev.heavy || ev.move === 'light3';
         audioFX.hit(ev.x, ev.y, 0.28, att.facing, ev.heavy || ev.move === 'light3', att.char, ev.awakened, ev.combo);
         hitFlash[ev.target] = 1; hitFlash[ev.attacker] = 0.25;
         flashColor = att.char === 0 ? [0.72, 0.36, 1.3] : [0.45, 0.72, 1.35];
         shake = Math.min(3.0, shake + (ev.heavy ? 1.05 : ev.move === 'light3' ? 0.58 : 0.3));
         zoom = Math.min(0.95, zoom + (ev.heavy ? 0.5 : ev.move === 'light3' ? 0.3 : 0.15));
-        flashScreen += ev.heavy ? 0.28 : ev.move === 'light3' ? 0.18 : 0.10;
+        flashScreen += ev.heavy ? 0.075 : ev.move === 'light3' ? 0.05 : 0.028;
         if (ev.heavy || ev.move === 'light3' || ev.ko) smashProps(ev.x, ev.heavy || ev.ko ? 3.2 : 1.8, ev.heavy || ev.ko ? 9.5 : 5.5, att.facing);
         if (ev.ko) { audio.play('hit_heavy', { char: ch, pan, power: 1.2 }); audio.play('ko', { char: ch, pan, power: 1 }); }
         else if (ev.heavy) audio.play('hit_heavy', { char: ch, pan, power: 1 });
@@ -223,14 +302,14 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         audioFX.block(ev.x, ev.y, 0.25, att.facing, ev.heavy);
         audio.play('block', { char: att.char === 0 ? 'rook' : 'cable', pan, power: ev.heavy ? 1 : 0.7 });
         shake = Math.min(2.2, shake + 0.18);
-        flashScreen += 0.06; flashColor = [0.6, 0.8, 1.2];
+        flashScreen += 0.025; flashColor = [0.6, 0.8, 1.2];
         break;
       }
       case 'parry': {
         audioFX.parry(ev.x, ev.y, 0.3);
         audio.play('parry', { pan, power: 1 });
         ui.toast('PERFECT PARRY', 'parry', 850);
-        shake = Math.min(2.4, shake + 0.35); zoom = Math.min(0.8, zoom + 0.22); flashScreen += 0.42; flashColor = [1.2, 1.05, 0.75];
+        shake = Math.min(2.4, shake + 0.35); zoom = Math.min(0.8, zoom + 0.22); flashScreen += 0.12; flashColor = [1.2, 1.05, 0.75];
         break;
       }
       case 'breaker': {
@@ -238,7 +317,7 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         audio.play('breaker', { pan, power: 1 });
         ui.toast('COMBO BREAKER', 'breaker', 900);
         smashProps(ev.x, 2.2, 6.5, st.f[ev.attacker].facing);
-        shake = Math.min(2.6, shake + 0.7); zoom = Math.min(0.85, zoom + 0.3); flashScreen += 0.34; flashColor = [0.9, 0.7, 1.25];
+        shake = Math.min(2.6, shake + 0.7); zoom = Math.min(0.85, zoom + 0.3); flashScreen += 0.09; flashColor = [0.9, 0.7, 1.25];
         break;
       }
       case 'awaken': {
@@ -246,7 +325,7 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         awakenBurst[ev.fighter] = 1;
         audioFX.awaken(f.x, 1.1, f.char);
         smashProps(f.x, 3.4, 8.5, f.facing);
-        flashScreen += 0.28; flashColor = f.char === 0 ? [0.65, 0.35, 1.25] : [0.45, 0.78, 1.3];
+        flashScreen += 0.075; flashColor = f.char === 0 ? [0.65, 0.35, 1.25] : [0.45, 0.78, 1.3];
         shake = Math.min(2.8, shake + 0.7); zoom = Math.min(0.9, zoom + 0.4);
         if (f.char === 1) audioFX.triggerLightning(true);
         audio.play('awaken', { char: f.char === 0 ? 'rook' : 'cable', pan, power: 1 });
@@ -262,7 +341,7 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         smashProps(ev.x, 4.2, 11.5, win.facing);
         ui.announce('K.O.', '', 'ko', 0);
         ui.hideCombos();
-        flashScreen += 0.5; flashColor = [1.1, 1.05, 1.4];
+        flashScreen += 0.13; flashColor = [1.1, 1.05, 1.4];
         shake = Math.min(3.2, shake + 1.0); zoom = Math.min(1.1, zoom + 0.62);
         koReal = 0;
         break;
@@ -291,7 +370,9 @@ function update(dt: number, now: number) {
   // ---- fixed step simulation ----
   const st = state;
   let frozenVisual = false;
-  if (mode === 'online') {
+  if (mode === 'roam') {
+    updateRoam(dt);
+  } else if (mode === 'online') {
     // The referee owns the simulation; the online client returns a predictable view + server events.
     const res = onlineHooks.step?.(dt, now) ?? null;
     if (res) {
@@ -334,18 +415,18 @@ function update(dt: number, now: number) {
     if (menuScene.phase === 'intro') menuScene.f[0].stateTicks += 1;
   }
   const view = state ?? menuScene;
-  if (state && mode !== 'menu') {
+  if (state && mode !== 'menu' && mode !== 'roam') {
     ui.updateHUD(state, { online: mode === 'online' ? onlineHooks.info?.() ?? { ping: 0, status: 'LIVE' } : null, me: mode === 'online' ? (onlineHooks.side?.() ?? 0) : 0 });
   }
   // breakable plaza props and flying debris chunks (ragdolls smash through props they hit)
   const ragHits: { x: number; vx: number; z: number }[] = [];
-  if (state && mode !== 'menu') {
+  if (state && mode !== 'menu' && mode !== 'roam') {
     for (const f of state.f) if (f.rag) ragHits.push({ x: f.x, vx: f.vx, z: f.rag.joints.pelvis[2] });
   }
   stepArena(dt, ragHits);
-  const fxDt = mode === 'menu' ? dt : frozenVisual ? 0 : dt * (view.phase === 'finisher' ? 0.55 : 1);
+  const fxDt = mode === 'roam' ? dt : mode === 'menu' ? dt : frozenVisual ? 0 : dt * (view.phase === 'finisher' ? 0.55 : 1);
   audioFX.onLightning = () => { if (mode !== 'menu' || !soundMuted) audio.play('thunder', { power: 0.3 }); };
-  audioFX.update(fxDt, time, mode === 'menu' ? null : st);
+  audioFX.update(fxDt, time, mode === 'menu' || mode === 'roam' ? null : st);
 
   // ---- visual timers ----
   for (let i = 0; i < 2; i++) {
@@ -383,7 +464,7 @@ function update(dt: number, now: number) {
 
   // audio tension
   let inten = 0;
-  if (st && mode !== 'menu') {
+  if (st && mode !== 'menu' && mode !== 'roam') {
     const maxMeter = Math.max(st.f[0].meter, st.f[1].meter) / 100;
     const anyAw = st.f[0].awakenTicks > 0 || st.f[1].awakenTicks > 0;
     const lowHp = 1 - Math.min(st.f[0].hp, st.f[1].hp) / 100;
@@ -404,66 +485,74 @@ function updateCamera(view: Sim.MatchState, dt: number, time: number) {
   const cw = renderer.width / renderer.dpr, ch = renderer.height / renderer.dpr;
   const aspect = Math.max(0.3, cw / Math.max(1, ch));
   const portrait = aspect < 0.92;
-  let desPos: Vec3, desTar: Vec3, desRoll = 0, desFov = 38, speed = 5.5;
-  if (mode === 'menu' || !state) {
+  let desPos: Vec3, desTar: Vec3, desRoll = 0, desFov = 42, speed = 8.5;
+  if (mode === 'roam') {
+    // free-look third person camera around the roaming fighter
+    const cp = Math.cos(orbit.pitch), sp = Math.sin(orbit.pitch);
+    const fx = Math.cos(orbit.yaw), fz = Math.sin(orbit.yaw);
+    const hx = Math.sin(roam.yaw), hz = Math.cos(roam.yaw);
+    desTar = [roam.x + hx * 1.1 + fx * 0.4, 1.4 + orbit.pitch * 0.2, roam.z + hz * 1.1 + fz * 0.4];
+    desPos = [
+      clamp(roam.x - fx * orbit.dist * cp, -15.2, 15.2),
+      Math.max(0.75, 1.55 + orbit.dist * sp + 0.35),
+      clamp(roam.z - fz * orbit.dist * cp, -6.05, 16.6),
+    ];
+    desFov = portrait ? 58 : 48;
+    speed = orbit.dragging ? 18 : 11;
+  } else if (mode === 'menu' || !state) {
     const sw = Math.sin(time * 0.11), sw2 = Math.sin(time * 0.07 + 1.0);
     if (portrait) {
-      desPos = [0.08 + sw * 0.3, 1.52 + sw2 * 0.07, 11.0 + sw * 0.22];
-      desTar = [0.0, 1.36, 0.0];
-      desFov = 40;
+      desPos = [0.05 + sw * 0.25, 1.55 + sw2 * 0.05, 7.9 + sw * 0.18];
+      desTar = [0.0, 1.26, 0.0];
+      desFov = 44;
     } else {
-      // close hero face-off framed in the lower centre, below the menu panels
-      desPos = [0.0 + sw * 0.18, 1.35 + sw2 * 0.04, 7.5 + sw * 0.15];
-      desTar = [0.0, 2.34, 0.0];
-      desFov = 40;
+      desPos = [-0.62 + sw * 0.22, 1.72 + sw2 * 0.04, 8.9 + sw * 0.16];
+      desTar = [-0.62, 1.12, 0.0];
+      desFov = 36;
     }
     speed = 1.1;
-    desRoll = Math.sin(time * 0.05) * 0.012;
+    desRoll = Math.sin(time * 0.05) * 0.010;
   } else {
+    // Fight camera: soft follow behind the player's own fighter, free orbit offsets from drag / touch.
     const st = view;
-    const a = st.f[0], b = st.f[1];
     const me = mode === 'online' ? (onlineHooks.side?.() ?? 0) : 0;
     const own = st.f[me], opp = st.f[1 - me];
-    const midX = (a.x + b.x) / 2;
-    const sep = Math.abs(a.x - b.x);
+    const sep = Math.abs(own.x - opp.x);
+    const dirSign = opp.x >= own.x ? 1 : -1;
+    const baseYaw = dirSign > 0 ? -0.78 : Math.PI + 0.78;
+    const yaw = baseYaw + orbit.yaw;
+    const fx = Math.cos(yaw), fz = Math.sin(yaw);
+    const pitch = clamp(orbit.pitch + 0.05, 0.04, 1.08);
+    const dist = orbit.dist + sep * 0.12 + (portrait ? 0.8 : 0);
     let lift = 0, awF = 0;
     for (const f of st.f) {
       if (f.rag) lift = Math.max(lift, clamp((f.rag.joints.chest[1] - 1.4) * 0.32, 0, 1.3));
       if (f.awakenTicks > 0 || f.state === 'awaken') awF = 1;
     }
-    // Third-person battlegrounds camera: behind the player's own fighter, slightly above shoulder height,
-    // looking through own fighter toward the opponent. Own fighter sits lower/left of centre and large,
-    // the opponent reads ahead and to the right, with the whole plaza framed behind them.
-    const side: number = Math.abs(opp.x - own.x) > 0.15 ? (opp.x > own.x ? 1 : -1) : own.facing;
-    const fovDeg = portrait ? 56 : 44;
-    const back = portrait ? clamp(2.8 + sep * 0.28, 2.8, 5.4) : clamp(1.7 + sep * 0.22, 1.7, 4.2);
-    const lat = portrait ? 0.22 : 0.5;
-    let pz = (portrait ? clamp(5.4 + sep * 0.52, 5.4, 9.2) : clamp(4.0 + sep * 0.42, 4.0, 7.4));
-    if (st.phase === 'intro') pz += (portrait ? 0.8 : 0.9) * (1 - clamp01(st.phaseTicks / 128));
-    pz *= 1 - 0.06 * awF;
-    let px = own.x - side * (back - lat);
-    let py = (portrait ? 2.6 : 2.38) + sep * 0.055 + lift * 0.35 + awF * 0.04;
-    let tx = own.x + (opp.x - own.x) * 0.52;
-    let ty = 1.2 + lift * 0.5 + awF * 0.04 - sep * 0.012;
-    let tz = 0.0;
+    let px = own.x - fx * dist * Math.cos(pitch);
+    let pz = -fz * dist * Math.cos(pitch);
+    let py = 1.28 + Math.sin(pitch) * dist + 0.45 + lift * 0.3 + awF * 0.05;
+    let tx = own.x + (opp.x - own.x) * 0.45 + fx * 0.55;
+    let ty = 1.1 + lift * 0.45 + awF * 0.04 - sep * 0.012;
+    let tz = fz * 0.55;
+    if (st.phase === 'intro') {
+      const k = 1 - clamp01(st.phaseTicks / 128);
+      tx = lerp(tx, (own.x + opp.x) * 0.5 + fx * 0.5, k * 0.55);
+      ty = lerp(ty, 1.3, k * 0.5);
+      pz += k * 1.2;
+    }
     if (st.phase === 'finisher') {
       const p = clamp01(st.phaseTicks / 44);
       const e = easeInOut(clamp01(p * 1.6));
-      const wf = st.winner === 0 ? st.f[0] : st.winner === 1 ? st.f[1] : own;
-      const wside: number = (opp.x - wf.x) >= 0 ? 1 : -1;
-      pz = lerp(pz, portrait ? 8.4 : 5.4, e);
-      px = lerp(px, wf.x - wside * (portrait ? 2.9 : 2.4) + Math.sin(p * 2.2) * 0.4, e);
-      py = lerp(py, 2.15 + lift * 0.42, e);
-      tx = lerp(tx, wf.x + (opp.x - wf.x) * 0.55, e);
-      ty = lerp(ty, 1.12 + lift * 0.55, e);
-      desRoll = lerp(0, -0.055 + 0.05 * Math.sin(p * 3.0), e);
-      speed = 7.5;
+      tx = lerp(tx, (own.x + opp.x) * 0.5 + fx * 0.3, e * 0.6);
+      ty = lerp(ty, 1.15 + lift * 0.5, e);
+      py = lerp(py, py - 0.25, e);
+      desRoll = lerp(0, -0.05 + 0.04 * Math.sin(p * 3.0), e);
     }
-    void midX;
-    desPos = [px, py, pz];
+    desPos = [clamp(px, -15.0, 15.0), py, clamp(pz, -6.0, 16.0)];
     desTar = [tx, ty, tz];
-    desFov = fovDeg;
-    speed = Math.max(speed, 6.2);
+    desFov = portrait ? 57 : 47;
+    speed = orbit.dragging ? 15 : 8.5;
   }
   const k = 1 - Math.exp(-dt * speed);
   camPos = [lerp(camPos[0], desPos[0], k), lerp(camPos[1], desPos[1], k), lerp(camPos[2], desPos[2], k)];
@@ -519,22 +608,39 @@ function render(now: number) {
     time, camera: cam, aspect,
     sunDir: day ? SUN_DIR_DAY : SUN_DIR, sunColor: day ? SUN_COLOR_DAY : SUN_COLOR,
     skyFlash: audioFX.skyFlash,
-    flash: Math.min(0.4, flashScreen * 0.46),
+    flash: Math.min(0.14, flashScreen * 0.5),
     flashColor,
     awakenTint: tintCur, awakenAmt,
     shadows: [clamp(view.f[0].x, -11.5, 11.5), clamp(view.f[1].x, -11.5, 11.5)],
     shadowY: [clamp(view.f[0].rag?.joints.pelvis[2] ?? 0, -1.2, 1.2), clamp(view.f[1].rag?.joints.pelvis[2] ?? 0, -1.2, 1.2)],
-    exposure: day ? 1.02 : 1.18,
-    bloom: (day ? 0.34 : 0.44) + finalBlow * 0.2 + zoom * 0.06,
+    exposure: day ? 1.06 : 1.16,
+    bloom: (day ? 0.32 : 0.42) + finalBlow * 0.16 + zoom * 0.05,
     saturation: day ? 1.12 : 1.16 - finalBlow * 0.14,
     finalBlow, rain: day ? 0 : 0.95, lights, groundGlow: day ? 0.22 : 1.0,
     day: day ? 1 : 0,
   };
   renderer.begin();
   buildArena(renderer, { time, lightning: audioFX.skyFlash, variant: arenaVariant });
-  for (let i = 0; i < 2; i++) {
-    buildFighterVisual(renderer, { f: view.f[i], st: view, time, flash: hitFlash[i], awakenBurst: awakenBurst[i] });
+  if (mode !== 'roam') {
+    for (let i = 0; i < 2; i++) {
+      buildFighterVisual(renderer, { f: view.f[i], st: view, time, flash: hitFlash[i], awakenBurst: awakenBurst[i] });
+    }
+  } else {
+    // glowing fight ring + orbiting beacons mark where the fight starts
+    const pulse = 0.72 + 0.28 * Math.sin(time * 3.2);
+    for (let i = 0; i < 56; i++) {
+      const a = (i / 56) * Math.PI * 2;
+      renderer.sphere([FIGHT_ZONE.x + Math.cos(a) * FIGHT_ZONE.r, 0.07, FIGHT_ZONE.z + Math.sin(a) * FIGHT_ZONE.r], 0.085 + 0.025 * Math.sin(a * 3 + time * 4), { color: [0.22, 0.78, 1.65], matId: 1, intensity: 1.25 * pulse });
+    }
+    for (let k = 0; k < 3; k++) {
+      const a = time * 0.7 + k * 2.094;
+      renderer.sphere([FIGHT_ZONE.x + Math.cos(a) * 1.1, 1.15 + 0.14 * Math.sin(time * 2.6 + k), FIGHT_ZONE.z + Math.sin(a) * 0.85], 0.16, { color: [0.75, 0.42, 1.8], matId: 1, intensity: 1.7 });
+    }
   }
+  stage.update({
+    dt: dispDt, time, view, mode,
+    roam: mode === 'roam' ? { x: roam.x, z: roam.z, yaw: roam.yaw, speed: roam.speed, moving: roam.moving } : null,
+  });
   const pcount = audioFX.render(renderer, particleBuf, time);
   renderer.render(env, particleBuf, pcount);
 }
@@ -546,7 +652,7 @@ function frame(now: number) {
   lastTime = now;
   const dt = clamp(rawDt, 0.0001, 0.05);
   const t0 = performance.now();
-  if (!debugPaused) update(dt, now);
+  if (!debugPaused) { update(dt, now); dispDt = dt; } else dispDt = 0;
   render(now);
   const work = performance.now() - t0;
   // js update+render cost + rAF cadence
@@ -586,12 +692,13 @@ declare global {
   interface Window {
     __LEAK__: {
       start: (m: 'ai' | 'local') => void; menu: () => void;
+      startRoam: () => void; startFight: () => void; roamState: () => typeof roam;
       state: () => Sim.MatchState | null; view: () => Sim.MatchState;
       perf: () => { fps: number; ms: number; worstMs: number; frames: number; dpr: number; w: number; h: number };
       setMeter: (p1: number, p2: number) => void;
       setHp: (p1: number, p2: number) => void;
       awaken: (who: 0 | 1) => void;
-      input: InputManager; ui: UI; fx: FX; onlineBridge: OnlineBridge;
+      input: InputManager; ui: UI; fx: FX; onlineBridge: OnlineBridge; orbit: OrbitLook; stage: FighterStage;
       cam: (pos: Vec3 | null, target?: Vec3, fov?: number, lock?: boolean) => void;
       pause: (p: boolean) => void;
       forcePhase?: (p: any) => void;
@@ -601,13 +708,16 @@ declare global {
 window.__LEAK__ = {
   start: (m) => startMatch(m),
   menu: () => leaveMatch(),
+  startRoam: () => startRoam(),
+  startFight: () => { if (mode === 'roam') startMatch('ai'); },
+  roamState: () => roam,
   state: () => state,
   view: () => state ?? menuScene,
   perf: () => ({ fps: fpsValue, ms: msValue, worstMs: worstMsValue, frames: framesTotal, dpr, w: renderer.width, h: renderer.height }),
   setMeter: (p1, p2) => { if (state) { state.f[0].meter = p1; state.f[1].meter = p2; } },
   setHp: (p1, p2) => { if (state) { state.f[0].hp = p1; state.f[1].hp = p2; } },
   awaken: (who) => { if (state) { state.f[who].meter = 100; state.f[who].buf |= Sim.IN_AWAKEN; state.f[who].bufTicks = 9; } },
-  input, ui, fx: audioFX, onlineBridge: onlineHooks,
+  input, ui, fx: audioFX, onlineBridge: onlineHooks, orbit, stage,
   pause: (p) => { debugPaused = p; },
   cam: (pos, target, fov, lock = true) => {
     if (!pos) { camOverride = null; return; }
@@ -629,4 +739,5 @@ resize();
 ui.setArenaLabel(arenaVariant);
 if (arenaVariant === 'plaza') audioFX.lightningTimer = 99999;
 ui.showMenu();
+stage.load(renderer.scene);
 requestAnimationFrame(frame);

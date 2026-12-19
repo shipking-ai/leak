@@ -1,6 +1,6 @@
 # LEAK — Rooftop Protocol
 
-A rain-slick 3D fighting game on a hand-written WebGL2 engine. Everything you see is procedural geometry, shaders and particles. Every sound is synthesised in Web Audio. No image, model, texture or audio files exist in the project.
+A 3D fighting game with free roaming on a bright city plaza. Round 6 moved the scene and both fighters to three.js (WebGL2): real rigged character models with skeletal animation clips, PBR lighting, sun shadows and bloom. All assets are served locally from `public/assets/` (Quaternius, CC0 1.0 — see Assets and licenses below). Every sound is synthesised in Web Audio.
 
 - Live site (production): https://leak.freebuff.site (the old `leak-zpmxpz.freebuff.site` address redirects here)
 - Sites site ID: `ab3b0882-73a1-43dd-90ef-d1898899578a`
@@ -8,7 +8,15 @@ A rain-slick 3D fighting game on a hand-written WebGL2 engine. Everything you se
 
 ## Play
 
-Open the live URL on a laptop or a phone. Click/tap **ARCADE // VS AI**, **LOCAL // 2P** or **ONLINE // 1V1**.
+Open the live URL on a laptop or a phone. Click/tap **PLAY // VS AI**, **ROAM // FREE WALK**, **LOCAL // 2P** or **ONLINE // 1V1**.
+
+### Roam mode
+- `W` `A` `S` `D` or arrow keys walk, `Shift` sprints.
+- Drag with mouse or finger to orbit the free-look third-person camera; mouse wheel or pinch to zoom.
+- Walk into the glowing ring in the plaza, press `F` / `Enter`, or tap **FIGHT NOW** to start a match against the AI.
+- `Esc` or **MENU** returns to the title screen.
+
+In a fight, drag (mouse or touch) to orbit the camera around your own fighter and use the wheel or pinch to zoom. The camera follows behind your fighter with a soft spring.
 
 ### Keyboard (P1 — ROOK)
 - `A` / `D` move
@@ -49,10 +57,13 @@ Debug URL parameters: `?dpr=0.5` fixes render scale, `?norender=1` skips renderi
 
 ## Architecture
 
-- `src/engine/renderer.ts` — raw WebGL2 renderer: instanced cubes/spheres/capsules/cones, procedural sky and wet-ground shader, planar mirrored reflection FBO, quarter-res bloom, ACES composite, GPU rain, ribbons, point-sprite particles, dynamic point lights.
+- `src/engine/renderer3d.ts` — `ThreeRenderer`: three.js scene with PBR materials, procedural sun/sky (`Sky`), PMREM environment, sun shadow map, instanced prop buckets, ground/facade textures, particles, ribbons and an `EffectComposer` chain (render → UnrealBloom → ACES output). Implements the shared `RenderAPI` (`src/engine/renderApi.ts`).
+- `src/engine/renderer.ts` — old raw WebGL2 renderer, kept for reference only; not imported by the running game.
+- `src/game/characters.ts` — `FighterStage`: loads the rigged base model, clones it for both fighters, dresses Rook and Cable with bone-attached accessories, and runs the animation state machine (cross-faded `AnimationMixer` clips).
+- `src/orbit.ts` — `OrbitLook`: pointer/touch drag orbit, wheel/pinch zoom for roam and fight cameras.
 - `src/engine/math.ts` — vector/matrix helpers.
 - `src/sim.ts` — deterministic 60 Hz fight simulation shared by browser and Worker: state machine, light chain, dash, parry/block, combo breaker, Awakening, hitstop, heavy launch, ragdoll constraints, KO finisher, rounds and match end.
-- `src/game/` — `moves.ts`, `rig.ts` (skeleton and pose animation), `fighterVisual.ts` (procedural ROOK and CABLE), `arena.ts` (arena dispatch + storm rooftop), `plaza.ts` (daytime plaza, breakable props, debris), `fx.ts` (hit/ability/weather effects), `ai.ts` (AI controller).
+- `src/game/` — `moves.ts`, `characters.ts` (rigs + animation state machine), `fighterVisual.ts` (energy FX around the sim joints), `arena.ts` (arena dispatch + arena ring), `plaza.ts` (daytime plaza, roam district, breakable props, debris), `fx.ts` (hit/ability/weather effects, toned down for round 6), `ai.ts` (AI controller). Old procedural fighter files (`rig.ts`, `rookMesh.ts`, `cableMesh.ts`, `skinRig.ts`, `meshkit.ts`) are unused and kept for reference.
 - `src/input.ts` — keyboard and touch joystick/buttons, edge presses.
 - `src/audio.ts` — Web Audio synth engine with named sound events, layered/mastered bus (reverb IR, saturation, limiter), `registerSample()` for future recordings.
 - `src/ui.ts`, `src/style.css` — DOM/CSS menu, online panel, HUD, touch controls.
@@ -76,9 +87,23 @@ Round 4 character rebuild: both fighters are now single skinned procedural meshe
 
 Round 5 battlegrounds pass: the default arena is now a bright daytime city plaza (`src/game/plaza.ts`) with a storefront block, LEAK neon sign, flanking towers, enclosing side buildings, far skyline, festoon lights, trees, lamps, parked cars, barriers and crate stacks. Crates, barriers, cars, trees, lamps and pillars are breakable: heavy hits, slams, Awakening, KOs and fast ragdolls smash them into physics debris chunks. The renderer gains a daylight mode (`uDay`): clear blue sky with sun glow, cumulus clouds and a faint cosmic aurora; sunlit concrete ground with painted arena ring, hazard stripes and damp patches; daylight facade shading; fog and composite tuned for day. The old storm rooftop stays as a second arena (menu `ARENA` button or `?arena=roof`). The fight camera is now third-person behind the player's own fighter, slightly above shoulder height, looking through own fighter toward the opponent (works for AI, local 2P and online, where the camera follows the local side). VFX are much larger: stacked shockwave rings and domes, slash beams, light pillars, ground cracks, dust clouds, flying debris, radial storm bolts and 2600 particles. The HUD has a bottom numbered skill hotbar (1 LIGHT J, 2 HEAVY K, 3 DASH L, 4 GUARD S, 5 AWAKEN Q, 6 BREAKER E) with icons and conic cooldown sweeps. Heavy hits and finishers already launched ragdolls in the simulation; they now also smash props and kick up dust. Gameplay logic, hitboxes, simulation, netcode, referee API and synth audio are unchanged.
 
+Round 6 free-roam rebuild: fighters are no longer code-built. ROOK and CABLE use the Quaternius Universal Base Characters rigged humanoid mesh, recolored and dressed with simple accessories (ROOK: dark hood, drooping peak, violet visor, scarf collar, chest harness with violet core strips, glowing belt, shoulder guards; CABLE: yellow hard hat, bulky hi-vis orange thermal tint, reflective vest shell and bands over the torso, dark shoulder guards, shoulder cable coil with a blue core, tool belt). Animation comes from real skeletal clips: `idle`, `walk`, `jog`, `run`, `dash`, `block`, `light1`, `light2`, `light3`, `heavy`, `hit`, `knockback`, `ko`, `getup`, `awaken`, `awaken_idle`. `FighterStage` cross-fades between clips and starts each attack clip at the frame that lines up with the simulation's startup/hit tick, so the swing lands on the hit. Launched and KO'd fighters follow the ragdoll pelvis/chest vector with the knockback/KO clip. The new three.js renderer adds PBR materials, a sun with shadows, environment light, a sky dome with sun, procedural ground and facade textures, new plaza dressing for roaming (crosswalk, lane paint, benches, planters with trees and flowers, lamp posts, bollards, fountain sculpture, shop awnings, glass doors and signs) and a gentle bloom/ACES tone map. Battle VFX for heavy hits, slams, Awakening, launch and breaker were reduced in size, count and opacity so the fighters stay visible at the peak. Roam mode starts in the plaza: free-look third-person camera (drag/wheel/pinch), walk/run/sprint with the joystick or WASD, clear bounds, a glowing ring trigger at the arena, `F`/`Enter`, or **FIGHT NOW** to start the AI match; in fights the camera softly follows behind your fighter and can be orbited freely. The old plaza arena ring, breakable props, HUD and touch buttons are kept. Simulation, hitboxes, netcode, referee API and controls are unchanged.
+
+## Assets and licenses
+
+All models, textures and animation clips are stored in the repository under `public/assets/` and served from this site (no hotlinks). Source: Quaternius packs, released under **CC0 1.0 Universal (public domain)**. License texts are copied in `public/assets/licenses/`.
+
+- `public/assets/chars/fighter_base.glb` — from **Universal Base Characters** (`Superhero_Male_FullBody`), Quaternius. Recolored (Rook texture tinted dark/violet in the build script) and compressed materials; used for both fighters.
+- `public/assets/chars/cable.webp` — recolored orange hi-vis variant of the same Quaternius texture for Cable, applied at runtime with `flipY = false`.
+- `public/assets/anim/clips.glb` — 16 clips trimmed from **Universal Animation Library** (idle, walk, jog, run, dash, block, light attacks, heavy, hit, knockback, KO, get up, Awakening cast and Awakening idle) and **Universal Animation Library 2** (jog/run/dash, light attacks, heavy, knockback, get up, Awakening idle). Clips are loaded on the same skeleton node names.
+- Source pages: https://quaternius.com/packs/universalbasecharacters.html , https://quaternius.com/packs/universalanimationlibrary.html , https://quaternius.com/packs/universalanimationlibrary2.html (archives fetched from the community GitHub mirror `WaviestSun/atelier-packs`).
+- `scripts/assets/build_assets.mjs` rebuilds the three files from the downloaded packs (set `QUAT` to the folder with `basex`, `ual1x`, `ual2x`; needs `sharp`). The original archives are not committed because of size.
+- License files: `public/assets/licenses/Quaternius-Universal-Base-Characters-CC0.txt`, `public/assets/licenses/Quaternius-Universal-Animation-Library-CC0.txt`, `public/assets/licenses/Quaternius-Universal-Animation-Library-2-CC0.txt`.
+
 Final captures are in `shots/`:
-- `r5-menu-1440.png`, `r5-fight-1440.png`, `r5-hit-1440.png`, `r5-awaken-1440.png`
-- `r5-menu-390.png`, `r5-fight-390.png`, `r5-hit-390.png`, `r5-awaken-390.png`
+- `r6-menu-1440.png`, `r6-roam-1440.png`, `r6-fight-1440.png`, `r6-hit-1440.png`
+- `r6-menu-390.png`, `r6-roam-390.png`, `r6-fight-390.png`, `r6-hit-390.png`
+- Round 5 archive: `r5-menu-*.png`, `r5-fight-*.png`, `r5-hit-*.png`, `r5-awaken-*.png`
 - Round 4 archive: `r4-menu-1440.png`, `r4-faceoff-1440.png`, `r4-hit-1440.png`, `r4-awaken-1440.png`
 - `r4-menu-390.png`, `r4-faceoff-390.png`, `r4-hit-390.png`, `r4-awaken-390.png`
 - Round 3 archive: `r3-menu-*.png`, `r3-fight-*.png`; Round 2 archive: `r2-*.png`; online checks: `online-room.png`, `online-fight-prod.png`

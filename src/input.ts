@@ -26,6 +26,8 @@ export class InputManager {
   private stickEl: HTMLElement | null = null;
   private knobEl: HTMLElement | null = null;
   private direction = 0;
+  private stick2D = { x: 0, y: 0 };
+  private pressedKeys = new Set<string>();
 
   constructor() {
     window.addEventListener('keydown', (e) => {
@@ -33,6 +35,7 @@ export class InputManager {
       this.onGesture?.();
       if (this.isGameKey(e.code)) e.preventDefault();
       this.down.add(e.code);
+      this.pressedKeys.add(e.code);
       const p1 = P1_BINDINGS[e.code] ?? 0, p2 = P2_BINDINGS[e.code] ?? 0;
       if (p1 & ~HELD_MASK) this.pressed[0] |= p1;
       if (p2 & ~HELD_MASK) this.pressed[1] |= p2;
@@ -57,8 +60,12 @@ export class InputManager {
         const r = stick.getBoundingClientRect();
         const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
         let dx = (e.clientX - cx) / (r.width * 0.36);
-        dx = Math.max(-1, Math.min(1, dx));
-        if (this.knobEl) this.knobEl.style.transform = `translate(${dx * r.width * 0.24}px, 0px)`;
+        let dy = (e.clientY - cy) / (r.width * 0.36);
+        dx = Math.max(-1, Math.min(1, dx)); dy = Math.max(-1, Math.min(1, dy));
+        const len = Math.hypot(dx, dy);
+        if (len > 1) { dx /= len; dy /= len; }
+        this.stick2D.x = dx; this.stick2D.y = -dy;
+        if (this.knobEl) this.knobEl.style.transform = `translate(${dx * r.width * 0.24}px, ${dy * r.width * 0.24}px)`;
         const nd = dx < -0.26 ? -1 : dx > 0.26 ? 1 : 0;
         if (nd !== this.direction) {
           this.direction = nd;
@@ -69,6 +76,7 @@ export class InputManager {
       const endStick = (e: PointerEvent) => {
         if (e.pointerId !== this.stickPointer) return;
         this.stickPointer = -1; this.direction = 0;
+        this.stick2D.x = 0; this.stick2D.y = 0;
         this.touchHeld &= ~(IN_LEFT | IN_RIGHT);
         if (this.knobEl) this.knobEl.style.transform = 'translate(0px, 0px)';
       };
@@ -113,7 +121,7 @@ export class InputManager {
   }
 
   releaseTouch() {
-    this.touchHeld = 0; this.touchPressed = 0; this.direction = 0; this.stickPointer = -1; this.btnPointers.clear();
+    this.touchHeld = 0; this.touchPressed = 0; this.direction = 0; this.stickPointer = -1; this.btnPointers.clear(); this.stick2D.x = 0; this.stick2D.y = 0;
     if (this.knobEl) this.knobEl.style.transform = 'translate(0px, 0px)';
     document.querySelectorAll('.tbtn.down').forEach((el) => el.classList.remove('down'));
   }
@@ -135,6 +143,10 @@ export class InputManager {
     return mask;
   }
 
-  clearPressed() { this.pressed[0] = 0; this.pressed[1] = 0; this.touchPressed = 0; }
+  clearPressed() { this.pressed[0] = 0; this.pressed[1] = 0; this.touchPressed = 0; this.pressedKeys.clear(); }
   anyDown(...codes: string[]): boolean { return codes.some((c) => this.down.has(c)); }
+  /** 2D joystick vector for free roam; y is forward. */
+  getMove2D(): { x: number; y: number } { return this.stick2D; }
+  /** Clears one-frame key presses so they can be used as roam commands. */
+  consumeKey(code: string): boolean { if (this.pressedKeys.has(code)) { this.pressedKeys.delete(code); return true; } return false; }
 }
