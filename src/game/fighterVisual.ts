@@ -4,6 +4,7 @@ import { RenderAPI } from '../engine/renderApi';
 import { Vec3, Vec4, clamp01, hash1 } from '../engine/math';
 import { computeJointsFor, Joints } from './rig';
 import { FighterState, MatchState } from '../sim';
+import { MOVES } from './moves';
 
 export interface FighterVisualCtx { f: FighterState; st: MatchState; time: number; flash: number; awakenBurst: number; z?: number; worldX?: number; worldZ?: number; }
 
@@ -50,13 +51,17 @@ function rookFX(R: RenderAPI, f: FighterState, J: Joints, time: number, flash: n
     const hd = J.head;
     for (const s of [1, -1] as const) R.sphere([hd[0] + face * 0.112, hd[1] + 0.036, s * 0.050], 0.034, { color: violetHi, matId: 1, intensity: 2.2 });
   }
-  const inHeavy = f.state === 'attack' && f.attack === 'heavy';
-  const heavyPhase = inHeavy ? clamp01(f.attackTicks / 22) : 0;
-  const strikeAmt = inHeavy && f.attackTicks >= 22 ? 1 : 0;
-  const tendrilLen = 0.70 * (1 + aw * 0.55) * (inHeavy ? 0.75 + heavyPhase * 0.8 + strikeAmt * 1.7 : 1);
+  const atkMv = f.state === 'attack' && f.attack ? MOVES[f.char][f.attack] : null;
+  const inHeavy = atkMv !== null && atkMv.id === 'heavy';
+  const heavyPhase = atkMv ? clamp01(f.attackTicks / Math.max(1, atkMv.startup)) : 0;
+  const strikeAmt = atkMv && f.attackTicks >= atkMv.startup ? 1 : 0;
+  const atkCharge = atkMv ? (heavyPhase * (1 - strikeAmt) + strikeAmt * 1.6) * (atkMv.id === 'light1' ? 0.2 : atkMv.id === 'light2' ? 0.35 : atkMv.id === 'light3' ? 0.7 : 0.9) : 0;
+  const tendrilLen = 0.70 * (1 + aw * 0.55) * (inHeavy ? 0.75 + heavyPhase * 0.8 + strikeAmt * 1.7 : 1 + atkCharge * 0.45);
   const tendrilBiasFist: Vec3 = inHeavy
     ? [face * (0.55 + heavyPhase * 0.9 + strikeAmt * 1.4), 0.35 - strikeAmt * 0.12, 0.20]
-    : [face * 0.62, 0.56, 0.22];
+    : atkMv && strikeAmt
+      ? [face * (0.85 + atkCharge * 0.5), 0.42, 0.22]
+      : [face * 0.62, 0.56, 0.22];
   const trHot = 0.9 + flash * 1.2 + aw * 0.9 + burst * 1.5;
   for (const s of [1, -1] as const) {
     const ha = s > 0 ? J.handL : J.handR;
@@ -129,9 +134,12 @@ function cableFX(R: RenderAPI, f: FighterState, J: Joints, time: number, flash: 
     const hd = J.head;
     for (const s of [1, -1] as const) R.sphere([hd[0] + face * 0.118, hd[1] + 0.038, s * 0.054], 0.036, { color: [0.72, 0.9, 1.6], matId: 1, intensity: 2.2 });
   }
-  const heavyWind = f.state === 'attack' && f.attack === 'heavy' && f.attackTicks <= 36;
-  const arcBoost = 0.36 + flash * 1.1 + aw * 0.8 + burst * 1.2 + (heavyWind ? 0.6 : 0);
-  const jit = (0.13 + aw * 0.07 + (heavyWind ? 0.12 : 0)) * (0.9 + Math.sin(time * 3) * 0.1);
+  const atkMv = f.state === 'attack' && f.attack ? MOVES[f.char][f.attack] : null;
+  const inWind = atkMv !== null && f.attackTicks <= atkMv.startup;
+  const windAmt = atkMv && inWind ? clamp01(f.attackTicks / Math.max(1, atkMv.startup)) : 0;
+  const windBoost = atkMv ? windAmt * (atkMv.id === 'heavy' ? 0.6 : atkMv.id === 'light3' ? 0.38 : 0.16) : 0;
+  const arcBoost = 0.36 + flash * 1.1 + aw * 0.8 + burst * 1.2 + windBoost + (atkMv && !inWind ? 0.22 : 0);
+  const jit = (0.13 + aw * 0.07 + windBoost * 0.2) * (0.9 + Math.sin(time * 3) * 0.1);
   for (const s of [1, -1] as const) {
     const sh = s > 0 ? J.shoulderL : J.shoulderR;
     const el = s > 0 ? J.elbowL : J.elbowR;

@@ -3,6 +3,7 @@
 import { RenderAPI } from '../engine/renderApi';
 import { TAU, Vec3, Vec4, clamp01, hash1 } from '../engine/math';
 import { MatchState } from '../sim';
+import { MOVES, MoveId } from './moves';
 
 interface Particle {
   x: number; y: number; z: number; vx: number; vy: number; vz: number;
@@ -96,65 +97,158 @@ export class FX {
   private burst(x: number, y: number, z: number, col: Vec3, size: number, life: number) {
     this.addP({ x, y, z, life, s0: size, s1: size * 0.22, r: col[0], g: col[1], b: col[2], a: 0, add: true, drag: 0.86 });
   }
-  private sparks(x: number, y: number, z: number, col: Vec3, count: number, sMin: number, sMax: number, enh: number, grav = -14) {
+  private sparks(x: number, y: number, z: number, col: Vec3, count: number, sMin: number, sMax: number, enh: number, grav = -14, sizeK = 1) {
     for (let i = 0; i < count; i++) {
       const ang = this.rr(-1.05, 1.05), sp = this.rr(sMin, sMax) * enh;
       const vx = Math.cos(ang) * sp + this.rr(-2.5, 2.5);
       const vy = Math.sin(ang) * sp + this.rr(0.5, 5);
       this.addP({
         x, y, z: z + this.rr(0, 0.3), vx, vy, vz: this.rr(-2.5, 3.5),
-        life: this.rr(0.22, 0.72), s0: this.rr(0.07, 0.23), s1: 0.014,
+        life: this.rr(0.22, 0.72), s0: this.rr(0.07, 0.23) * sizeK, s1: 0.014 * Math.max(0.6, sizeK),
         r: col[0] * 1.12, g: col[1] * 1.12, b: col[2] * 1.28, a: 0, grav, drag: 0.968, add: true,
       });
     }
   }
 
   // ---------- high level effects ----------
-  hit(x: number, y: number, z: number, dir: number, heavy: boolean, char: number, awakened: boolean, combo: number) {
+  // Wind-up tell: a ring closes on the attacker and motes gather at the striking point, so players can
+  // read the move that is coming (small for jabs, bright for the finisher and heavy).
+  windup(x: number, z: number, dir: number, char: number, move: MoveId, awakened: boolean, startupSec: number) {
+    const pal: Vec3 = char === 0 ? [0.72, 0.32, 1.55] : [0.5, 0.86, 1.75];
+    const enh = awakened ? 1.18 : 1;
+    const heavy = move === 'heavy';
+    const fin = move === 'light3';
+    const lite = move === 'light1';
+    const life = clamp01(startupSec / 0.55) * 0.5 + 0.14;
+    this.rings.push({
+      x, z, y: 0.04, r0: (heavy ? 1.6 : fin ? 1.15 : 0.8) * enh, r1: heavy ? 0.42 : fin ? 0.5 : 0.34,
+      w: heavy ? 0.13 : fin ? 0.09 : 0.055, life, max: life, col: pal, alpha: lite ? 0.18 : heavy ? 0.34 : 0.26, tall: heavy ? 0.8 : fin ? 0.45 : 0.12,
+    });
+    const count = heavy ? (char === 1 ? 22 : 16) : fin ? 12 : move === 'light2' ? 8 : 4;
+    const gx = x + dir * (heavy ? 0.85 : fin ? 0.7 : 0.5), gy = char === 0 ? 1.3 : 1.12;
+    for (let i = 0; i < count; i++) {
+      const ang = this.rr(0, TAU), rad = this.rr(0.5, heavy ? 1.5 : 0.95);
+      const li = this.rr(0.18, 0.42);
+      const sx = gx + Math.cos(ang) * rad, sy = gy + this.rr(-0.55, 0.7), sz = z + Math.sin(ang) * rad * 0.5;
+      this.addP({
+        x: sx, y: Math.max(0.12, sy), z: sz, vx: (gx - sx) / li, vy: (gy - Math.max(0.12, sy)) / li, vz: (z - sz) / li,
+        life: li, s0: this.rr(0.05, 0.12) * enh, s1: 0.012, r: pal[0] * 1.25, g: pal[1] * 1.25, b: pal[2] * 1.4, a: 0, grav: 0, drag: 0.99, add: true,
+      });
+    }
+  }
+
+  // Release swing: the visible strike trail (fires on the active frame even when the move whiffs).
+  strike(x: number, y: number, z: number, dir: number, char: number, move: MoveId, awakened: boolean) {
+    const pal: Vec3 = char === 0 ? [0.78, 0.36, 1.65] : [0.66, 1.0, 1.95];
+    const enh = awakened ? 1.18 : 1;
+    if (move === 'light1') {
+      this.addBeam(x - dir * 0.8, y, z + 0.12, dir, 1.05 * enh, 0.09, 0.12, pal);
+      this.arcs.push({ x: x - dir * 0.5, y, z: z + 0.14, dir, tilt: dir * 0.12, radius: 0.62 * enh, r0: 0.5, width: 0.07, life: 0.13, max: 0.13, col: pal });
+      for (let i = 0; i < 7; i++) {
+        const a = this.rr(-0.5, 0.5), sp = this.rr(3, 9);
+        this.addP({ x: x - dir * 0.3, y: y + this.rr(-0.2, 0.25), z: z + this.rr(0, 0.2), vx: dir * Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: this.rr(-0.5, 1), life: this.rr(0.12, 0.26), s0: this.rr(0.04, 0.09), s1: 0.01, r: pal[0] * 1.1, g: pal[1] * 1.1, b: pal[2] * 1.25, a: 0, grav: -4, drag: 0.95, add: true });
+      }
+    } else if (move === 'light2') {
+      this.addBeam(x - dir * 0.95, y, z + 0.12, dir, 1.35 * enh, 0.11, 0.14, pal);
+      this.arcs.push({ x: x - dir * 0.6, y, z: z + 0.14, dir, tilt: dir * 0.7, radius: 0.92 * enh, r0: 0.55, width: 0.1, life: 0.16, max: 0.16, col: pal });
+      this.arcs.push({ x: x - dir * 0.6, y, z: z + 0.12, dir, tilt: -dir * 0.45, radius: 0.72 * enh, r0: 0.5, width: 0.07, life: 0.13, max: 0.13, col: pal });
+      this.rings.push({ x: x - dir * 0.2, z: 0.3, y: 0.04, r0: 0.2, r1: 1.15 * enh, w: 0.07, life: 0.2, max: 0.2, col: pal, alpha: 0.22, tall: 0.35 });
+      for (let i = 0; i < 12; i++) {
+        const a = this.rr(-0.7, 0.7), sp = this.rr(4, 13);
+        this.addP({ x: x - dir * 0.4, y: y + this.rr(-0.25, 0.3), z: z + this.rr(0, 0.2), vx: dir * Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: this.rr(-0.8, 1.2), life: this.rr(0.14, 0.32), s0: this.rr(0.04, 0.11), s1: 0.01, r: pal[0] * 1.12, g: pal[1] * 1.12, b: pal[2] * 1.28, a: 0, grav: -5, drag: 0.95, add: true });
+      }
+    } else if (move === 'light3') {
+      this.addBeam(x - dir * 1.2, y, z + 0.14, dir, 1.85 * enh, 0.17, 0.18, pal);
+      for (let i = 0; i < 3; i++) this.arcs.push({ x: x - dir * 0.75, y: y + (i - 1) * 0.16, z: z + 0.14, dir, tilt: dir * 0.2 + (i - 1) * 0.5, radius: (1.05 + i * 0.14) * enh, r0: 0.55, width: 0.11, life: 0.2, max: 0.2, col: pal });
+      this.rings.push({ x: x - dir * 0.3, z: 0.3, y: 0.04, r0: 0.25, r1: 2.0 * enh, w: 0.13, life: 0.3, max: 0.3, col: pal, alpha: 0.32, tall: 0.75 });
+      this.dust(x - dir * 0.3, 0.3, 0.45, DUST_LIGHT, 3);
+      this.chunks(x - dir * 0.2, 0.3, 0.65, 4, char === 0 ? INK : STONE, 0.85, dir);
+      for (let i = 0; i < 16; i++) {
+        const a = this.rr(-0.8, 0.8), sp = this.rr(5, 16);
+        this.addP({ x: x - dir * 0.5, y: y + this.rr(-0.3, 0.35), z: z + this.rr(0, 0.25), vx: dir * Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: this.rr(-1, 1.5), life: this.rr(0.16, 0.4), s0: this.rr(0.05, 0.14), s1: 0.01, r: pal[0] * 1.15, g: pal[1] * 1.15, b: pal[2] * 1.3, a: 0, grav: -6, drag: 0.95, add: true });
+      }
+    } else if (move === 'heavy') {
+      if (char === 0) {
+        this.addBeam(x - dir * 1.5, y, z + 0.18, dir, 2.2 * enh, 0.24 * enh, 0.2, pal);
+        for (let i = 0; i < 3; i++) this.arcs.push({ x: x - dir * 0.8, y: y + this.rr(-0.2, 0.3), z: z + 0.16 + i * 0.02, dir, tilt: dir * this.rr(-0.35, 0.45) + (i - 1) * 0.2, radius: this.rr(0.95, 1.35) * enh, r0: 0.5, width: 0.14, life: 0.22, max: 0.22, col: pal });
+      } else {
+        // Cable: the arms drive down into the ground; a small compress ring marks the release before the slam
+        this.rings.push({ x: x - dir * 0.45, z: 0.3, y: 0.03, r0: 0.4, r1: 2.1 * enh, w: 0.16, life: 0.26, max: 0.26, col: pal, alpha: 0.3, tall: 0.9 });
+        this.arcs.push({ x: x - dir * 0.5, y: 0.95, z: z + 0.15, dir, tilt: dir * 0.15, radius: 1.15 * enh, r0: 0.6, width: 0.16, life: 0.2, max: 0.2, col: pal });
+        this.dust(x - dir * 0.45, 0.3, 0.6, DUST_WARM, 4);
+        this.chunks(x - dir * 0.45, 0.3, 0.8, 5, STONE, 0.9, dir);
+      }
+      for (let i = 0; i < 22; i++) {
+        const a = this.rr(-0.9, 0.9), sp = this.rr(6, 19);
+        this.addP({ x: x - dir * 0.6, y: y + this.rr(-0.35, 0.4), z: z + this.rr(0, 0.3), vx: dir * Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: this.rr(-1.2, 1.8), life: this.rr(0.18, 0.45), s0: this.rr(0.05, 0.15), s1: 0.01, r: pal[0] * 1.15, g: pal[1] * 1.15, b: pal[2] * 1.3, a: 0, grav: -7, drag: 0.95, add: true });
+      }
+    }
+  }
+
+  hit(x: number, y: number, z: number, dir: number, heavy: boolean, char: number, awakened: boolean, combo: number, move: MoveId = 'light1', targetChar = 1) {
     const enh = awakened ? 1.25 : 1;
     const core: Vec3 = char === 0 ? [1.9, 0.95, 3.4] : [1.5, 2.2, 3.3];
     const sparkCol: Vec3 = char === 0 ? [0.78, 0.36, 1.65] : [0.66, 1.0, 1.95];
     const inkCol: Vec3 = char === 0 ? [0.035, 0.01, 0.085] : [0.11, 0.035, 0.02];
-    // large core flash (kept saturated so the arena stays readable under it)
-    this.burst(x, y, z, [core[0] * 0.42, core[1] * 0.42, core[2] * 0.42], (heavy ? 0.78 : 0.62) * enh, heavy ? 0.18 : 0.14);
-    this.addP({ x, y, z: z + 0.12, life: 0.08, s0: (heavy ? 0.34 : 0.28) * enh, s1: 0.1, r: 1.15, g: 1.15, b: 1.45, a: 0, add: true, drag: 0.8 });
-    // ink blobs with glow rim
-    const inkN = char === 0 ? (heavy ? 24 : 8) : heavy ? 10 : 4;
+    const isHeavy = move === 'heavy' || heavy;
+    const isFin = move === 'light3';
+    const isMid = move === 'light2';
+    // core flash (kept saturated so the arena stays readable under it)
+    this.burst(x, y, z, [core[0] * 0.42, core[1] * 0.42, core[2] * 0.42], (isHeavy ? 0.56 : isFin ? 0.5 : isMid ? 0.5 : 0.42) * enh, isHeavy ? 0.16 : isFin ? 0.14 : 0.12);
+    this.addP({ x, y, z: z + 0.12, life: 0.08, s0: (isHeavy ? 0.34 : isFin ? 0.3 : isMid ? 0.24 : 0.18) * enh, s1: 0.08, r: 1.15, g: 1.15, b: 1.45, a: 0, add: true, drag: 0.8 });
+    // ink / stone chips with a glow rim
+    const inkN = char === 0 ? (isHeavy ? 15 : isFin ? 11 : isMid ? 7 : 4) : (isHeavy ? 7 : isFin ? 6 : isMid ? 4 : 2);
     for (let i = 0; i < inkN; i++) {
-      const ang = this.rr(0, TAU), sp = this.rr(1.6, heavy ? 12 : 6.5);
-      const vx = Math.cos(ang) * sp * 0.65 + dir * this.rr(1, heavy ? 9 : 5);
-      const vy = this.rr(0.5, heavy ? 10 : 5.6);
-      const life = this.rr(0.4, heavy ? 1.05 : 0.75);
-      const size = this.rr(0.16, heavy ? 0.72 : 0.4) * (char === 0 ? 1 : 0.72);
+      const ang = this.rr(0, TAU), sp = this.rr(1.6, isHeavy ? 12 : isFin ? 9 : 6.5);
+      const vx = Math.cos(ang) * sp * 0.65 + dir * this.rr(1, isHeavy ? 9 : isFin ? 7 : 5);
+      const vy = this.rr(0.5, isHeavy ? 10 : isFin ? 8 : 5.6);
+      const life = this.rr(0.4, isHeavy ? 1.05 : isFin ? 0.9 : 0.72);
+      const size = this.rr(0.16, isHeavy ? 0.72 : isFin ? 0.52 : 0.36) * (char === 0 ? 1 : 0.72);
       this.addP({ x: x + this.rr(-0.3, 0.3), y: y + this.rr(-0.3, 0.3), z: z + this.rr(-0.1, 0.3), vx, vy, vz: this.rr(-1.5, 2.4), life, s0: size, s1: size * 1.8, r: inkCol[0], g: inkCol[1], b: inkCol[2], a: 0.9, grav: -12, drag: 0.975, add: false });
       if (char === 0) this.addP({ x, y, z: z + 0.12, vx: vx * 0.8, vy: vy * 0.8, vz: 0, life: life * 0.6, s0: size * 0.8, s1: size * 0.15, r: sparkCol[0] * 0.5, g: sparkCol[1] * 0.5, b: sparkCol[2] * 0.62, a: 0, grav: -7, drag: 0.96, add: true });
     }
-    // bright sparks
-    this.sparks(x, y, z, sparkCol, heavy ? 62 : 34 + Math.min(18, combo * 3), heavy ? 7 : 5, heavy ? 27 : 19, enh);
-    // energy crescents
-    const arcs = heavy ? 3 : 2 + (combo >= 3 ? 1 : 0);
+    // bright sparks: each hit in the chain has its own count and speed
+    const sparkN = isHeavy ? 40 : isFin ? 30 + Math.min(12, combo * 3) : isMid ? 22 + Math.min(12, combo * 3) : 14 + Math.min(10, combo * 2);
+    const spMin = isHeavy ? 6 : isFin ? 6 : isMid ? 5 : 4, spMax = isHeavy ? 21 : isFin ? 20 : isMid ? 16 : 12;
+    this.sparks(x, y, z, sparkCol, sparkN, spMin, spMax, enh, -14, isHeavy ? 0.62 : isFin ? 0.78 : 0.9);
+    // energy crescents with a per-move angle
+    const arcs = isHeavy ? 3 : isFin ? 3 : isMid ? 2 : 1;
+    const tilts = move === 'light1' ? [dir * 0.12] : isMid ? [dir * 0.75, -dir * 0.55] : isFin ? [-0.62, 0, 0.62].map((v) => v + dir * 0.18) : [dir * -0.4, dir * 0.4, 0].map((v) => v + dir * this.rr(-0.25, 0.25));
     for (let i = 0; i < arcs; i++) {
       this.arcs.push({
-        x: x - dir * 0.15, y: y + (i - (arcs - 1) / 2) * 0.2, z: z + 0.12 + i * 0.02, dir,
-        tilt: dir * this.rr(-0.5, 0.5) + (i - 1) * 0.32,
-        radius: (heavy ? this.rr(0.75, 1.2) : this.rr(0.85, 1.4)) * enh,
-        r0: 0.7, width: heavy ? 0.13 : 0.12, life: heavy ? 0.2 : 0.18, max: heavy ? 0.2 : 0.18, col: sparkCol,
+        x: x - dir * 0.15, y: y + (i - (arcs - 1) / 2) * (isFin ? 0.16 : 0.2), z: z + 0.12 + i * 0.02, dir,
+        tilt: (tilts[i] ?? 0) + (isMid ? 0 : dir * this.rr(-0.18, 0.18)),
+        radius: (isHeavy ? this.rr(0.75, 1.2) : isFin ? this.rr(1.05, 1.45) : isMid ? this.rr(0.9, 1.2) : this.rr(0.65, 0.9)) * enh,
+        r0: 0.7, width: isHeavy ? 0.13 : isFin ? 0.13 : isMid ? 0.11 : 0.085, life: isHeavy ? 0.2 : isFin ? 0.2 : isMid ? 0.17 : 0.13, max: isHeavy ? 0.2 : isFin ? 0.2 : isMid ? 0.17 : 0.13, col: sparkCol,
       });
     }
-    if (heavy) {
-      // slash beam
-      this.addBeam(x - dir * 0.3, y, z + 0.2, dir, 2.4 * enh, 0.3 * enh, 0.18, sparkCol);
-      // stacked shockwave dome
-      for (let i = 0; i < 3; i++) {
-        this.rings.push({ x, z: 0.3, y: 0.03 + i * 0.02, r0: 0.5, r1: (1.9 + i * 0.5) * enh, w: 0.18 - i * 0.03, life: 0.42 + i * 0.12, max: 0.42 + i * 0.12, col: sparkCol, alpha: 0.22 - i * 0.05, tall: 0.8 });
+    if (isHeavy) {
+      if (char === 0) {
+        // Rook tendril launcher: a long slash beam, stacked dome and cracked floor
+        this.addBeam(x - dir * 0.3, y, z + 0.2, dir, 2.4 * enh, 0.24 * enh, 0.18, sparkCol);
+        for (let i = 0; i < 3; i++) this.rings.push({ x, z: 0.3, y: 0.03 + i * 0.02, r0: 0.5, r1: (1.9 + i * 0.5) * enh, w: 0.16 - i * 0.03, life: 0.42 + i * 0.12, max: 0.42 + i * 0.12, col: sparkCol, alpha: 0.17 - i * 0.04, tall: 0.8 });
+        this.addCrack(x, 0.5, sparkCol, 0.95);
+      } else {
+        // Cable ground slam: wide floor rings, a short energy pillar and stone debris
+        for (let i = 0; i < 4; i++) this.rings.push({ x, z: 0.3, y: 0.03 + i * 0.015, r0: 0.5, r1: (2.0 + i * 0.5) * enh, w: 0.17 - i * 0.03, life: 0.45 + i * 0.12, max: 0.45 + i * 0.12, col: sparkCol, alpha: 0.18 - i * 0.04, tall: 0.9 });
+        this.addPillar(x, 0.3, 0.16 * enh, 2.8 * enh, 0.3, sparkCol);
+        this.addCrack(x, 0.5, sparkCol, 1.1);
       }
-      this.burst(x, y + 0.2, z + 0.4, [sparkCol[0] * 0.3, sparkCol[1] * 0.3, sparkCol[2] * 0.34], 0.5 * enh, 0.18);
-      this.dust(x, 0.4, 0.9, char === 0 ? DUST_LIGHT : DUST_WARM, 6);
-      this.chunks(x, 0.4, 1.15, 10, char === 0 ? INK : STONE, 1.05, dir);
-      this.addCrack(x, 0.5, sparkCol, 0.95);
-    } else if (combo >= 3) {
-      this.rings.push({ x, z: 0.3, y: 0.03, r0: 0.35, r1: 2.5 * enh, w: 0.22, life: 0.38, max: 0.38, col: sparkCol, alpha: 0.55, tall: 1.0 });
-      this.dust(x, 0.4, 0.6, DUST_LIGHT, 3);
+      this.burst(x, y + 0.2, z + 0.4, [sparkCol[0] * 0.3, sparkCol[1] * 0.3, sparkCol[2] * 0.34], 0.34 * enh, 0.16);
+      this.dust(x, 0.4, 0.85, char === 0 ? DUST_LIGHT : DUST_WARM, 5);
+      this.chunks(x, 0.4, 1.15, 7, targetChar === 0 ? INK : STONE, 1.0, dir);
+    } else if (isFin) {
+      this.addBeam(x - dir * 0.7, y, z + 0.16, dir, 1.7 * enh, 0.15 * enh, 0.17, sparkCol);
+      this.rings.push({ x, z: 0.3, y: 0.03, r0: 0.35, r1: 2.25 * enh, w: 0.18, life: 0.36, max: 0.36, col: sparkCol, alpha: 0.4, tall: 0.9 });
+      this.dust(x, 0.4, 0.55, DUST_LIGHT, 4);
+      this.chunks(x, 0.35, 0.7, 4, targetChar === 0 ? INK : STONE, 0.85, dir);
+    } else if (isMid) {
+      this.addBeam(x - dir * 0.45, y + 0.1, z + 0.16, dir, 1.25 * enh, 0.12, 0.14, sparkCol);
+      this.rings.push({ x, z: 0.3, y: 0.03, r0: 0.25, r1: 1.35 * enh, w: 0.09, life: 0.24, max: 0.24, col: sparkCol, alpha: 0.24, tall: 0.4 });
+      if (combo >= 2) this.dust(x, 0.4, 0.35, DUST_LIGHT, 2);
+    } else {
+      // light1: tight snap burst, no floor ring
+      this.burst(x, y, z + 0.1, [sparkCol[0] * 0.24, sparkCol[1] * 0.24, sparkCol[2] * 0.28], 0.34 * enh, 0.1);
     }
   }
 
@@ -238,34 +332,42 @@ export class FX {
     this.skyFlash = Math.max(this.skyFlash, 0.35);
   }
 
-  awaken(x: number, y: number, char: number) {
+  awaken(x: number, y: number, char: number, dir = 0) {
     const pal: Vec3 = char === 0 ? [0.78, 0.34, 1.75] : [0.58, 0.94, 1.85];
-    // towering light pillar + ground shock rings
-    this.addPillar(x, 0.2, 0.3, 8, 0.8, pal);
-    this.addPillar(x, 0.2, 0.11, 8, 0.7, [pal[0] * 1.1, pal[1] * 1.05, pal[2] * 1.1]);
+    // towering light pillar (set behind the fighter's back so the body stays readable) + ground shock rings
+    const px = x - dir * 0.72;
+    this.addPillar(px, -0.45, 0.17, 7.2, 0.8, pal);
+    this.addPillar(px, -0.45, 0.055, 7.2, 0.7, [pal[0] * 1.1, pal[1] * 1.05, pal[2] * 1.1]);
     this.burst(x, 1.25, 0.3, [pal[0] * 0.34, pal[1] * 0.34, pal[2] * 0.38], 0.5, 0.26);
     for (let i = 0; i < 4; i++) this.rings.push({ x, z: 0.1, y: 0.04 + i * 0.02, r0: 0.3, r1: 2.6 + i * 0.5, w: 0.2 - i * 0.03, life: 0.6 + i * 0.14, max: 0.6 + i * 0.14, col: pal, alpha: 0.36 - i * 0.07, tall: 1.3 });
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 52; i++) {
       const ang = this.rr(0, TAU), sp = this.rr(1.2, 8.5), h = this.rr(0.2, 3.2);
-      this.addP({ x: x + Math.cos(ang) * 0.5, y: h, z: 0.25 + Math.sin(ang) * 0.35, vx: Math.cos(ang) * sp * 0.6, vy: this.rr(3, 16), vz: Math.sin(ang) * sp * 0.35, life: this.rr(0.5, 1.5), s0: this.rr(0.07, 0.26), s1: 0.02, r: pal[0] * 1.25, g: pal[1] * 1.25, b: pal[2] * 1.4, a: 0, grav: this.rr(-3, 3), drag: 0.965, add: true });
+      this.addP({ x: x + Math.cos(ang) * 0.55, y: h, z: 0.2 + Math.sin(ang) * 0.35, vx: Math.cos(ang) * sp * 0.6, vy: this.rr(3, 16), vz: Math.sin(ang) * sp * 0.35, life: this.rr(0.5, 1.4), s0: this.rr(0.05, 0.2), s1: 0.02, r: pal[0] * 1.25, g: pal[1] * 1.25, b: pal[2] * 1.4, a: 0, grav: this.rr(-3, 3), drag: 0.965, add: true });
     }
-    for (let i = 0; i < 7; i++) this.arcs.push({ x, y: 1.2, z: 0.35, dir: i % 2 ? 1 : -1, tilt: this.rr(-1.3, 1.3), radius: this.rr(1.2, 2.1), r0: 0.6, width: 0.16, life: 0.62, max: 0.62, col: pal });
-    this.dust(x, 0.35, 1.0, DUST_LIGHT, 8, 3.0);
-    this.chunks(x, 0.35, 1.3, 9, char === 0 ? INK : STONE, 0.95, 0);
+    for (let i = 0; i < 5; i++) this.arcs.push({ x, y: 1.2, z: 0.35, dir: i % 2 ? 1 : -1, tilt: this.rr(-1.3, 1.3), radius: this.rr(1.2, 2.1), r0: 0.6, width: 0.15, life: 0.62, max: 0.62, col: pal });
+    this.dust(x, 0.35, 0.9, DUST_LIGHT, 5, 2.6);
+    this.chunks(x + (char === 0 ? -0.35 : 0.35), 0.35, 1.0, 6, char === 0 ? INK : STONE, 0.9, 0);
     this.addCrack(x, 0.3, pal, 1.1);
     this.skyFlash = Math.max(this.skyFlash, char === 1 ? 0.45 : 0.25);
   }
 
-  breaker(x: number, y: number, z: number) {
-    const pal: Vec3 = [1.2, 0.85, 1.9];
-    this.rings.push({ x, z: 0.2, y: 0.04, r0: 0.2, r1: 2.4, w: 0.2, life: 0.38, max: 0.38, col: pal, alpha: 0.42, tall: 1.0 });
-    this.burst(x, y, z + 0.2, [0.92, 0.78, 1.25], 0.6, 0.2);
-    for (let i = 0; i < 44; i++) {
-      const ang = this.rr(0, TAU), sp = this.rr(5, 18);
-      this.addP({ x, y, z: z + 0.2, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, vz: this.rr(-2, 2), life: this.rr(0.22, 0.55), s0: this.rr(0.07, 0.18), s1: 0.012, r: 1.25, g: 0.95, b: 1.65, a: 0, drag: 0.955, add: true });
+  breaker(x: number, y: number, z: number, char = 0, awakened = false) {
+    const pal: Vec3 = char === 0 ? [1.05, 0.72, 2.0] : [1.25, 0.9, 1.85];
+    const ink: Vec3[] = char === 0 ? INK : STONE;
+    const enh = awakened ? 1.2 : 1;
+    this.rings.push({ x, z: 0.2, y: 0.04, r0: 0.2, r1: 2.8 * enh, w: 0.22, life: 0.4, max: 0.4, col: pal, alpha: 0.42, tall: 1.15 });
+    this.rings.push({ x, z: 0.2, y: 0.02, r0: 0.35, r1: 1.7 * enh, w: 0.14, life: 0.3, max: 0.3, col: pal, alpha: 0.32, tall: 0.5 });
+    this.burst(x, y, z + 0.2, [0.92, 0.78, 1.25], 0.66, 0.2);
+    for (let i = 0; i < 54; i++) {
+      const ang = this.rr(0, TAU), sp = this.rr(5, 21);
+      this.addP({ x, y, z: z + 0.2, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, vz: this.rr(-2, 2), life: this.rr(0.22, 0.6), s0: this.rr(0.07, 0.19), s1: 0.012, r: pal[0] * 1.1, g: pal[1] * 1.1, b: pal[2] * 1.05, a: 0, drag: 0.955, add: true });
     }
-    for (let i = 0; i < 3; i++) this.arcs.push({ x, y, z: 0.3, dir: i === 1 ? -1 : 1, tilt: 0.3 - i * 0.5, radius: 1.5, r0: 0.7, width: 0.22, life: 0.3, max: 0.3, col: pal });
-    this.dust(x, 0.3, 0.6, DUST_LIGHT, 3);
+    for (let i = 0; i < 4; i++) this.arcs.push({ x, y: y + (i - 1.5) * 0.14, z: 0.3, dir: i % 2 ? -1 : 1, tilt: 0.3 - i * 0.42, radius: 1.35 + i * 0.12, r0: 0.7, width: 0.19, life: 0.32, max: 0.32, col: pal });
+    this.addBeam(x - 0.6, y, z + 0.2, 1, 1.3, 0.18, 0.16, pal);
+    this.addBeam(x + 0.6, y, z + 0.2, -1, 1.3, 0.18, 0.16, pal);
+    this.dust(x, 0.3, 0.7, char === 0 ? DUST_LIGHT : DUST_WARM, 5);
+    this.chunks(x, 0.3, 0.9, 7, ink, 0.95, 0);
+    this.addCrack(x, 0.3, pal, 0.65);
   }
 
   ko(x: number, y: number, z: number, attackerChar: number) {
@@ -388,6 +490,20 @@ export class FX {
       }
       if (fawakenedJump(f.awakenTicks) && this.rnd() < dt * 30) {
         this.addP({ x: f.x + this.rr(-0.6, 0.6), y: this.rr(0.1, 2.2), z: this.rr(0, 0.45), vx: this.rr(-0.2, 0.2), vy: this.rr(0.5, 1.4), vz: 0, life: this.rr(0.45, 1.1), s0: this.rr(0.05, 0.12), s1: 0.012, r: pal[0] * 1.2, g: pal[1] * 1.2, b: pal[2] * 1.3, a: 0, drag: 0.98, add: true });
+      }
+      // motion streak on the active frames of an attack (matches the visible strike)
+      if (f.state === 'attack' && f.attack) {
+        const mv = MOVES[f.char][f.attack];
+        if (mv && f.attackTicks >= mv.startup && f.attackTicks < mv.startup + mv.active) {
+          const sn = mv.id === 'heavy' ? 3 : mv.id === 'light3' ? 2 : 1;
+          for (let k = 0; k < sn; k++) {
+            this.addP({
+              x: f.x + f.facing * (0.45 + this.rr(0, Math.max(0.2, mv.fxReach - 0.45))), y: this.rr(0.85, 1.5), z: this.rr(0.05, 0.45),
+              vx: -f.facing * this.rr(0.5, 2.6), vy: this.rr(-0.3, 0.5), vz: 0, life: this.rr(0.12, 0.24), s0: this.rr(0.1, 0.24) * (mv.id === 'heavy' ? 1.35 : 1), s1: 0.02,
+              r: pal[0] * 0.85, g: pal[1] * 0.85, b: pal[2] * 0.95, a: 0, drag: 0.94, add: true,
+            });
+          }
+        }
       }
     }
   }

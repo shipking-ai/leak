@@ -30,6 +30,7 @@ export interface FighterState {
   hp: number; meter: number; roundsWon: number;
   state: FState; stateTicks: number;
   attack: MoveId | null; attackTicks: number; hitDone: boolean; chainQueued: boolean;
+  hitMove: MoveId | null; burstKind: 'awaken' | 'breaker' | null;
   stun: number; parryTicks: number; dashCd: number; invuln: number; awakenTicks: number;
   combo: number; comboDmg: number;
   buf: number; bufTicks: number;
@@ -44,6 +45,7 @@ export interface MatchState {
 
 export type SimEvent =
   | { type: 'swing'; attacker: number; move: MoveId; heavy: boolean }
+  | { type: 'strike'; attacker: number; move: MoveId; x: number; y: number; heavy: boolean }
   | { type: 'heavy_impact'; attacker: number }
   | { type: 'dash'; attacker: number }
   | { type: 'hit'; attacker: number; target: number; move: MoveId; dmg: number; x: number; y: number; heavy: boolean; combo: number; ko: boolean; awakened: boolean }
@@ -63,6 +65,7 @@ export function makeFighter(char: 0 | 1, x: number, facing: 1 | -1): FighterStat
   return {
     char, x, z: 0, vx: 0, facing, hp: HP_MAX, meter: 0, roundsWon: 0,
     state: 'idle', stateTicks: 0, attack: null, attackTicks: 0, hitDone: false, chainQueued: false,
+    hitMove: null, burstKind: null,
     stun: 0, parryTicks: 0, dashCd: 0, invuln: 0, awakenTicks: 0,
     combo: 0, comboDmg: 0, buf: 0, bufTicks: 0, rag: null,
   };
@@ -79,6 +82,7 @@ export function createMatch(p1Char: 0 | 1 = 0, p2Char: 0 | 1 = 1, seed = 0x1eafc
 export function resetFighterForRound(f: FighterState, x: number, facing: 1 | -1) {
   f.x = x; f.z = 0; f.vx = 0; f.facing = facing; f.hp = HP_MAX; f.state = 'idle'; f.stateTicks = 0;
   f.attack = null; f.attackTicks = 0; f.hitDone = false; f.chainQueued = false;
+  f.hitMove = null; f.burstKind = null;
   f.stun = 0; f.parryTicks = 0; f.dashCd = 0; f.invuln = 0; f.awakenTicks = 0;
   f.combo = 0; f.comboDmg = 0; f.buf = 0; f.bufTicks = 0; f.rag = null;
 }
@@ -110,7 +114,7 @@ export function stepMatch(st: MatchState, masks: [number, number]): SimEvent[] {
     // Keep buffering attack presses during hitstop so chain inputs are never dropped.
     for (let i = 0; i < 2; i++) {
       const f = st.f[i], press = masks[i] & PRESS_MASK;
-      if (press) { f.buf |= press; f.bufTicks = Math.max(f.bufTicks, 9); }
+      if (press) { f.buf |= press; f.bufTicks = Math.max(f.bufTicks, 18); }
     }
     return ev;
   }
@@ -176,17 +180,20 @@ export function stepMatch(st: MatchState, masks: [number, number]): SimEvent[] {
 
 function startAttack(f: FighterState, mv: MoveId) {
   f.state = 'attack'; f.attack = mv; f.attackTicks = 0; f.hitDone = false; f.chainQueued = false; f.stateTicks = 0; f.parryTicks = 0;
+  f.hitMove = null; f.burstKind = null;
 }
 
 function clearBuffer(f: FighterState) { f.buf = 0; f.bufTicks = 0; }
 
-function startHit(f: FighterState, stun: number, vx: number) {
+function startHit(f: FighterState, stun: number, vx: number, hitMove: MoveId | null = null) {
   f.state = 'hit'; f.stateTicks = 0; f.stun = stun; f.vx = vx; f.attack = null; f.chainQueued = false; f.parryTicks = 0; f.hitDone = false;
+  f.hitMove = hitMove; f.burstKind = null;
 }
 
 function startDash(st: MatchState, i: number, ev: SimEvent[]) {
   const f = st.f[i];
   f.state = 'dash'; f.stateTicks = 0; f.attack = null; f.invuln = Math.max(f.invuln, f.char === 0 ? 7 : 5);
+  f.hitMove = null; f.burstKind = null;
   f.dashCd = f.char === 0 ? 18 : 24; clearBuffer(f);
   ev.push({ type: 'dash', attacker: i });
 }
@@ -206,7 +213,7 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
   if (presses) {
     f.buf |= presses;
     // Only refresh the buffer timer for actions (not block)
-    f.bufTicks = Math.max(f.bufTicks, 9);
+    f.bufTicks = Math.max(f.bufTicks, 18);
   }
   if (f.rag) {
     stepRagdoll(st, i, ev);
@@ -220,8 +227,9 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
   if ((f.buf & IN_BREAK) && f.meter >= BREAK_COST && (f.state === 'hit' || f.state === 'block')) {
     f.meter -= BREAK_COST; f.buf &= ~IN_BREAK;
     f.state = 'awaken'; f.stateTicks = 0; f.invuln = 34; f.attack = null; f.chainQueued = false; f.stun = 0;
+    f.burstKind = 'breaker'; f.hitMove = null;
     o.state = 'hit'; o.stateTicks = 0; o.stun = 28; o.attack = null; o.chainQueued = false;
-    o.vx = (o.x >= f.x ? 1 : -1) * 8.5; o.invuln = 0; o.hitDone = false;
+    o.vx = (o.x >= f.x ? 1 : -1) * 8.5; o.invuln = 0; o.hitDone = false; o.hitMove = 'light3'; o.burstKind = null;
     ev.push({ type: 'breaker', attacker: i, target: 1 - i, x: (f.x + o.x) / 2, y: 1.2 });
     st.hitstop = 8;
     return;
@@ -232,10 +240,10 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
     f.facing = o.x >= f.x ? 1 : -1;
     if ((f.buf & IN_AWAKEN) && f.meter >= AWAKEN_COST && f.awakenTicks <= 0) {
       f.buf &= ~IN_AWAKEN; f.meter = 0; f.awakenTicks = AWAKEN_TICKS;
-      f.state = 'awaken'; f.stateTicks = 0; f.invuln = 34; f.attack = null; f.vx = 0; clearBuffer(f);
+      f.state = 'awaken'; f.stateTicks = 0; f.invuln = 34; f.attack = null; f.vx = 0; f.hitMove = null; f.burstKind = 'awaken'; clearBuffer(f);
       // Awakening burst pushes the opponent away
       const dir = o.x >= f.x ? 1 : -1;
-      if (o.rag) { /* leave them */ } else if (o.state !== 'block') { o.state = 'hit'; o.stateTicks = 0; o.stun = 22; o.vx = dir * 9.5; o.attack = null; }
+      if (o.rag) { /* leave them */ } else if (o.state !== 'block') { o.state = 'hit'; o.stateTicks = 0; o.stun = 22; o.vx = dir * 9.5; o.attack = null; o.hitMove = null; o.burstKind = null; }
       else { o.x = clamp(o.x + dir * 1.3, -ARENA_HALF, ARENA_HALF); }
       ev.push({ type: 'awaken', fighter: i });
       st.hitstop = 10;
@@ -263,7 +271,7 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
 
   if (f.state === 'awaken') {
     f.vx *= 0.8; f.x += f.vx * TICK;
-    if (f.stateTicks >= 36) { f.state = 'idle'; f.stateTicks = 0; f.parryTicks = 0; }
+    if (f.stateTicks >= 36) { f.state = 'idle'; f.stateTicks = 0; f.parryTicks = 0; f.burstKind = null; }
     return;
   }
 
@@ -290,18 +298,24 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
   if (f.state === 'attack') {
     const mv = MOVES[f.char][f.attack ?? 'light1'];
     // chain queuing
-    if ((f.buf & IN_LIGHT) && CHAIN[mv.id] && f.attackTicks >= Math.max(1, mv.startup - 1)) {
+    if ((f.buf & IN_LIGHT) && !f.chainQueued && CHAIN[mv.id] && f.attackTicks >= Math.max(1, mv.startup - 1)) {
       f.chainQueued = true; f.buf &= ~IN_LIGHT;
     }
     f.attackTicks++;
     if (f.attackTicks === 1) ev.push({ type: 'swing', attacker: i, move: mv.id, heavy: mv.heavy || mv.id === 'light3' });
-    // lunge forward slightly during startup
+    // lunge forward during startup (each move has its own step length)
     if (f.attackTicks <= mv.startup) {
-      const lunge = mv.heavy ? (f.char === 0 ? 0.055 : 0.02) : 0.075;
-      f.vx = f.facing * lunge * 60;
-      f.x = clamp(f.x + f.facing * lunge, -ARENA_HALF, ARENA_HALF);
+      f.vx = f.facing * mv.lunge * 60;
+      f.x = clamp(f.x + f.facing * mv.lunge, -ARENA_HALF, ARENA_HALF);
     } else {
       f.vx = 0;
+    }
+    // release frame: the active window starts here, so the visible strike lands with the hitbox
+    if (f.attackTicks === mv.startup) {
+      ev.push({
+        type: 'strike', attacker: i, move: mv.id, heavy: mv.heavy || mv.id === 'light3',
+        x: clamp(f.x + f.facing * mv.fxReach, -11, 11), y: f.char === 0 ? 1.3 : 1.12,
+      });
     }
     if (f.attackTicks === mv.startup + 1 && mv.heavy) {
       ev.push({ type: 'heavy_impact', attacker: i });
@@ -313,7 +327,7 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
       startAttack(f, nextMove);
     } else if (f.attackTicks >= total) {
       if (nextMove) { startAttack(f, nextMove); }
-      else { f.state = 'idle'; f.stateTicks = 0; f.attack = null; f.chainQueued = false; f.vx = 0; }
+      else { f.state = 'idle'; f.stateTicks = 0; f.attack = null; f.chainQueued = false; f.vx = 0; f.hitMove = null; }
     }
     // no extra movement from held input while attacking
     return;
@@ -323,7 +337,7 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
     f.vx *= 0.86;
     f.x = clamp(f.x + f.vx * TICK, -ARENA_HALF, ARENA_HALF);
     f.stun--;
-    if (f.stun <= 0) { f.state = 'idle'; f.stateTicks = 0; f.vx = 0; f.combo = 0; f.comboDmg = 0; }
+    if (f.stun <= 0) { f.state = 'idle'; f.stateTicks = 0; f.vx = 0; f.combo = 0; f.comboDmg = 0; f.hitMove = null; }
     return;
   }
 
@@ -367,7 +381,7 @@ function launchRagdoll(st: MatchState, targetIdx: number, dir: number, vx: numbe
     vel[n] = [vx + r1 * 1.6 - h * 2.3 * dir, vy + r2 * 1.8 + Math.max(0, h) * 1.0, r3 * 2.4];
   }
   t.rag = { joints: cloneJoints(j), vel, ticks: 0, settle: 0 };
-  t.state = 'ragdoll'; t.stateTicks = 0; t.attack = null; t.attackTicks = 0; t.chainQueued = false; t.hitDone = false;
+  t.state = 'ragdoll'; t.stateTicks = 0; t.attack = null; t.attackTicks = 0; t.chainQueued = false; t.hitDone = false; t.hitMove = null; t.burstKind = null;
   t.vx = vx; t.x = clamp(j.pelvis[0], -ARENA_HALF, ARENA_HALF); t.combo = 0; t.comboDmg = 0; t.parryTicks = 0;
   // turn target to face the attacker as they fly
   t.facing = (opp.x >= t.x ? 1 : -1) as 1 | -1;
@@ -432,7 +446,7 @@ export function stepRagdoll(st: MatchState, i: number, ev: SimEvent[]) {
     // stand up
     const opp = st.f[1 - i];
     f.rag = null; f.state = 'getup'; f.stateTicks = 0; f.invuln = Math.max(f.invuln, 36);
-    f.x = clamp(pv[0], -ARENA_HALF, ARENA_HALF); f.vx = 0; f.stun = 0; f.combo = 0; f.comboDmg = 0;
+    f.x = clamp(pv[0], -ARENA_HALF, ARENA_HALF); f.vx = 0; f.stun = 0; f.combo = 0; f.comboDmg = 0; f.hitMove = null; f.burstKind = null;
     f.facing = (opp.x >= f.x ? 1 : -1) as 1 | -1;
     ev.push({ type: 'getup', fighter: i });
   }
@@ -465,7 +479,7 @@ function resolveAttack(st: MatchState, i: number, ev: SimEvent[]) {
   // ---- Perfect parry ----
   if (blocking && t.parryTicks > 0) {
     t.parryTicks = 0; t.meter = Math.min(AWAKEN_COST, t.meter + 18);
-    startHit(f, 36, -dir * 4.5);
+    startHit(f, 36, -dir * 4.5, 'light3');
     f.x = clamp(f.x - dir * 0.35, -ARENA_HALF, ARENA_HALF);
     ev.push({ type: 'parry', attacker: i, target: 1 - i, x: hx, y: hy });
     st.hitstop = 9;
@@ -498,7 +512,7 @@ function resolveAttack(st: MatchState, i: number, ev: SimEvent[]) {
   const pushVx = dir * mv.push * weight;
   const koNow = t.hp <= 0;
   ev.push({ type: 'hit', attacker: i, target: 1 - i, move: mv.id, dmg, x: hx, y: hy, heavy: mv.heavy, combo: t.combo, ko: koNow, awakened });
-  st.hitstop = Math.max(st.hitstop, mv.heavy ? 12 : mv.id === 'light3' ? 7 : 4 + (comboBefore > 0 ? 1 : 0) + (awakened ? 1 : 0));
+  st.hitstop = Math.max(st.hitstop, mv.heavy ? 13 : mv.id === 'light3' ? 9 : mv.id === 'light2' ? 5 : 4 + (comboBefore > 0 ? 1 : 0) + (awakened ? 1 : 0));
 
   if (koNow) {
     ko(st, i, 1 - i, dir, mv, ev);
@@ -507,7 +521,7 @@ function resolveAttack(st: MatchState, i: number, ev: SimEvent[]) {
   if (mv.launch) {
     launchRagdoll(st, 1 - i, dir, mv.launchVx * (awakened ? 1.18 : 1), mv.launchVy * (awakened ? 1.1 : 1) + (t.char === 1 ? -0.6 : 0), ev);
   } else {
-    startHit(t, mv.hitStun + stunAdd, pushVx);
+    startHit(t, mv.hitStun + stunAdd, pushVx, mv.id);
     t.x = clamp(t.x + dir * (mv.id === 'light3' ? 0.4 : 0.05), -ARENA_HALF, ARENA_HALF);
   }
 }
@@ -524,7 +538,7 @@ function ko(st: MatchState, attacker: number, target: number, dir: number, mv: M
   st.phase = 'finisher'; st.phaseTicks = 0; st.hitstop = Math.max(st.hitstop, 14);
   ev.push({ type: 'ko', winner: attacker, loser: target, x: t.x, y: 1.2 });
   // winner recovers to idle
-  f.state = 'idle'; f.stateTicks = 0; f.attack = null; f.attackTicks = 0; f.vx = 0; f.chainQueued = false; f.buf = 0; f.bufTicks = 0;
+  f.state = 'idle'; f.stateTicks = 0; f.attack = null; f.attackTicks = 0; f.vx = 0; f.chainQueued = false; f.buf = 0; f.bufTicks = 0; f.hitMove = null; f.burstKind = null;
   f.invuln = 999;
 }
 

@@ -11,7 +11,7 @@ import { FX } from './game/fx';
 import { buildArena, resetArena, smashProps, stepArena } from './game/arena';
 import { buildFighterVisual } from './game/fighterVisual';
 import { FighterStage } from './game/characters';
-import { CHAR_NAMES, CHAR_TAGS } from './game/moves';
+import { CHAR_NAMES, CHAR_TAGS, MOVES } from './game/moves';
 import { attachOnline, OnlineHooks } from './online';
 import * as Sim from './sim';
 
@@ -253,8 +253,18 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         if (arenaVariant === 'roof') audioFX.lightningTimer = Math.min(audioFX.lightningTimer, 1.1);
         break;
       case 'swing': {
+        const f = st.f[ev.attacker];
+        const mv = MOVES[f.char][ev.move];
         const heavy = ev.heavy || ev.move === 'heavy';
-        audio.play(heavy ? 'whoosh_heavy' : 'whoosh_light', { char: st.f[ev.attacker].char === 0 ? 'rook' : 'cable', pan, power: ev.move === 'heavy' ? 0.9 : 0.6 });
+        // wind-up tell at the attacker's feet and hands, sized to the move's startup
+        audioFX.windup(f.x, 0.3, f.facing, f.char, ev.move, f.awakenTicks > 0, mv.startup / 60);
+        audio.play(heavy ? 'whoosh_heavy' : 'whoosh_light', { char: f.char === 0 ? 'rook' : 'cable', pan, power: ev.move === 'heavy' ? 0.9 : ev.move === 'light3' ? 0.78 : 0.6 });
+        break;
+      }
+      case 'strike': {
+        const f = st.f[ev.attacker];
+        // release trail lands on the exact active frame that the hitbox opens
+        audioFX.strike(ev.x, ev.y, 0.3, f.facing, f.char, ev.move, f.awakenTicks > 0);
         break;
       }
       case 'heavy_impact': {
@@ -282,14 +292,19 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         break;
       }
       case 'hit': {
-        const att = st.f[ev.attacker];
+        const att = st.f[ev.attacker], tgt = st.f[ev.target];
         const ch = att.char === 0 ? 'rook' : 'cable';
-        audioFX.hit(ev.x, ev.y, 0.28, att.facing, ev.heavy || ev.move === 'light3', att.char, ev.awakened, ev.combo);
+        const big = ev.move === 'heavy' || ev.heavy;
+        audioFX.hit(ev.x, ev.y, 0.28, att.facing, big, att.char, ev.awakened, ev.combo, ev.move, tgt.char);
         hitFlash[ev.target] = 1; hitFlash[ev.attacker] = 0.25;
         flashColor = att.char === 0 ? [0.72, 0.36, 1.3] : [0.45, 0.72, 1.35];
-        shake = Math.min(3.0, shake + (ev.heavy ? 1.05 : ev.move === 'light3' ? 0.58 : 0.3));
-        zoom = Math.min(0.95, zoom + (ev.heavy ? 0.5 : ev.move === 'light3' ? 0.3 : 0.15));
-        flashScreen += ev.heavy ? 0.04 : ev.move === 'light3' ? 0.035 : 0.022;
+        // light1 < light2 < light3 < heavy camera punch and screen flash
+        const kShake = big ? 1.08 : ev.move === 'light3' ? 0.68 : ev.move === 'light2' ? 0.46 : 0.3;
+        const kZoom = big ? 0.52 : ev.move === 'light3' ? 0.34 : ev.move === 'light2' ? 0.22 : 0.15;
+        const kFlash = big ? 0.042 : ev.move === 'light3' ? 0.036 : ev.move === 'light2' ? 0.03 : 0.022;
+        shake = Math.min(3.0, shake + kShake);
+        zoom = Math.min(0.95, zoom + kZoom);
+        flashScreen += kFlash;
         if (ev.heavy || ev.move === 'light3' || ev.ko) smashProps(ev.x, ev.heavy || ev.ko ? 3.2 : 1.8, ev.heavy || ev.ko ? 9.5 : 5.5, att.facing);
         if (ev.ko) { audio.play('hit_heavy', { char: ch, pan, power: 1.2 }); audio.play('ko', { char: ch, pan, power: 1 }); }
         else if (ev.heavy) audio.play('hit_heavy', { char: ch, pan, power: 1 });
@@ -313,7 +328,8 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         break;
       }
       case 'breaker': {
-        audioFX.breaker(ev.x, ev.y, 0.3);
+        const bf = st.f[ev.attacker];
+        audioFX.breaker(ev.x, ev.y, 0.3, bf.char, bf.awakenTicks > 0);
         audio.play('breaker', { pan, power: 1 });
         ui.toast('COMBO BREAKER', 'breaker', 900);
         smashProps(ev.x, 2.2, 6.5, st.f[ev.attacker].facing);
@@ -323,7 +339,7 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
       case 'awaken': {
         const f = st.f[ev.fighter];
         awakenBurst[ev.fighter] = 1;
-        audioFX.awaken(f.x, 1.1, f.char);
+        audioFX.awaken(f.x, 1.1, f.char, f.facing);
         smashProps(f.x, 3.4, 8.5, f.facing);
         flashScreen += 0.045; flashColor = f.char === 0 ? [0.65, 0.35, 1.25] : [0.45, 0.78, 1.3];
         shake = Math.min(2.8, shake + 0.7); zoom = Math.min(0.9, zoom + 0.4);

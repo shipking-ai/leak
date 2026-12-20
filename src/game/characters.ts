@@ -24,6 +24,116 @@ const _q = new THREE.Quaternion();
 const AX_X = new THREE.Vector3(1, 0, 0), AX_Y = new THREE.Vector3(0, 1, 0), AX_Z = new THREE.Vector3(0, 0, 1);
 const SWAY_BONES = ['spine_02', 'spine_03', 'Head', 'upperarm_l', 'upperarm_r'] as const;
 
+// Additive action-layer poses (degrees around character axes: +X = character left, +Y = up, +Z = forward).
+// The clip supplies the body motion; this layer makes each fighter's move read differently: a coiled
+// anticipation, a fast release on the exact active tick, then a follow-through and a return to guard.
+type Pose = Partial<Record<string, [number, number, number]>>;
+const POSE_KEYS = [
+  'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head',
+  'upperarm_l', 'lowerarm_l', 'hand_l', 'upperarm_r', 'lowerarm_r', 'hand_r',
+  'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r',
+];
+interface MovePoseSet { wind: Pose; hit: Pose; follow: Pose; }
+const DEG = Math.PI / 180;
+
+// ---- ROOK: sharp jabs and crosses, spinning lunge hook, two-hand tendril launcher ----
+const ROOK_MOVES: Record<MoveId, MovePoseSet> = {
+  light1: {
+    wind: { spine_01: [4, 8, 0], spine_02: [5, 11, 0], spine_03: [4, 11, 0], Head: [0, -14, 0], upperarm_l: [20, 0, 8], lowerarm_l: [-65, 0, 0], upperarm_r: [-25, 0, -10], lowerarm_r: [-75, 0, 0], thigh_l: [-8, 0, 0], calf_l: [10, 0, 0], thigh_r: [6, 0, 0] },
+    hit: { spine_01: [10, -8, 0], spine_02: [10, -11, 0], spine_03: [8, -11, 0], Head: [-4, 8, 0], upperarm_l: [-38, 4, -6], lowerarm_l: [15, 0, 0], upperarm_r: [15, 0, 0], lowerarm_r: [-35, 0, 0], thigh_l: [-14, 0, 0], calf_l: [12, 0, 0], thigh_r: [10, 0, 0] },
+    follow: { spine_01: [6, -4, 0], spine_02: [6, -6, 0], spine_03: [5, -6, 0], Head: [-2, 4, 0], upperarm_l: [-18, 0, 0], lowerarm_l: [-20, 0, 0], upperarm_r: [5, 0, 0], lowerarm_r: [-45, 0, 0] },
+  },
+  light2: {
+    wind: { spine_01: [4, -10, 0], spine_02: [5, -13, 0], spine_03: [4, -13, 0], Head: [0, 16, 0], upperarm_r: [22, 0, -6], lowerarm_r: [-68, 0, 0], upperarm_l: [-30, 0, 10], lowerarm_l: [-78, 0, 0], thigh_r: [-8, 0, 0], calf_r: [10, 0, 0], thigh_l: [6, 0, 0] },
+    hit: { spine_01: [10, 10, 0], spine_02: [10, 13, 0], spine_03: [8, 13, 0], Head: [-4, -8, 0], upperarm_r: [-40, 0, 10], lowerarm_r: [15, 0, 0], upperarm_l: [18, 0, 0], lowerarm_l: [-35, 0, 0], thigh_r: [-14, 0, 0], calf_r: [12, 0, 0], thigh_l: [10, 0, 0] },
+    follow: { spine_01: [6, 5, 0], spine_02: [6, 7, 0], spine_03: [5, 7, 0], Head: [-2, -4, 0], upperarm_r: [-20, 0, 5], lowerarm_r: [-20, 0, 0], upperarm_l: [5, 0, 0], lowerarm_l: [-45, 0, 0] },
+  },
+  light3: {
+    wind: { spine_01: [-8, -14, 0], spine_02: [-8, -18, 0], spine_03: [-6, -18, 0], Head: [4, 22, 0], upperarm_r: [10, 0, -35], lowerarm_r: [-55, 0, 0], upperarm_l: [-30, 0, 12], lowerarm_l: [-70, 0, 0], thigh_r: [-12, 0, 0], calf_r: [20, 0, 0], thigh_l: [10, 0, 0] },
+    hit: { spine_01: [12, 18, 0], spine_02: [12, 24, 0], spine_03: [10, 24, 0], Head: [-6, -18, 0], upperarm_r: [-42, 0, 28], lowerarm_r: [-15, 0, 0], upperarm_l: [20, 0, 0], lowerarm_l: [-30, 0, 0], thigh_l: [-28, 0, 0], calf_l: [30, 0, 0], thigh_r: [18, 0, 0] },
+    follow: { spine_01: [8, 12, 0], spine_02: [8, 15, 0], spine_03: [6, 15, 0], Head: [-4, -10, 0], upperarm_r: [-20, 0, 15], lowerarm_r: [-20, 0, 0], upperarm_l: [10, 0, 0], lowerarm_l: [-45, 0, 0], thigh_l: [-16, 0, 0], calf_l: [18, 0, 0], thigh_r: [10, 0, 0] },
+  },
+  heavy: {
+    wind: { spine_01: [-12, 8, 0], spine_02: [-12, 10, 0], spine_03: [-8, 10, 0], Head: [8, -14, 0], upperarm_l: [28, 0, 12], lowerarm_l: [-50, 0, 0], upperarm_r: [28, 0, -12], lowerarm_r: [-50, 0, 0], thigh_l: [-20, 0, 0], calf_l: [34, 0, 0], thigh_r: [-20, 0, 0], calf_r: [34, 0, 0] },
+    hit: { spine_01: [14, -4, 0], spine_02: [14, -6, 0], spine_03: [10, -6, 0], Head: [-10, 6, 0], upperarm_l: [-52, 0, -6], lowerarm_l: [8, 0, 0], upperarm_r: [-52, 0, 6], lowerarm_r: [8, 0, 0], thigh_l: [-10, 0, 0], calf_l: [10, 0, 0], thigh_r: [-10, 0, 0], calf_r: [10, 0, 0] },
+    follow: { spine_01: [8, -2, 0], spine_02: [8, -3, 0], spine_03: [6, -3, 0], Head: [-6, 2, 0], upperarm_l: [-30, 0, -4], lowerarm_l: [-10, 0, 0], upperarm_r: [-30, 0, 4], lowerarm_r: [-10, 0, 0], thigh_l: [-6, 0, 0], calf_l: [8, 0, 0], thigh_r: [-6, 0, 0], calf_r: [8, 0, 0] },
+  },
+};
+
+// ---- CABLE: heavy hook, rising body blow, two-arm shoulder charge, overhead ground slam ----
+const CABLE_MOVES: Record<MoveId, MovePoseSet> = {
+  light1: {
+    wind: { spine_01: [-5, 12, 0], spine_02: [-6, 16, 0], spine_03: [-4, 16, 0], Head: [2, -18, 0], upperarm_l: [12, 0, 30], lowerarm_l: [-55, 0, 0], upperarm_r: [-25, 0, -10], lowerarm_r: [-70, 0, 0], thigh_l: [-10, 0, 0], calf_l: [18, 0, 0], thigh_r: [-10, 0, 0], calf_r: [18, 0, 0] },
+    hit: { spine_01: [12, -12, 0], spine_02: [12, -16, 0], spine_03: [10, -16, 0], Head: [-4, 12, 0], upperarm_l: [-40, 0, -25], lowerarm_l: [-18, 0, 0], upperarm_r: [15, 0, 0], lowerarm_r: [-40, 0, 0], thigh_l: [-18, 0, 0], calf_l: [22, 0, 0], thigh_r: [12, 0, 0] },
+    follow: { spine_01: [7, -8, 0], spine_02: [7, -10, 0], spine_03: [6, -10, 0], Head: [-2, 6, 0], upperarm_l: [-22, 0, -12], lowerarm_l: [-22, 0, 0], upperarm_r: [5, 0, 0], lowerarm_r: [-50, 0, 0], thigh_l: [-10, 0, 0], calf_l: [14, 0, 0], thigh_r: [8, 0, 0] },
+  },
+  light2: {
+    wind: { spine_01: [10, -10, 0], spine_02: [10, -12, 0], spine_03: [8, -12, 0], Head: [-2, 14, 0], upperarm_r: [18, 0, -20], lowerarm_r: [-50, 0, 0], upperarm_l: [-30, 0, 10], lowerarm_l: [-70, 0, 0], thigh_l: [-18, 0, 0], calf_l: [28, 0, 0], thigh_r: [-18, 0, 0], calf_r: [28, 0, 0] },
+    hit: { spine_01: [-4, 10, 0], spine_02: [-5, 12, 0], spine_03: [-4, 12, 0], Head: [-6, -8, 0], upperarm_r: [-68, 0, 12], lowerarm_r: [-42, 0, 0], upperarm_l: [12, 0, 0], lowerarm_l: [-45, 0, 0], thigh_l: [-8, 0, 0], calf_l: [12, 0, 0], thigh_r: [-8, 0, 0], calf_r: [12, 0, 0] },
+    follow: { spine_01: [-1, 6, 0], spine_02: [-1, 7, 0], spine_03: [-1, 7, 0], Head: [-3, -4, 0], upperarm_r: [-40, 0, 8], lowerarm_r: [-50, 0, 0], upperarm_l: [5, 0, 0], lowerarm_l: [-55, 0, 0], thigh_l: [-4, 0, 0], calf_l: [8, 0, 0], thigh_r: [-4, 0, 0], calf_r: [8, 0, 0] },
+  },
+  light3: {
+    wind: { spine_01: [10, -8, 0], spine_02: [10, -10, 0], spine_03: [8, -10, 0], Head: [-4, 12, 0], upperarm_l: [18, 0, 26], lowerarm_l: [-55, 0, 0], upperarm_r: [18, 0, -26], lowerarm_r: [-55, 0, 0], thigh_l: [-26, 0, 0], calf_l: [40, 0, 0], thigh_r: [-26, 0, 0], calf_r: [40, 0, 0] },
+    hit: { spine_01: [22, 6, 0], spine_02: [18, 8, 0], spine_03: [12, 8, 0], Head: [-10, -8, 0], upperarm_l: [-38, 0, -12], lowerarm_l: [-10, 0, 0], upperarm_r: [-38, 0, 12], lowerarm_r: [-10, 0, 0], thigh_l: [-30, 0, 0], calf_l: [42, 0, 0], thigh_r: [-30, 0, 0], calf_r: [42, 0, 0] },
+    follow: { spine_01: [12, 3, 0], spine_02: [10, 4, 0], spine_03: [7, 4, 0], Head: [-6, -4, 0], upperarm_l: [-20, 0, -6], lowerarm_l: [-15, 0, 0], upperarm_r: [-20, 0, 6], lowerarm_r: [-15, 0, 0], thigh_l: [-18, 0, 0], calf_l: [28, 0, 0], thigh_r: [-18, 0, 0], calf_r: [28, 0, 0] },
+  },
+  heavy: {
+    wind: { spine_01: [-14, 0, 0], spine_02: [-14, 0, 0], spine_03: [-10, 0, 0], Head: [10, 0, 0], upperarm_l: [-95, 0, 10], lowerarm_l: [-25, 0, 0], upperarm_r: [-95, 0, -10], lowerarm_r: [-25, 0, 0], thigh_l: [-22, 0, 0], calf_l: [36, 0, 0], thigh_r: [-22, 0, 0], calf_r: [36, 0, 0] },
+    hit: { spine_01: [24, 0, 0], spine_02: [22, 0, 0], spine_03: [16, 0, 0], Head: [-14, 0, 0], upperarm_l: [-8, 0, -8], lowerarm_l: [8, 0, 0], upperarm_r: [-8, 0, 8], lowerarm_r: [8, 0, 0], thigh_l: [-28, 0, 0], calf_l: [42, 0, 0], thigh_r: [-28, 0, 0], calf_r: [42, 0, 0] },
+    follow: { spine_01: [14, 0, 0], spine_02: [13, 0, 0], spine_03: [9, 0, 0], Head: [-8, 0, 0], upperarm_l: [5, 0, -6], lowerarm_l: [-10, 0, 0], upperarm_r: [5, 0, 6], lowerarm_r: [-10, 0, 0], thigh_l: [-18, 0, 0], calf_l: [26, 0, 0], thigh_r: [-18, 0, 0], calf_r: [26, 0, 0] },
+  },
+};
+const MOVE_POSES: [Record<MoveId, MovePoseSet>, Record<MoveId, MovePoseSet>] = [ROOK_MOVES, CABLE_MOVES];
+const EMPTY_POSE: Pose = {};
+
+const DASH_POSES: [Pose, Pose] = [
+  { spine_01: [22, 0, 0], spine_02: [18, 0, 0], spine_03: [14, 0, 0], Head: [-18, 0, 0], upperarm_l: [25, 0, 18], lowerarm_l: [15, 0, 0], upperarm_r: [25, 0, -18], lowerarm_r: [15, 0, 0], thigh_l: [-35, 0, 0], calf_l: [40, 0, 0], thigh_r: [25, 0, 0], calf_r: [15, 0, 0] },
+  { spine_01: [14, 0, 0], spine_02: [12, 0, 0], spine_03: [10, 0, 0], Head: [-12, 0, 0], upperarm_l: [-20, 0, 10], lowerarm_l: [-60, 0, 0], upperarm_r: [-28, 0, 10], lowerarm_r: [-60, 0, 0], thigh_l: [-25, 0, 0], calf_l: [30, 0, 0], thigh_r: [18, 0, 0] },
+];
+
+interface SpecialSet { charge: Pose; burst: Pose; hold: Pose; }
+const SPECIAL_POSES: [{ awaken: SpecialSet; breaker: SpecialSet }, { awaken: SpecialSet; breaker: SpecialSet }] = [
+  {
+    awaken: {
+      charge: { spine_01: [16, 0, 0], spine_02: [12, 0, 0], Head: [8, 0, 0], upperarm_l: [-25, 0, -20], lowerarm_l: [-95, 0, 0], upperarm_r: [-25, 0, 20], lowerarm_r: [-95, 0, 0], thigh_l: [-18, 0, 0], calf_l: [28, 0, 0], thigh_r: [-18, 0, 0], calf_r: [28, 0, 0] },
+      burst: { spine_01: [-14, 0, 0], spine_02: [-10, 0, 0], Head: [-10, 0, 0], upperarm_l: [-15, 0, 55], lowerarm_l: [-10, 0, 0], upperarm_r: [-15, 0, -55], lowerarm_r: [-10, 0, 0], thigh_l: [-8, 0, 0], calf_l: [10, 0, 0], thigh_r: [-8, 0, 0], calf_r: [10, 0, 0] },
+      hold: { spine_01: [-6, 0, 0], upperarm_l: [-5, 0, 30], lowerarm_l: [-15, 0, 0], upperarm_r: [-5, 0, -30], lowerarm_r: [-15, 0, 0] },
+    },
+    breaker: {
+      charge: { spine_01: [8, 14, 0], spine_02: [6, 10, 0], upperarm_l: [-20, 0, -25], lowerarm_l: [-90, 0, 0], upperarm_r: [-20, 0, 25], lowerarm_r: [-90, 0, 0], thigh_l: [-12, 0, 0], calf_l: [20, 0, 0], thigh_r: [-12, 0, 0], calf_r: [20, 0, 0] },
+      burst: { spine_01: [-6, -30, 0], spine_02: [-4, -24, 0], Head: [0, 22, 0], upperarm_l: [-10, 0, 60], lowerarm_l: [-5, 0, 0], upperarm_r: [-10, 0, -60], lowerarm_r: [-5, 0, 0], thigh_l: [-6, 0, 0], calf_l: [8, 0, 0], thigh_r: [-6, 0, 0], calf_r: [8, 0, 0] },
+      hold: { spine_01: [0, -10, 0], upperarm_l: [0, 0, 35], upperarm_r: [0, 0, -35], lowerarm_l: [-10, 0, 0], lowerarm_r: [-10, 0, 0] },
+    },
+  },
+  {
+    awaken: {
+      charge: { spine_01: [10, 0, 0], Head: [8, 0, 0], upperarm_l: [-85, 0, 15], lowerarm_l: [-20, 0, 0], upperarm_r: [-85, 0, -15], lowerarm_r: [-20, 0, 0], thigh_l: [-14, 0, 0], calf_l: [22, 0, 0], thigh_r: [-14, 0, 0], calf_r: [22, 0, 0] },
+      burst: { spine_01: [28, 0, 0], spine_02: [16, 0, 0], Head: [-10, 0, 0], upperarm_l: [10, 0, 35], lowerarm_l: [-15, 0, 0], upperarm_r: [10, 0, -35], lowerarm_r: [-15, 0, 0], thigh_l: [-24, 0, 0], calf_l: [36, 0, 0], thigh_r: [-24, 0, 0], calf_r: [36, 0, 0] },
+      hold: { spine_01: [10, 0, 0], upperarm_l: [5, 0, 18], lowerarm_l: [-30, 0, 0], upperarm_r: [5, 0, -18], lowerarm_r: [-30, 0, 0], thigh_l: [-10, 0, 0], calf_l: [16, 0, 0], thigh_r: [-10, 0, 0], calf_r: [16, 0, 0] },
+    },
+    breaker: {
+      charge: { spine_01: [14, 0, 0], Head: [-4, 0, 0], upperarm_l: [20, 0, 20], lowerarm_l: [-50, 0, 0], upperarm_r: [20, 0, -20], lowerarm_r: [-50, 0, 0], thigh_l: [-20, 0, 0], calf_l: [32, 0, 0], thigh_r: [-20, 0, 0], calf_r: [32, 0, 0] },
+      burst: { spine_01: [-10, 0, 0], Head: [-8, 0, 0], upperarm_l: [-25, 0, 55], lowerarm_l: [-5, 0, 0], upperarm_r: [-25, 0, -55], lowerarm_r: [-5, 0, 0], thigh_l: [-6, 0, 0], calf_l: [8, 0, 0], thigh_r: [-6, 0, 0], calf_r: [8, 0, 0] },
+      hold: { spine_01: [-4, 0, 0], upperarm_l: [-10, 0, 32], lowerarm_l: [-10, 0, 0], upperarm_r: [-10, 0, -32], lowerarm_r: [-10, 0, 0], thigh_l: [-4, 0, 0], calf_l: [6, 0, 0], thigh_r: [-4, 0, 0], calf_r: [6, 0, 0] },
+    },
+  },
+];
+
+const HIT_POSES: [Record<MoveId, Pose>, Record<MoveId, Pose>] = [
+  {
+    light1: { spine_01: [-8, 0, 4], spine_02: [-10, 0, 0], spine_03: [-8, 0, 0], Head: [12, 0, -4], upperarm_l: [-12, 0, 14], lowerarm_l: [-35, 0, 0], upperarm_r: [-12, 0, -14], lowerarm_r: [-35, 0, 0] },
+    light2: { spine_01: [-12, 6, 0], spine_02: [-14, 10, 0], spine_03: [-10, 12, 0], Head: [14, -12, 0], upperarm_l: [-16, 0, 20], lowerarm_l: [-30, 0, 0], upperarm_r: [-8, 0, -14], lowerarm_r: [-45, 0, 0], thigh_r: [10, 0, 0] },
+    light3: { spine_01: [-20, -8, 0], spine_02: [-24, -12, 0], spine_03: [-18, -14, 0], Head: [18, 12, 0], upperarm_l: [-25, 0, 30], lowerarm_l: [-30, 0, 0], upperarm_r: [-18, 0, -26], lowerarm_r: [-30, 0, 0], thigh_l: [-12, 0, 0], calf_l: [18, 0, 0], thigh_r: [22, 0, 0], calf_r: [10, 0, 0] },
+    heavy: { spine_01: [-18, 0, 0], spine_02: [-20, 0, 0], Head: [16, 0, 0], upperarm_l: [-20, 0, 26], upperarm_r: [-20, 0, -26] },
+  },
+  {
+    light1: { spine_01: [-10, 0, 5], spine_02: [-12, 0, 0], spine_03: [-9, 0, 0], Head: [14, 0, -5], upperarm_l: [-14, 0, 16], lowerarm_l: [-35, 0, 0], upperarm_r: [-14, 0, -16], lowerarm_r: [-35, 0, 0] },
+    light2: { spine_01: [-14, 7, 0], spine_02: [-16, 11, 0], spine_03: [-12, 13, 0], Head: [16, -13, 0], upperarm_l: [-18, 0, 22], lowerarm_l: [-30, 0, 0], upperarm_r: [-9, 0, -16], lowerarm_r: [-45, 0, 0], thigh_r: [12, 0, 0], calf_r: [8, 0, 0] },
+    light3: { spine_01: [-24, -9, 0], spine_02: [-28, -13, 0], spine_03: [-21, -15, 0], Head: [21, 13, 0], upperarm_l: [-28, 0, 34], lowerarm_l: [-30, 0, 0], upperarm_r: [-21, 0, -30], lowerarm_r: [-30, 0, 0], thigh_l: [-14, 0, 0], calf_l: [20, 0, 0], thigh_r: [26, 0, 0], calf_r: [12, 0, 0] },
+    heavy: { spine_01: [-22, 0, 0], spine_02: [-24, 0, 0], Head: [19, 0, 0], upperarm_l: [-24, 0, 30], upperarm_r: [-24, 0, -30] },
+  },
+];
+
 class FighterRig {
   root = new THREE.Group();
   clips: Record<string, THREE.AnimationClip>;
@@ -38,7 +148,18 @@ class FighterRig {
   // procedural breathing layer on top of the mixer pose for idle / guard states
   sway = 0; swayTarget = 0; clock = 0;
   prevState = ''; prevTicks = 0;
+  // additive action-layer state (wind-up / release / follow-through, hit recoil, specials)
+  atk: { move: MoveId; ticks: number; startup: number; active: number; recovery: number } | null = null;
+  hitAnim: { move: MoveId; ticks: number; stun: number } | null = null;
+  special: { kind: 'awaken' | 'breaker'; ticks: number; total: number } | null = null;
+  specialT = 0;
+  dashTicks = 0;
+  hitGlow = 0;
+  private mats: { m: THREE.MeshStandardMaterial; col: THREE.Color; inten: number }[] = [];
   private bones = new Map<string, THREE.Object3D>();
+  private _pq = new THREE.Quaternion(); private _pm = new THREE.Quaternion(); private _pmi = new THREE.Quaternion();
+  private _dm = new THREE.Quaternion(); private _dp = new THREE.Quaternion(); private _qa = new THREE.Quaternion(); private _qb = new THREE.Quaternion();
+  private _flashCol = new THREE.Color(1.0, 0.93, 0.88);
 
   constructor(char: 0 | 1, model: THREE.Object3D, clips: Record<string, THREE.AnimationClip>) {
     this.char = char; this.clips = clips;
@@ -53,10 +174,15 @@ class FighterRig {
       a.enabled = true;
       this.actions[name] = a;
     }
-    for (const n of SWAY_BONES) { const b = model.getObjectByName(n); if (b) this.bones.set(n, b); }
+    for (const n of [...SWAY_BONES, ...POSE_KEYS]) { const b = model.getObjectByName(n); if (b) this.bones.set(n, b); }
+    const seen = new Set<THREE.Material>();
     model.traverse((o) => {
-      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-      if (m && (m as any).emissive && (m as any).emissiveIntensity > 0.9) this.baseEmissive.push({ m, base: (m as any).emissiveIntensity });
+      const mesh = o as THREE.Mesh;
+      const m = mesh.material as THREE.MeshStandardMaterial | undefined;
+      if (!m || !m.isMeshStandardMaterial || seen.has(m)) return;
+      seen.add(m);
+      this.mats.push({ m, col: m.emissive.clone(), inten: m.emissiveIntensity });
+      if (m.emissiveIntensity > 0.9) this.baseEmissive.push({ m, base: m.emissiveIntensity });
     });
   }
 
@@ -107,17 +233,107 @@ class FighterRig {
     rot('upperarm_l', AX_X, Math.sin(t * 1.9 + 0.9) * -0.05);
   }
 
+  // Rotate a bone around a character-space axis (+X left, +Y up, +Z forward), independent of the
+  // bone's rest orientation, so additive poses behave the same on every joint.
+  private rotBone(name: string, x: number, y: number, z: number) {
+    if (Math.abs(x) + Math.abs(y) + Math.abs(z) < 1e-4) return;
+    const b = this.bones.get(name);
+    if (!b || !b.parent) return;
+    this._dm.setFromAxisAngle(AX_X, x);
+    this._dm.multiply(this._qa.setFromAxisAngle(AX_Y, y));
+    this._dm.multiply(this._qb.setFromAxisAngle(AX_Z, z));
+    b.parent.updateWorldMatrix(true, false);
+    b.parent.getWorldQuaternion(this._pq);
+    this._pm.copy(this.root.quaternion).invert().multiply(this._pq);
+    this._pmi.copy(this._pm).invert();
+    this._dp.copy(this._pmi).multiply(this._dm).multiply(this._pm);
+    b.quaternion.premultiply(this._dp);
+  }
+
+  private applyMix(a: Pose, b: Pose, t: number, k = 1) {
+    if (k <= 0.002) return;
+    for (const n of POSE_KEYS) {
+      const av = a[n], bv = b[n];
+      const x = ((av ? av[0] : 0) + ((bv ? bv[0] : 0) - (av ? av[0] : 0)) * t) * k;
+      const y = ((av ? av[1] : 0) + ((bv ? bv[1] : 0) - (av ? av[1] : 0)) * t) * k;
+      const z = ((av ? av[2] : 0) + ((bv ? bv[2] : 0) - (av ? av[2] : 0)) * t) * k;
+      if (Math.abs(x) + Math.abs(y) + Math.abs(z) > 0.02) this.rotBone(n, x * DEG, y * DEG, z * DEG);
+    }
+  }
+
+  private applyAction() {
+    const c = this.char;
+    if (this.atk) {
+      const { move, ticks, startup, active, recovery } = this.atk;
+      const set = MOVE_POSES[c][move];
+      if (ticks < startup) {
+        const u = clamp(ticks / Math.max(1, startup - 1), 0, 1);
+        const e = u * u * (3 - 2 * u);
+        this.applyMix(EMPTY_POSE, set.wind, e);
+      } else if (ticks < startup + active) {
+        const u = clamp((ticks - startup) / Math.max(1, active - 1), 0, 1);
+        this.applyMix(set.hit, set.follow, u);
+      } else {
+        const u = clamp((ticks - startup - active) / Math.max(1, recovery), 0, 1);
+        const e = u * u * (3 - 2 * u);
+        this.applyMix(set.follow, EMPTY_POSE, e);
+      }
+    } else if (this.hitAnim) {
+      const { move, ticks, stun } = this.hitAnim;
+      const dur = Math.max(8, stun);
+      const u = clamp(ticks / dur, 0, 1);
+      const env = Math.min(1, 0.55 + ticks * 0.25) * Math.pow(1 - u, 1.25) * (0.75 + 0.25 * Math.exp(-u * 9));
+      this.applyMix(HIT_POSES[c][move], EMPTY_POSE, 0, env);
+    } else if (this.special) {
+      const { kind } = this.special;
+      const set = SPECIAL_POSES[c][kind];
+      // driven by real time (not sim ticks) so the burst pose plays through hitstop with the push
+      const u = clamp(this.specialT / 0.6, 0, 1);
+      if (u < 0.22) {
+        const k = u / 0.22; this.applyMix(EMPTY_POSE, set.charge, k * k * (3 - 2 * k));
+      } else if (u < 0.42) {
+        const k = (u - 0.22) / 0.2; this.applyMix(set.charge, set.burst, k * k * (3 - 2 * k));
+      } else if (u < 0.74) {
+        const k = (u - 0.42) / 0.32; this.applyMix(set.burst, set.hold, k);
+      } else {
+        const k = (u - 0.74) / 0.26; const e = k * k * (3 - 2 * k); this.applyMix(set.hold, EMPTY_POSE, e);
+      }
+    } else if (this.dashTicks > 0) {
+      const k = Math.min(1, this.dashTicks / 3) * (1 - clamp((this.dashTicks - 8) / 8, 0, 1));
+      this.applyMix(EMPTY_POSE, DASH_POSES[c], k);
+    }
+  }
+
   tick(dt: number) {
-    this.clock += dt;
-    this.mixer.update(dt);
-    let d = this.yawTarget - this.yaw;
-    while (d > Math.PI) d -= Math.PI * 2;
-    while (d < -Math.PI) d += Math.PI * 2;
-    if (dt > 0) this.yaw += d * (1 - Math.exp(-dt * 14));
-    if (!this.ragdoll) {
-      this.root.quaternion.setFromAxisAngle(UP, this.yaw);
-      this.sway += (this.swayTarget - this.sway) * (1 - Math.exp(-dt * 8));
-      if (this.sway > 0.002) this.applySway(this.sway);
+    // When the game loop is paused (dt = 0) keep the current pose untouched: re-running the mixer and
+    // additive layers with zero delta would stack the same rotations on top of themselves every frame.
+    if (dt > 0) {
+      this.clock += dt;
+      if (this.special) this.specialT += dt; else this.specialT = 0;
+      this.mixer.update(dt);
+      let d = this.yawTarget - this.yaw;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      this.yaw += d * (1 - Math.exp(-dt * 14));
+      if (!this.ragdoll) {
+        this.root.quaternion.setFromAxisAngle(UP, this.yaw);
+        this.sway += (this.swayTarget - this.sway) * (1 - Math.exp(-dt * 8));
+        if (this.sway > 0.002) this.applySway(this.sway);
+        this.applyAction();
+      }
+    }
+    // hit flash: drives every body material briefly toward white on impact
+    const glow = this.ragdoll ? 0 : this.hitGlow;
+    for (const e of this.mats) {
+      const glowMatBase = e.inten > 0.9;
+      const base = e.inten * (glowMatBase ? 1 + this.awakenGlow * 0.9 : 1);
+      if (glow > 0.002) {
+        e.m.emissive.copy(e.col).lerp(this._flashCol, glow * 0.16);
+        e.m.emissiveIntensity = base + glow * (glowMatBase ? 0.3 : 0.075);
+      } else {
+        if (!e.m.emissive.equals(e.col)) e.m.emissive.copy(e.col);
+        if (e.m.emissiveIntensity !== base) e.m.emissiveIntensity = base;
+      }
     }
   }
 }
@@ -307,6 +523,7 @@ export class FighterStage {
 
   private fightState(rig: FighterRig, f: FighterState) {
     const clips = rig.clips;
+    rig.atk = null; rig.hitAnim = null; rig.special = null; rig.dashTicks = 0; rig.hitGlow = 0;
     // ragdoll: follow the sim ragdoll's pelvis and torso so launches and KOs read like real throws
     if (f.rag) {
       const pel = f.rag.joints.pelvis, ch = f.rag.joints.chest;
@@ -351,18 +568,30 @@ export class FighterStage {
         startAt = 0;
       }
       rig.play(name, { once: true, timeScale: ts, startAt, fade: 0.08, key: 'atk:' + name });
+      rig.atk = { move: name, ticks: f.attackTicks, startup: mv.startup, active: mv.active, recovery: mv.recovery };
     } else if (st === 'block') {
       rig.play('block', { fade: 0.14, timeScale: 1.0 });
       sway = 1;
     } else if (st === 'dash') {
       // hold the lunge section of the dash clip for the short sim dash
       rig.play('dash', { once: true, timeScale: 1.9, startAt: 0.05, fade: 0.05, key: 'dash' });
+      rig.dashTicks = Math.max(1, f.stateTicks);
     } else if (st === 'hit') {
-      const restart = rig.prevState !== 'hit' || f.stateTicks < rig.prevTicks;
-      const ts = clamp(clips.hit.duration / Math.max(0.2, f.stun / 60), 1.0, 2.6);
-      rig.play('hit', { once: true, timeScale: ts, fade: 0.05, key: 'hit', restart });
+      const hitMove = f.hitMove ?? 'light1';
+      // light3 and parry stagger use the full knockback clip; jabs and crosses use the chest recoil
+      const clipName = hitMove === 'light3' ? 'knockback' : 'hit';
+      const restart = rig.prevState !== 'hit' || f.stateTicks < rig.prevTicks || rig.currentKey !== 'hit:' + clipName;
+      const ts = clamp(clips[clipName].duration / Math.max(0.2, f.stun / 60), 1.0, 2.6);
+      rig.play(clipName, { once: true, timeScale: ts, fade: 0.05, key: 'hit:' + clipName, restart });
+      rig.hitAnim = { move: hitMove, ticks: f.stateTicks, stun: f.stun };
+      rig.hitGlow = clamp(1 - f.stateTicks / 6, 0, 1);
     } else if (st === 'awaken') {
-      rig.play('awaken', { once: true, timeScale: 1.35, fade: 0.08, key: 'awaken' });
+      const kind = f.burstKind === 'breaker' ? 'breaker' : 'awaken';
+      const key = 'awaken:' + kind;
+      const fresh = rig.prevState !== 'awaken' || rig.currentKey !== key;
+      rig.play('awaken', { once: true, timeScale: 1.35, fade: 0.08, key, restart: fresh });
+      if (fresh) rig.specialT = 0;
+      rig.special = { kind, ticks: Math.round(rig.specialT * 60), total: 36 };
     } else if (st === 'getup') {
       rig.play('getup', { once: true, timeScale: 2.4, fade: 0.1, key: 'getup' });
     } else if (st === 'ko') {
@@ -427,7 +656,6 @@ export class FighterStage {
       this.fightState(rig, f);
       const aw = f.awakenTicks > 0;
       rig.awakenGlow = lerp(rig.awakenGlow, aw ? 1 : 0, 1 - Math.exp(-dt * 5));
-      for (const e of rig.baseEmissive) e.m.emissiveIntensity = e.base * (1 + rig.awakenGlow * 0.9);
       rig.tick(dt);
     }
   }
