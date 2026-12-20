@@ -16,12 +16,15 @@ export function buildFighterVisual(R: RenderAPI, ctx: FighterVisualCtx) {
     char: f.char, x: f.x, facing: face, state: posedState, stateTicks: f.stateTicks,
     attack: f.attack, attackTicks: f.attackTicks, vx: f.vx, time: st.tick,
   });
+  const side: 0 | 1 = st.f[1] === f ? 1 : 0;
   if (f.char === 0) rookFX(R, f, J, time, flash, awakenBurst);
-  else cableFX(R, f, J, time, flash, awakenBurst);
+  else if (f.char === 1) cableFX(R, f, J, time, flash, awakenBurst);
+  else blastFX(R, f, J, time, flash, awakenBurst, side);
 
   // Guard / parry barrier flash in front of a blocking fighter
   if (f.state === 'block' && !f.rag) {
     const parry = f.parryTicks > 0 ? 1 : 0;
+    if (f.char === 2) { blastGuard(R, f, time, parry, side); return; }
     const bx = f.x + face * 0.62;
     const cols: Vec4[] = [];
     const pts: Vec3[] = [];
@@ -198,3 +201,170 @@ function addBolt(R: RenderAPI, a: Vec3, b: Vec3, seed: number, time: number, jit
   R.ribbon({ pts, widths, colors: cols, additive: true });
 }
 const lerp3a = (a: number, b: number, t: number) => a + (b - a) * t;
+
+// =====================================================================================
+// BLASTFORGE FX — molten core regulator, gauntlet heat, flame hair and (when Awakened) the
+// removed core floating in front of the chest with flame phoenix wings and rising embers.
+// Side 1 swaps orange for ice-blue so a mirror match reads at a glance.
+// =====================================================================================
+function forgePal(side: 0 | 1) {
+  return side === 1
+    ? { hot: [0.45, 0.78, 1.75] as Vec3, hi: [0.85, 1.0, 1.9] as Vec3, deep: [0.12, 0.34, 1.0] as Vec3, white: [1.2, 1.45, 2.0] as Vec3 }
+    : { hot: [1.65, 0.66, 0.16] as Vec3, hi: [1.9, 1.15, 0.36] as Vec3, deep: [1.0, 0.32, 0.06] as Vec3, white: [2.0, 1.55, 0.95] as Vec3 };
+}
+
+function blastGuard(R: RenderAPI, f: FighterState, time: number, parry: number, side: 0 | 1) {
+  const face = f.facing;
+  const p = forgePal(side);
+  const bx = f.x + face * 0.62;
+  const boost = parry ? 1 : 0;
+  // molten rock shield: five chunky dark slabs floating in a shield wall, glowing seams and sparks
+  for (let i = 0; i < 5; i++) {
+    const u = i / 4;
+    const y = 0.46 + u * 1.3;
+    const wob = parry ? 0.12 : 0.03 * Math.sin(time * 5 + i * 1.3);
+    const x = bx + face * (0.04 + Math.sin(u * Math.PI) * 0.1 + wob);
+    const z = (i % 2 === 0 ? 1 : -1) * 0.06;
+    R.sphere([x, y, 0.3 + z], [0.22, 0.3, 0.13], { color: [0.12, 0.085, 0.07], emissive: p.deep, intensity: 0.35 + boost * 0.9 + 0.12 * Math.sin(time * 8 + i), matId: 0, gloss: 0.25, rim: 0.4, rimColor: p.hot });
+  }
+  for (let k = 0; k < 3; k++) {
+    const pts: Vec3[] = [], widths: number[] = [], cols: Vec4[] = [];
+    for (let i = 0; i <= 10; i++) {
+      const u = i / 10, y = 0.36 + u * 1.55;
+      pts.push([bx + face * (0.13 + Math.sin(u * Math.PI) * 0.09 + k * 0.025), y, 0.3 + Math.sin(u * 5 + k * 2.1 + time * 3) * 0.05]);
+      widths.push(0.045 + 0.06 * Math.sin(u * Math.PI));
+      const a = (parry ? 0.9 : 0.34 + 0.12 * Math.sin(time * 12 + u * 6 + k)) * (0.6 + 0.4 * Math.sin(u * Math.PI));
+      const c: Vec3 = k === 1 ? p.hi : p.hot;
+      cols.push([c[0] * a, c[1] * a, c[2] * a, 0.95]);
+    }
+    R.ribbon({ pts, widths, colors: cols, additive: true });
+  }
+  // sparks jumping off the rock plates
+  for (let i = 0; i < 6; i++) {
+    const t = time * 3.2 + i * 1.7;
+    const sx = bx + face * (0.18 + 0.07 * Math.sin(t * 1.3 + i));
+    const sy = 0.5 + ((t * 0.45 + i * 0.21) % 1) * 1.15;
+    const sz = 0.3 + 0.16 * Math.sin(t + i * 2.2);
+    R.sphere([sx, sy, sz], 0.045 + boost * 0.025, { color: p.hi, matId: 1, intensity: 1.5 + boost * 0.7 });
+  }
+}
+
+function blastFX(R: RenderAPI, f: FighterState, J: Joints, time: number, flash: number, burst: number, side: 0 | 1) {
+  const face = f.facing;
+  const p = forgePal(side);
+  const awakened = f.awakenTicks > 0;
+  const aw = awakened ? 1 : 0;
+  const ch = J.chest, hd = J.head;
+  const atkMv = f.state === 'attack' && f.attack ? MOVES[f.char][f.attack] : null;
+  const windAmt = atkMv && f.attackTicks <= atkMv.startup ? clamp01(f.attackTicks / Math.max(1, atkMv.startup)) : 0;
+  const strikeAmt = atkMv && f.attackTicks >= atkMv.startup ? 1 : 0;
+  const charge = atkMv ? (windAmt * (1 - strikeAmt) + strikeAmt * 1.5) * (atkMv.id === 'heavy' ? 1.0 : atkMv.id === 'light3' ? 0.65 : 0.4) : 0;
+  const heat = 1 + flash * 1.1 + aw * 0.8 + burst * 1.3 + charge * 0.8;
+  // eye slits glowing in the skull helmet
+  for (const s of [1, -1] as const) {
+    R.sphere([hd[0] + face * 0.155, hd[1] + 0.085, s * 0.04], 0.032, { color: p.hi, matId: 1, intensity: (awakened ? 2.6 : 1.7) + flash + burst * 1.2 });
+  }
+  // molten core regulator on the chest (normal) / removed core floating in front (Awakened)
+  if (!awakened) {
+    R.sphere([ch[0] + face * 0.165, ch[1] - 0.01, 0.0], [0.07, 0.13, 0.13], { color: [p.hot[0] * 0.75, p.hot[1] * 0.75, p.hot[2] * 0.75], matId: 1, intensity: 0.9 + charge * 1.4 + flash * 0.8 });
+    R.sphere([ch[0] + face * 0.2, ch[1] - 0.01, 0.0], [0.035, 0.075, 0.075], { color: p.hi, matId: 1, intensity: 1.4 + charge * 1.5 });
+  } else {
+    const fx = ch[0] + face * (0.42 + 0.04 * Math.sin(time * 3.1));
+    const fy = ch[1] + 0.1 + 0.035 * Math.sin(time * 2.4 + 0.6);
+    const fz = 0.06;
+    // white-hot removed core
+    R.sphere([fx, fy, fz], [0.13, 0.19, 0.19], { color: p.white, matId: 1, intensity: 2.1 + burst * 1.2 + 0.25 * Math.sin(time * 11) });
+    R.sphere([fx, fy, fz], [0.07, 0.1, 0.1], { color: [1.9, 1.9, 1.9], matId: 1, intensity: 1.6 });
+    // regulator halo around the floating core
+    for (let k = 0; k < 2; k++) {
+      const pts: Vec3[] = [], widths: number[] = [], cols: Vec4[] = [];
+      const rad = k === 0 ? 0.22 : 0.15;
+      for (let i = 0; i <= 20; i++) {
+        const a = (i / 20) * Math.PI * 2;
+        pts.push([fx + face * 0.03 * k, fy + Math.cos(a) * rad, fz + Math.sin(a) * rad * (k === 0 ? 0.62 : 1)]);
+        widths.push(k === 0 ? 0.035 : 0.022);
+        cols.push([p.hot[0] * 0.8, p.hot[1] * 0.8, p.hot[2] * 0.85, 0.8]);
+      }
+      R.ribbon({ pts, widths, colors: cols, additive: true });
+    }
+    // tether of heat from the chest socket to the floating core
+    const tp: Vec3[] = [], tw: number[] = [], tc: Vec4[] = [];
+    for (let i = 0; i <= 6; i++) {
+      const u = i / 6;
+      tp.push([ch[0] + face * (0.12 + u * 0.3), ch[1] - 0.01 + (fy - ch[1] + 0.01) * u + Math.sin(u * Math.PI + time * 6) * 0.025, 0.02 + fz * u]);
+      tw.push(0.07 + 0.04 * Math.sin(u * Math.PI));
+      tc.push([p.hot[0] * 0.7, p.hot[1] * 0.7, p.hot[2] * 0.75, 0.5 * Math.sin(u * Math.PI)]);
+    }
+    R.ribbon({ pts: tp, widths: tw, colors: tc, additive: true });
+    // phoenix flame wings behind the back (three feather ribbons per side)
+    const wingHot = 1 + burst * 1.4 + flash * 0.6;
+    for (const s of [1, -1] as const) {
+      for (let k = 0; k < 3; k++) {
+        const flap = Math.sin(time * 3.2 + k * 0.7 + (s > 0 ? 0 : 1.2)) * 0.2;
+        const base: Vec3 = [ch[0] - face * 0.12, ch[1] + 0.08 + k * 0.1, ch[2] + s * 0.12];
+        const span = 1.35 + k * 0.32;
+        const lift = 1.25 + k * 0.34 + flap;
+        const up: Vec3 = [-face * (0.38 + k * 0.12), lift, s * (0.55 + k * 0.28)];
+        const N = 14;
+        const pts: Vec3[] = [], widths: number[] = [], cols: Vec4[] = [];
+        for (let i = 0; i < N; i++) {
+          const u = i / (N - 1);
+          const env = Math.sin(Math.min(1, u * 1.05) * Math.PI * 0.92);
+          const curl = Math.sin(u * Math.PI * 1.4 + time * 2.2 + k) * 0.12 * u;
+          pts.push([base[0] + up[0] * span * u + curl + face * 0.25 * u * u, base[1] + up[1] * span * u, base[2] + up[2] * span * 0.72 * u + curl * 0.5 * s]);
+          widths.push((0.22 + k * 0.03) * (0.35 + 0.85 * env) * (1 - u * 0.45));
+          const a = (0.42 + 0.32 * env) * (0.75 + 0.25 * Math.sin(time * 9 + k * 2 + i * 0.5)) * wingHot;
+          const c: Vec3 = u < 0.45 ? p.deep : u < 0.8 ? p.hot : p.hi;
+          cols.push([c[0] * a, c[1] * a, c[2] * a, 0.9]);
+        }
+        R.ribbon({ pts, widths, colors: cols, additive: true });
+      }
+    }
+    // orbiting embers around the removed core
+    for (let k = 0; k < 5; k++) {
+      const a = time * 2.6 + k * 1.257;
+      const rad = 0.34 + 0.08 * Math.sin(time * 3 + k);
+      R.sphere([fx + Math.cos(a) * 0.05, fy + Math.sin(a) * rad, fz + Math.cos(a) * rad], 0.038 + 0.012 * Math.sin(time * 8 + k), { color: p.hi, matId: 1, intensity: 1.8 });
+    }
+  }
+  // gauntlet heat: fists and forearms glow more as a move charges
+  for (const s of [1, -1] as const) {
+    const ha = s > 0 ? J.handL : J.handR;
+    const el = s > 0 ? J.elbowL : J.elbowR;
+    const n = s > 0 ? 0 : 1;
+    const heavyBias = atkMv && atkMv.id === 'heavy' ? face * (0.25 * charge + 0.1) : (atkMv && atkMv.id === 'light3' ? face * 0.14 * charge : 0);
+    R.sphere([ha[0] + face * 0.05 + heavyBias, ha[1] + 0.03, ha[2] + s * 0.02], [0.12 + charge * 0.05, 0.16 + charge * 0.06, 0.14], { color: [p.hot[0] * 0.75, p.hot[1] * 0.75, p.hot[2] * 0.8], matId: 1, intensity: 0.7 + flash * 0.9 + aw * 0.45 + charge * 1.7 + burst * 0.8 + n * 0.02 });
+    R.sphere([el[0] - face * 0.02, el[1], el[2] + s * 0.03], 0.055, { color: p.hot, matId: 1, intensity: 0.55 + charge * 0.9 + flash * 0.5 });
+  }
+  // flame hair wisps rising from the helmet (bigger while Awakened)
+  const hairBase: Vec3 = [hd[0] - face * 0.06, hd[1] + 0.2, hd[2]];
+  for (let k = 0; k < 3; k++) {
+    const pts: Vec3[] = [], widths: number[] = [], cols: Vec4[] = [];
+    const N = 8, len = (0.45 + k * 0.1) * (1 + aw * 0.55);
+    const sway = Math.sin(time * 5 + k * 1.7) * 0.08;
+    for (let i = 0; i < N; i++) {
+      const u = i / (N - 1);
+      pts.push([hairBase[0] - face * (0.12 + u * 0.34) + sway * u, hairBase[1] + len * u, hairBase[2] + (k - 1) * 0.09 + Math.sin(u * 5 + time * 4 + k) * 0.04]);
+      widths.push((0.13 + k * 0.015) * Math.sin(Math.min(1, u * 1.08) * Math.PI) * (1 - u * 0.3));
+      const a = (0.55 + 0.35 * Math.sin(time * 11 + i + k)) * (0.8 + aw * 0.4);
+      const c: Vec3 = u < 0.5 ? p.deep : u < 0.82 ? p.hot : p.hi;
+      cols.push([c[0] * a, c[1] * a, c[2] * a, 0.9]);
+    }
+    R.ribbon({ pts, widths, colors: cols, additive: true });
+  }
+  // heat shimmer ribbon around the body while Awakened
+  if (awakened) {
+    for (let k = 0; k < 2; k++) {
+      const pts: Vec3[] = [], widths: number[] = [], cols: Vec4[] = [];
+      const rad = 0.52 + k * 0.18;
+      for (let i = 0; i <= 18; i++) {
+        const a = (i / 18) * Math.PI * 2;
+        pts.push([J.pelvis[0] + Math.cos(a) * rad * 0.7, 0.12 + 0.05 * Math.sin(a * 4 + time * 5 + k) + k * 0.06, Math.sin(a) * rad * 0.55]);
+        widths.push(0.06);
+        cols.push([p.hot[0] * 0.55, p.hot[1] * 0.55, p.hot[2] * 0.6, 0.45 * (0.7 + 0.3 * Math.sin(a * 3 + time * 6))]);
+      }
+      R.ribbon({ pts, widths, colors: cols, additive: true });
+    }
+  }
+  void heat;
+}

@@ -11,7 +11,7 @@ import { FX } from './game/fx';
 import { buildArena, resetArena, smashProps, stepArena } from './game/arena';
 import { buildFighterVisual } from './game/fighterVisual';
 import { FighterStage } from './game/characters';
-import { CHAR_NAMES, CHAR_TAGS, MOVES } from './game/moves';
+import { CHAR_NAMES, CharId, MOVES } from './game/moves';
 import { attachOnline, OnlineHooks } from './online';
 import * as Sim from './sim';
 
@@ -31,18 +31,23 @@ const orbit = new OrbitLook(canvas);
 const input = new InputManager();
 const audioFX = new FX();
 const ui = new UI(uiRoot, {
-  onStartAI: () => startMatch('ai'),
-  onStartRoam: () => startRoam(),
-  onRoamFight: () => { if (mode === 'roam') startMatch('ai'); },
-  onStartLocal: () => startMatch('local'),
+  onStartAI: (p1, p2) => startMatch('ai', p1 as CharId, p2 as CharId),
+  onStartRoam: (p1) => startRoam(p1 as CharId),
+  onRoamFight: () => { if (mode === 'roam') startMatch('ai', roamChar, roamOppChar()); },
+  onStartLocal: (p1, p2) => startMatch('local', p1 as CharId, p2 as CharId),
   onOpenOnline: () => { ui.openOnlinePanel(); onlineHooks.open?.(); },
-  onCreateRoom: () => onlineHooks.create?.(),
-  onJoinRoom: (code) => onlineHooks.join?.(code),
+  onCreateRoom: (char) => onlineHooks.create?.(char),
+  onJoinRoom: (code, char) => onlineHooks.join?.(code, char),
   onCancelRoom: () => { onlineHooks.cancel?.(); ui.closeOnlinePanel(); ui.resetOnlineForm(); },
-  onRematch: () => { if (mode !== 'online') startMatch(mode === 'local' ? 'local' : 'ai'); },
+  onRematch: () => {
+    if (mode === 'online') return;
+    const pair = mode === 'local' ? localChars : aiChars;
+    startMatch(mode === 'local' ? 'local' : 'ai', pair[0], pair[1]);
+  },
   onMenu: () => leaveMatch(),
   onToggleSound: () => toggleSound(),
   onToggleArena: () => toggleArena(),
+  onPreview: (p1, p2) => setMenuPreview(p1 as CharId, p2 as CharId),
 });
 input.setupTouch(uiRoot.querySelector('#touch') as HTMLElement);
 
@@ -55,11 +60,23 @@ let ai = new AIController(1);
 let matchOverShown = false;
 let acc = 0;
 let soundMuted = false;
+let aiChars: [CharId, CharId] = [0, 1];
+let localChars: [CharId, CharId] = [0, 1];
+let roamChar: CharId = 0;
+const roamOppChar = (): CharId => (roamChar === 1 ? 0 : 1);
 
 // ------- render/visual state -------
 const menuScene = Sim.createMatch(0, 1, 0x51ee7);
 Sim.resetFighterForRound(menuScene.f[0], -0.95, 1);
 Sim.resetFighterForRound(menuScene.f[1], 0.98, -1);
+
+function setMenuPreview(p1: CharId, p2: CharId) {
+  menuScene.f[0].char = p1; menuScene.f[1].char = p2;
+  const narrow = window.innerWidth / Math.max(1, window.innerHeight) < 0.92;
+  Sim.resetFighterForRound(menuScene.f[0], narrow ? -1.15 : -0.95, 1);
+  Sim.resetFighterForRound(menuScene.f[1], narrow ? 1.18 : 0.98, -1);
+}
+const audChar = (c: CharId): 'rook' | 'cable' | 'blastforge' => c === 0 ? 'rook' : c === 1 ? 'cable' : 'blastforge';
 
 const particleBuf = new Float32Array(2600 * 8);
 const hitFlash: [number, number] = [0, 0];
@@ -158,21 +175,23 @@ function defaultOrbitForFight() {
   orbit.reset(0, portrait ? 0.24 : 0.17, portrait ? 6.4 : 4.9);
 }
 
-function startMatch(nextMode: 'ai' | 'local' | 'online') {
+function startMatch(nextMode: 'ai' | 'local' | 'online', p1: CharId = 0, p2: CharId = 1) {
   mode = nextMode;
-  state = Sim.createMatch(0, 1, (Date.now() & 0xfffffff) | 1);
+  if (nextMode === 'ai') aiChars = [p1, p2];
+  if (nextMode === 'local') localChars = [p1, p2];
+  state = Sim.createMatch(p1, p2, (Date.now() & 0xfffffff) | 1);
   ai = new AIController(1);
   matchOverShown = false; acc = 0;
   resetVisuals();
   defaultOrbitForFight();
   input.clearPressed(); input.releaseTouch();
-  ui.resetHudCache(); ui.setFighterNames('ROOK', 'CABLE'); ui.showFight(); ui.hideCombos();
+  ui.resetHudCache(); ui.setHudFighters(p1, p2); ui.showFight(); ui.hideCombos();
   updateTouchVisibility();
 }
 
-function startRoam() {
+function startRoam(p1: CharId = 0) {
   if (mode === 'online') onlineHooks.cancel?.();
-  mode = 'roam';
+  mode = 'roam'; roamChar = p1;
   state = null; matchOverShown = false; acc = 0;
   resetVisuals();
   roam.x = 0; roam.z = 10.6; roam.yaw = Math.PI; roam.vx = 0; roam.vz = 0; roam.speed = 0; roam.moving = false;
@@ -192,6 +211,7 @@ function leaveMatch() {
   mode = 'menu'; state = null; matchOverShown = false; acc = 0;
   input.clearPressed(); input.releaseTouch();
   ui.showMenu(); ui.hideResult(); ui.closeOnlinePanel(); ui.resetOnlineForm();
+  setMenuPreview(0, 1);
   audio.setIntensity(0); lastIntensity = 0;
   resetVisuals();
   orbit.reset(0, 0.22, 5.6);
@@ -234,7 +254,7 @@ function updateRoam(dt: number) {
   const wantFight = input.consumeKey('KeyF') || input.consumeKey('Enter');
   const dzx = roam.x - FIGHT_ZONE.x, dzz = roam.z - FIGHT_ZONE.z;
   const inRing = Math.hypot(dzx, dzz) < FIGHT_ZONE.r && roamGrace <= 0;
-  if (wantFight || inRing) startMatch('ai');
+  if (wantFight || inRing) startMatch('ai', roamChar, roamOppChar());
 }
 
 // ------- event handling -------
@@ -258,7 +278,7 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         const heavy = ev.heavy || ev.move === 'heavy';
         // wind-up tell at the attacker's feet and hands, sized to the move's startup
         audioFX.windup(f.x, 0.3, f.facing, f.char, ev.move, f.awakenTicks > 0, mv.startup / 60);
-        audio.play(heavy ? 'whoosh_heavy' : 'whoosh_light', { char: f.char === 0 ? 'rook' : 'cable', pan, power: ev.move === 'heavy' ? 0.9 : ev.move === 'light3' ? 0.78 : 0.6 });
+        audio.play(heavy ? 'whoosh_heavy' : 'whoosh_light', { char: audChar(f.char), pan, power: ev.move === 'heavy' ? 0.9 : ev.move === 'light3' ? 0.78 : 0.6 });
         break;
       }
       case 'strike': {
@@ -275,6 +295,13 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
           smashProps(ix, 3.4, 10, f.facing);
           audio.play('slam', { char: 'cable', pan, power: 1 });
           shake = Math.min(3.0, shake + 1.2); zoom = Math.min(0.9, zoom + 0.24); flashScreen += 0.03; flashColor = [0.6, 0.82, 1.25];
+        } else if (f.char === 2) {
+          // BLASTFORGE molten ground slam: heavy impact + leaves the burning patch
+          const ix = clamp(f.x + f.facing * 1.1, -11, 11);
+          audioFX.slam(ix, -0.15, 2, 1, f.awakenTicks > 0);
+          smashProps(ix, 3.2, 9.5, f.facing);
+          audio.play('slam', { char: 'blastforge', pan, power: 1 });
+          shake = Math.min(3.0, shake + 1.1); zoom = Math.min(0.9, zoom + 0.22); flashScreen += 0.028; flashColor = [1.3, 0.62, 0.25];
         } else {
           const ix = clamp(f.x + f.facing * 1.3, -11, 11);
           audioFX.tendrilLaunch(ix, 1.3, f.facing, f.awakenTicks > 0);
@@ -285,19 +312,32 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         }
         break;
       }
+      case 'jumpslam': {
+        const f = st.f[ev.attacker];
+        audioFX.jumpSlam(ev.x, f.facing);
+        audio.play('land', { char: 'blastforge', pan, power: 0.85 });
+        smashProps(ev.x, 1.7, 6, f.facing);
+        shake = Math.min(2.4, shake + 0.5); zoom = Math.min(0.8, zoom + 0.14); flashScreen += 0.02; flashColor = [1.3, 0.62, 0.25];
+        break;
+      }
+      case 'burn': {
+        audioFX.burn(ev.x, ev.y);
+        hitFlash[ev.target] = Math.max(hitFlash[ev.target], 0.45);
+        break;
+      }
       case 'dash': {
         const f = st.f[ev.attacker];
         audioFX.dash(f.x, 0.8, 0.1, f.facing, f.char);
-        audio.play('dash', { char: f.char === 0 ? 'rook' : 'cable', pan });
+        audio.play('dash', { char: audChar(f.char), pan });
         break;
       }
       case 'hit': {
         const att = st.f[ev.attacker], tgt = st.f[ev.target];
-        const ch = att.char === 0 ? 'rook' : 'cable';
+        const ch = audChar(att.char);
         const big = ev.move === 'heavy' || ev.heavy;
         audioFX.hit(ev.x, ev.y, 0.28, att.facing, big, att.char, ev.awakened, ev.combo, ev.move, tgt.char);
         hitFlash[ev.target] = 1; hitFlash[ev.attacker] = 0.25;
-        flashColor = att.char === 0 ? [0.72, 0.36, 1.3] : [0.45, 0.72, 1.35];
+        flashColor = att.char === 0 ? [0.72, 0.36, 1.3] : att.char === 1 ? [0.45, 0.72, 1.35] : [1.35, 0.72, 0.32];
         // light1 < light2 < light3 < heavy camera punch and screen flash
         const kShake = big ? 1.08 : ev.move === 'light3' ? 0.68 : ev.move === 'light2' ? 0.46 : 0.3;
         const kZoom = big ? 0.52 : ev.move === 'light3' ? 0.34 : ev.move === 'light2' ? 0.22 : 0.15;
@@ -315,25 +355,27 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
       case 'block': {
         const att = st.f[ev.attacker];
         audioFX.block(ev.x, ev.y, 0.25, att.facing, ev.heavy);
-        audio.play('block', { char: att.char === 0 ? 'rook' : 'cable', pan, power: ev.heavy ? 1 : 0.7 });
+        audio.play('block', { char: audChar(att.char), pan, power: ev.heavy ? 1 : 0.7 });
         shake = Math.min(2.2, shake + 0.18);
         flashScreen += 0.025; flashColor = [0.6, 0.8, 1.2];
         break;
       }
       case 'parry': {
-        audioFX.parry(ev.x, ev.y, 0.3);
+        const pchar = st.f[ev.target].char;
+        const flare = pchar === 2;
+        audioFX.parry(ev.x, ev.y, 0.3, pchar);
         audio.play('parry', { pan, power: 1 });
-        ui.toast('PERFECT PARRY', 'parry', 850);
-        shake = Math.min(2.4, shake + 0.35); zoom = Math.min(0.8, zoom + 0.22);         flashScreen += 0.07; flashColor = [1.2, 1.05, 0.75];
+        ui.toast(flare ? 'CORE FLARE' : 'PERFECT PARRY', 'parry', 850);
+        shake = Math.min(2.6, shake + (flare ? 0.5 : 0.35)); zoom = Math.min(0.85, zoom + (flare ? 0.28 : 0.22)); flashScreen += flare ? 0.075 : 0.07; flashColor = flare ? [1.35, 0.8, 0.42] : [1.2, 1.05, 0.75];
         break;
       }
       case 'breaker': {
         const bf = st.f[ev.attacker];
         audioFX.breaker(ev.x, ev.y, 0.3, bf.char, bf.awakenTicks > 0);
         audio.play('breaker', { pan, power: 1 });
-        ui.toast('COMBO BREAKER', 'breaker', 900);
+        ui.toast(bf.char === 2 ? 'CORE SHOCKWAVE' : 'COMBO BREAKER', 'breaker', 900);
         smashProps(ev.x, 2.2, 6.5, st.f[ev.attacker].facing);
-        shake = Math.min(2.6, shake + 0.6); zoom = Math.min(0.85, zoom + 0.22); flashScreen += 0.05; flashColor = [0.9, 0.7, 1.25];
+        shake = Math.min(2.6, shake + 0.6); zoom = Math.min(0.85, zoom + 0.22); flashScreen += 0.05; flashColor = bf.char === 0 ? [0.9, 0.7, 1.25] : bf.char === 1 ? [0.75, 0.9, 1.3] : [1.35, 0.72, 0.3];
         break;
       }
       case 'awaken': {
@@ -341,11 +383,11 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         awakenBurst[ev.fighter] = 1;
         audioFX.awaken(f.x, 1.1, f.char, f.facing);
         smashProps(f.x, 3.4, 8.5, f.facing);
-        flashScreen += 0.045; flashColor = f.char === 0 ? [0.65, 0.35, 1.25] : [0.45, 0.78, 1.3];
+        flashScreen += 0.045; flashColor = f.char === 0 ? [0.65, 0.35, 1.25] : f.char === 1 ? [0.45, 0.78, 1.3] : [1.35, 0.55, 0.18];
         shake = Math.min(2.8, shake + 0.7); zoom = Math.min(0.9, zoom + 0.4);
         if (f.char === 1) audioFX.triggerLightning(true);
-        audio.play('awaken', { char: f.char === 0 ? 'rook' : 'cable', pan, power: 1 });
-        ui.toast(`${CHAR_NAMES[f.char]} AWAKENED`, 'awaken', 1250);
+        audio.play('awaken', { char: audChar(f.char), pan, power: 1 });
+        ui.toast(f.char === 2 ? 'BLASTFORGE · CORE REMOVED' : `${CHAR_NAMES[f.char]} AWAKENED`, 'awaken', 1250);
         break;
       }
       case 'getup':
@@ -398,7 +440,7 @@ function update(dt: number, now: number) {
       if (state.phase === 'matchOver' && !matchOverShown) {
         matchOverShown = true;
         const score = `${state.f[0].roundsWon} – ${state.f[1].roundsWon}`;
-        ui.showResult(state.winner, ['ROOK', 'CABLE'], true, `${score} · ${arenaTag()} · ONLINE · ${onlineHooks.info?.().ping ?? 0} MS`);
+        ui.showResult(state.winner, [CHAR_NAMES[state.f[0].char], CHAR_NAMES[state.f[1].char]], true, `${score} · ${arenaTag()} · ONLINE · ${onlineHooks.info?.().ping ?? 0} MS`);
       }
       if (state.phase !== 'matchOver') updateTouchVisibility();
     }
@@ -422,7 +464,7 @@ function update(dt: number, now: number) {
       const w = st.winner;
       const score = `${st.f[0].roundsWon} – ${st.f[1].roundsWon}`;
       const detail = `${score} · ${arenaTag()} · ${mode === 'local' ? 'LOCAL 2P' : 'ARCADE'}`;
-      ui.showResult(w, ['ROOK', 'CABLE'], false, detail);
+      ui.showResult(w, [CHAR_NAMES[st.f[0].char], CHAR_NAMES[st.f[1].char]], false, detail);
     }
     if (st.phase !== 'matchOver') updateTouchVisibility();
   } else {
@@ -432,6 +474,7 @@ function update(dt: number, now: number) {
   }
   const view = state ?? menuScene;
   if (state && mode !== 'menu' && mode !== 'roam') {
+    ui.setHudFighters(view.f[0].char, view.f[1].char);
     ui.updateHUD(state, { online: mode === 'online' ? onlineHooks.info?.() ?? { ping: 0, status: 'LIVE' } : null, me: mode === 'online' ? (onlineHooks.side?.() ?? 0) : 0 });
   }
   // breakable plaza props and flying debris chunks (ragdolls smash through props they hit)
@@ -458,7 +501,7 @@ function update(dt: number, now: number) {
   let tTint: Vec3 = [0, 0, 0], tAmt = 0, tints = 0;
   for (const f of view.f) {
     if (f.awakenTicks > 0) {
-      const c: Vec3 = f.char === 0 ? [0.55, 0.2, 1.0] : [0.24, 0.55, 1.0];
+      const c: Vec3 = f.char === 0 ? [0.55, 0.2, 1.0] : f.char === 1 ? [0.24, 0.55, 1.0] : [1.05, 0.34, 0.07];
       tTint = [tTint[0] + c[0], tTint[1] + c[1], tTint[2] + c[2]]; tAmt += 1; tints++;
     }
   }
@@ -592,7 +635,7 @@ function buildLights(view: Sim.MatchState, time: number, midX: number): PointLig
   ];
   for (const f of view.f) {
     if (f.awakenTicks > 0) {
-      const c: Vec3 = f.char === 0 ? [1.7, 0.55, 3.0] : [0.5, 1.2, 2.9];
+      const c: Vec3 = f.char === 0 ? [1.7, 0.55, 3.0] : f.char === 1 ? [0.5, 1.2, 2.9] : [2.6, 0.95, 0.2];
       const pulse = 0.85 + 0.15 * Math.sin(time * 6.5);
       lights.push({ pos: [f.x, 1.5, 1.1], color: [c[0] * pulse, c[1] * pulse, c[2] * pulse], radius: 9.5 });
     }
@@ -656,6 +699,7 @@ function render(now: number) {
   stage.update({
     dt: dispDt, time, view, mode,
     roam: mode === 'roam' ? { x: roam.x, z: roam.z, yaw: roam.yaw, speed: roam.speed, moving: roam.moving } : null,
+    roamChar,
   });
   const pcount = audioFX.render(renderer, particleBuf, time);
   renderer.render(env, particleBuf, pcount);
@@ -692,7 +736,8 @@ input.onGesture = () => {
 };
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (ui.onlineOpen) { onlineHooks.cancel?.(); ui.closeOnlinePanel(); ui.resetOnlineForm(); }
+    if (ui.selectOpen) ui.closeSelect();
+    else if (ui.onlineOpen) { onlineHooks.cancel?.(); ui.closeOnlinePanel(); ui.resetOnlineForm(); }
     else if (mode !== 'menu') leaveMatch();
   }
   if (e.code === 'KeyM' && e.shiftKey) toggleSound();
@@ -707,8 +752,8 @@ export interface OnlineBridge {
 declare global {
   interface Window {
     __LEAK__: {
-      start: (m: 'ai' | 'local') => void; menu: () => void;
-      startRoam: () => void; startFight: () => void; roamState: () => typeof roam;
+      start: (m: 'ai' | 'local', p1?: number, p2?: number) => void; menu: () => void;
+      startRoam: (p1?: number) => void; startFight: () => void; roamState: () => typeof roam;
       state: () => Sim.MatchState | null; view: () => Sim.MatchState;
       perf: () => { fps: number; ms: number; worstMs: number; frames: number; dpr: number; w: number; h: number };
       setMeter: (p1: number, p2: number) => void;
@@ -722,10 +767,10 @@ declare global {
   }
 }
 window.__LEAK__ = {
-  start: (m) => startMatch(m),
+  start: (m, p1, p2) => startMatch(m, (p1 ?? 0) as CharId, (p2 ?? (m === 'ai' || m === 'local' ? 1 : 0)) as CharId),
   menu: () => leaveMatch(),
-  startRoam: () => startRoam(),
-  startFight: () => { if (mode === 'roam') startMatch('ai'); },
+  startRoam: (p1) => startRoam((p1 ?? 0) as CharId),
+  startFight: () => { if (mode === 'roam') startMatch('ai', roamChar, roamOppChar()); },
   roamState: () => roam,
   state: () => state,
   view: () => state ?? menuScene,

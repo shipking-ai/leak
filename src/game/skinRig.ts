@@ -3,6 +3,7 @@
 import { Vec3, v3 } from '../engine/math';
 import { Joints, computeJoints, idlePose } from './rig';
 import { MAX_SKIN_BONES } from '../engine/renderer';
+import type { CharId } from './moves';
 
 export const BONE = {
   pelvis: 0, spine: 1, chest: 2, neck: 3, head: 4,
@@ -49,14 +50,14 @@ function bodyFrames(J: Joints, face: number): Frame[] {
   return F;
 }
 
-const restJCache: (Joints | null)[] = [null, null];
-const restFCache: (Frame[] | null)[] = [null, null];
+const restJCache: (Joints | null)[] = [null, null, null];
+const restFCache: (Frame[] | null)[] = [null, null, null];
 
-export function restJoints(char: 0 | 1): Joints {
+export function restJoints(char: CharId): Joints {
   if (!restJCache[char]) restJCache[char] = computeJoints(char, idlePose(char, 0), 0, 1);
   return restJCache[char]!;
 }
-export function restFrames(char: 0 | 1): Frame[] {
+export function restFrames(char: CharId): Frame[] {
   if (!restFCache[char]) restFCache[char] = bodyFrames(restJoints(char), 1);
   return restFCache[char]!;
 }
@@ -83,7 +84,7 @@ function writeMat(out: Float32Array, b: number, r: Frame, c: Frame): void {
 
 // Fill the 17 body bone matrices (world space) from the animated joints.
 // Returns the current body frames (used to anchor cloth chains such as ROOK's scarf tails).
-export function writeBodyBones(char: 0 | 1, J: Joints, face: number, out: Float32Array): Frame[] {
+export function writeBodyBones(char: CharId, J: Joints, face: number, out: Float32Array): Frame[] {
   const cur = bodyFrames(J, face);
   const rest = restFrames(char);
   for (let b = 0; b < NB; b++) writeMat(out, b, rest[b], cur[b]);

@@ -1,6 +1,6 @@
 // Procedural skeleton, poses and forward kinematics shared by simulation (ragdoll spawn) and renderer.
 import { clamp01, easeInOut, easeOutCubic, lerp, Vec3 } from '../engine/math';
-import { MoveDef, MoveId, MOVES, moveTotal } from './moves';
+import { CharId, MoveDef, MoveId, MOVES, moveTotal } from './moves';
 
 export const JOINT_NAMES = [
   'pelvis', 'chest', 'neck', 'head',
@@ -15,9 +15,11 @@ export interface CharDims {
   upperArm: number; foreArm: number; thigh: number; shin: number;
   shoulderZ: number; hipZ: number; shoulderDrop: number; bodyR: number;
 }
-export const DIMS: [CharDims, CharDims] = [
+export const DIMS: Record<CharId, CharDims> = [
   { hipY: 1.055, torso: 0.58, neck: 0.10, headOff: 0.19, headR: 0.155, upperArm: 0.48, foreArm: 0.48, thigh: 0.52, shin: 0.52, shoulderZ: 0.235, hipZ: 0.125, shoulderDrop: 0.06, bodyR: 0.145 },
   { hipY: 0.86, torso: 0.56, neck: 0.14, headOff: 0.28, headR: 0.16, upperArm: 0.40, foreArm: 0.38, thigh: 0.42, shin: 0.42, shoulderZ: 0.36, hipZ: 0.215, shoulderDrop: 0.07, bodyR: 0.19 },
+  // BLASTFORGE: tall, broad armored middleweight
+  { hipY: 0.97, torso: 0.58, neck: 0.11, headOff: 0.20, headR: 0.16, upperArm: 0.46, foreArm: 0.44, thigh: 0.49, shin: 0.49, shoulderZ: 0.275, hipZ: 0.145, shoulderDrop: 0.065, bodyR: 0.165 },
 ];
 
 // 11 pose parameters + root vertical offset. Angles are absolute, measured from straight down, positive forward.
@@ -38,21 +40,25 @@ function blend(a: Pose, b: Pose, t: number): Pose {
 }
 
 export interface PoseCtx {
-  char: 0 | 1; x: number; facing: number; state: string; stateTicks: number;
+  char: CharId; x: number; facing: number; state: string; stateTicks: number;
   attack: MoveId | null; attackTicks: number; vx: number; time: number;
 }
 
-export function idlePose(char: 0 | 1, t: number): Pose {
+export function idlePose(char: CharId, t: number): Pose {
   const s = Math.sin(t * 0.085), s2 = Math.sin(t * 0.17 + 1.3);
   if (char === 0) {
     // ROOK: tall, chest open, fists low and ready
     return P(1.06 + s * 0.022, 0, 0.06 + s2 * 0.018, 0.50 + s * 0.04, 1.08 + s * 0.05, 0.20 - s * 0.035, 0.86 - s * 0.04, 0.30, 0.10, -0.32, -0.06);
   }
+  if (char === 2) {
+    // BLASTFORGE: braced heavy stance, armored fists forward and low
+    return P(0.97 + s * 0.022, 0, 0.09 + s2 * 0.018, 0.52 + s * 0.04, 1.06 + s * 0.05, 0.26 - s * 0.035, 0.92 - s * 0.04, 0.42, 0.12, -0.46, -0.08);
+  }
   // CABLE: wide heavy stance, fists low, face clear
   return P(0.86 + s * 0.024, 0, 0.10 + s2 * 0.02, 0.45 + s * 0.045, 1.02 + s * 0.05, 0.28 - s * 0.04, 0.92 - s * 0.04, 0.56, 0.12, -0.57, -0.10);
 }
 
-function runPose(char: 0 | 1, t: number): Pose {
+function runPose(char: CharId, t: number): Pose {
   const ph = t * 0.42;
   const s = Math.sin(ph), c = Math.cos(ph * 2);
   if (char === 0) {
@@ -63,6 +69,14 @@ function runPose(char: 0 | 1, t: number): Pose {
       lL1: thL, lL2: thL - 0.25 - Math.max(0, -s) * 0.85, lR1: thR, lR2: thR - 0.25 - Math.max(0, s) * 0.85,
     };
   }
+  if (char === 2) {
+    const thL = s * 0.7 + 0.1, thR = -s * 0.7 + 0.1;
+    return {
+      hipY: 0.92 + Math.abs(c) * 0.045, rootY: 0.014, lean: 0.28,
+      aL1: -s * 0.7 + 0.15, aL2: 1.85 - s * 0.5, aR1: s * 0.7 + 0.15, aR2: 1.85 + s * 0.5,
+      lL1: thL, lL2: thL - 0.25 - Math.max(0, -s) * 0.78, lR1: thR, lR2: thR - 0.25 - Math.max(0, s) * 0.78,
+    };
+  }
   const thL = s * 0.62 + 0.12, thR = -s * 0.62 + 0.12;
   return {
     hipY: 0.82 + Math.abs(c) * 0.04, rootY: 0.012, lean: 0.32,
@@ -71,27 +85,31 @@ function runPose(char: 0 | 1, t: number): Pose {
   };
 }
 
-function dashPose(char: 0 | 1): Pose {
+function dashPose(char: CharId): Pose {
   if (char === 0) return P(0.98, 0.03, 0.62, -0.85, -0.25, -1.05, -0.5, 1.05, 0.85, -0.85, -1.25);
+  if (char === 2) return P(0.9, 0.03, 0.68, -0.9, -0.3, -1.1, -0.55, 0.95, 0.7, -0.9, -1.15);
   return P(0.8, 0.03, 0.55, -0.75, 0.1, -0.95, -0.3, 0.85, 0.35, -0.85, -0.75);
 }
 
-function blockPose(char: 0 | 1): Pose {
+function blockPose(char: CharId): Pose {
   if (char === 0) return P(0.985, 0, 0.05, 0.92, 2.58, 0.80, 2.48, 0.48, 0.22, -0.48, -0.22);
+  if (char === 2) return P(0.9, 0, 0.10, 0.95, 2.56, 0.84, 2.46, 0.58, 0.16, -0.6, -0.2);
   return P(0.765, 0, 0.12, 0.98, 2.58, 0.86, 2.46, 0.68, 0.16, -0.66, -0.2);
 }
 
-function hitPose(char: 0 | 1): Pose {
+function hitPose(char: CharId): Pose {
   if (char === 0) return P(0.99, 0, -0.36, 0.95, 1.35, -0.55, 0.7, 0.45, 0.25, -0.3, -0.25);
+  if (char === 2) return P(0.89, 0, -0.3, 1.03, 1.4, -0.45, 0.8, 0.52, 0.2, -0.46, -0.2);
   return P(0.79, 0, -0.3, 1.05, 1.45, -0.4, 0.85, 0.55, 0.18, -0.42, -0.2);
 }
 
-function awakenPose(char: 0 | 1): Pose {
+function awakenPose(char: CharId): Pose {
   if (char === 0) return P(1.10, 0.02, -0.12, 1.95, 2.55, 1.25, 1.95, 0.42, 0.16, -0.44, -0.12);
+  if (char === 2) return P(0.98, 0.02, -0.14, 1.75, 2.3, 1.25, 2.05, 0.5, 0.16, -0.52, -0.14);
   return P(0.87, 0.015, -0.08, 1.7, 2.35, 1.15, 2.0, 0.6, 0.14, -0.6, -0.14);
 }
 
-function getupPose(char: 0 | 1, t: number): Pose {
+function getupPose(char: CharId, t: number): Pose {
   const base = idlePose(char, 0);
   const prone = char === 0
     ? P(0.32, 0.0, -0.95, 0.55, 1.5, 0.2, 1.3, 0.3, 0.2, -0.1, -0.1)
@@ -104,7 +122,7 @@ function getupPose(char: 0 | 1, t: number): Pose {
 
 interface Key { t: number; p: Pose }
 
-function attackKeys(char: 0 | 1, move: MoveDef): Key[] {
+function attackKeys(char: CharId, move: MoveDef): Key[] {
   const total = moveTotal(move);
   const su = move.startup, ac = move.active, rec = move.recovery;
   const idle = idlePose(char, 0);
@@ -217,7 +235,7 @@ export function poseFor(ctx: PoseCtx): Pose {
   return p;
 }
 
-export function computeJoints(char: 0 | 1, p: Pose, x: number, facing: number): Joints {
+export function computeJoints(char: CharId, p: Pose, x: number, facing: number): Joints {
   const d = DIMS[char];
   const f = facing;
   const pv: Vec3 = [0, p.hipY + p.rootY, 0];
@@ -255,8 +273,8 @@ export function computeJointsFor(ctx: PoseCtx): Joints {
 }
 
 export interface RagConstraint { a: JointName; b: JointName; rest: number; stiff: number; }
-const ragCache: RagConstraint[][] = [[], []];
-export function ragConstraints(char: 0 | 1): RagConstraint[] {
+const ragCache: RagConstraint[][] = [[], [], []];
+export function ragConstraints(char: CharId): RagConstraint[] {
   const cached = ragCache[char];
   if (cached.length) return cached;
   const d = DIMS[char];

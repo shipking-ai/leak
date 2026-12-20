@@ -35,7 +35,7 @@ export type SoundEvent =
 export interface PlayOptions {
   power?: number;
   pan?: number;
-  char?: 'rook' | 'cable';
+  char?: 'rook' | 'cable' | 'blastforge';
 }
 
 type AnyAudioContext = AudioContext;
@@ -786,7 +786,7 @@ export class AudioEngine {
   }
 
   /** Rook hits are darker and tighter; Cable hits are snappier with live sparks. */
-  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
+  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
     if (char === 'rook') {
       const mul = size === 'light' ? 0.4 : size === 'medium' ? 0.7 : 1;
       this.tone(v, t, 'triangle', 76, 46, 0.24 * mul + 0.08, { gain: 0.2 * amp * mul, attack: 0.01 });
@@ -795,6 +795,13 @@ export class AudioEngine {
       const count = size === 'light' ? 2 : size === 'medium' ? 3 : 6;
       this.crackle(v, t + 0.006, size === 'light' ? 0.06 : 0.11, count, 0.16 * amp);
       this.noise(v, t, 0.028, { type: 'bandpass', f0: 3100, f1: 4600, q: 2.4, gain: 0.2 * amp, attack: 0.001 });
+    } else if (char === 'blastforge') {
+      // Molten thump plus a short fire crackle so Blastforge hits read heavier than Rook, hotter than Cable.
+      const mul = size === 'light' ? 0.45 : size === 'medium' ? 0.75 : 1;
+      this.tone(v, t, 'sine', 92, 42, 0.22 * mul + 0.08, { gain: 0.26 * amp * mul, attack: 0.008 });
+      this.noise(v, t + 0.003, 0.16, { type: 'bandpass', f0: 720, f1: 240, q: 0.9, gain: 0.24 * amp * mul, attack: 0.01 });
+      const count = size === 'light' ? 2 : size === 'medium' ? 4 : 7;
+      this.crackle(v, t + 0.01, size === 'light' ? 0.06 : 0.12, count, 0.11 * amp);
     }
   }
 

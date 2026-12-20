@@ -3,8 +3,9 @@
 // budget; both clients only send input masks and render snapshots. Server code decides every hit.
 import {
   createMatch, stepMatch, MatchState, SimEvent,
-  IN_BLOCK, IN_LEFT, IN_RIGHT, IN_LIGHT, IN_HEAVY, IN_DASH, IN_AWAKEN, IN_BREAK,
+  IN_BLOCK, IN_LEFT, IN_RIGHT, IN_LIGHT, IN_HEAVY, IN_DASH, IN_AWAKEN, IN_BREAK, IN_JUMP, IN_AIR_DASH,
 } from '../src/sim';
+import type { CharId } from '../src/game/moves';
 
 interface D1Stmt {
   bind(...values: unknown[]): D1Stmt;
@@ -19,7 +20,7 @@ export interface Env {
 
 const STEP_MS = 1000 / 60;
 const HELD_BITS = IN_LEFT | IN_RIGHT | IN_BLOCK;
-const PRESS_BITS = IN_LIGHT | IN_HEAVY | IN_DASH | IN_AWAKEN | IN_BREAK;
+const PRESS_BITS = IN_LIGHT | IN_HEAVY | IN_DASH | IN_AWAKEN | IN_BREAK | IN_JUMP | IN_AIR_DASH;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ROOM_TTL_MS = 1000 * 60 * 60 * 6;
 
@@ -35,6 +36,7 @@ interface RoomData {
   seq: number;
   lastWall: number;
   createdAt: number;
+  chars?: [CharId, CharId];
 }
 
 let schemaReady = false;
@@ -65,7 +67,8 @@ function newToken(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 const cleanCode = (v: unknown) => String(v ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
-const cleanMask = (v: unknown) => (Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) & 0xff : 0);
+const cleanMask = (v: unknown) => (Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) & 0x1ff : 0);
+const cleanChar = (v: unknown, fallback: CharId): CharId => { const n = Number(v); return n === 0 || n === 1 || n === 2 ? n : fallback; };
 
 function clearExpiredHeld(room: RoomData, now: number) {
   for (let i = 0; i < 2; i++) {
@@ -134,15 +137,16 @@ async function readJson(request: Request): Promise<Record<string, unknown>> {
 }
 
 // ---------- handlers ----------
-async function createRoom(env: Env): Promise<Response> {
+async function createRoom(env: Env, body: Record<string, unknown>): Promise<Response> {
   const now = Date.now();
+  const hostChar = cleanChar(body.char, 0);
   for (let attempt = 0; attempt < 6; attempt++) {
     const code = randomCode();
     const room: RoomData = {
-      sim: createMatch(0, 1, (now ^ Math.floor(Math.random() * 0x7fffffff)) | 1),
+      sim: createMatch(hostChar, 1, (now ^ Math.floor(Math.random() * 0x7fffffff)) | 1),
       held: [0, 0], heldUntil: [0, 0], press: [0, 0],
       tokens: [newToken(), ''], joined: [true, false],
-      events: [], seq: 0, lastWall: now, createdAt: now,
+      events: [], seq: 0, lastWall: now, createdAt: now, chars: [hostChar, 1],
     };
     try {
       await env.DB.prepare('INSERT INTO rooms (code, data, version, updated_at) VALUES (?, ?, 0, ?)')
@@ -169,7 +173,10 @@ async function joinRoom(env: Env, body: Record<string, unknown>): Promise<Respon
     const token = newToken();
     room.joined[1] = true; room.tokens[1] = token;
     room.lastWall = now; room.held = [0, 0]; room.press = [0, 0]; room.heldUntil = [0, 0];
-    room.events = []; room.seq = 0; room.sim = createMatch(0, 1, room.sim.rng || 1);
+    const hostChar = cleanChar(room.chars?.[0], 0);
+    const joinChar = cleanChar(body.char, 1);
+    room.chars = [hostChar, joinChar];
+    room.events = []; room.seq = 0; room.sim = createMatch(hostChar, joinChar, room.sim.rng || 1);
     if (await saveRow(env, code, room, version)) {
       return json({ ok: true, code, side: 1, token, state: room.sim, joined: room.joined, events: [], serverTime: now });
     }
@@ -238,7 +245,7 @@ export default {
           if (origin && origin !== url.origin) return json({ ok: false, error: 'Cross-origin request blocked.' }, 403);
         }
         await ensureSchema(env);
-        if (url.pathname === '/api/rooms/create' && request.method === 'POST') return createRoom(env);
+        if (url.pathname === '/api/rooms/create' && request.method === 'POST') return createRoom(env, await readJson(request));
         if (url.pathname === '/api/rooms/join' && request.method === 'POST') return joinRoom(env, await readJson(request));
         if (url.pathname === '/api/rooms/sync' && request.method === 'GET') return syncRoom(env, request, url);
         if (url.pathname === '/api/rooms/input' && request.method === 'POST') return inputRoom(env, await readJson(request));

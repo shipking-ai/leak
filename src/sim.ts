@@ -1,7 +1,7 @@
 // Authoritative, deterministic fighting simulation. Runs in the browser for local play and in the
 // Cloudflare Worker referee for online rooms. Pure TypeScript, no DOM or GL dependencies.
 import { clamp, lerp } from './engine/math';
-import { CHAIN, MoveDef, MoveId, MOVES, moveTotal } from './game/moves';
+import { CHAIN, CharId, MoveDef, MoveId, MOVES, moveTotal } from './game/moves';
 import { cloneJoints, computeJointsFor, JOINT_FLOOR, JOINT_NAMES, JointName, Joints, ragConstraints } from './game/rig';
 
 export const TICK = 1 / 60;
@@ -16,22 +16,44 @@ export const AWAKEN_COST = 100;
 export const BREAK_COST = 50;
 export const ROUNDS_TO_WIN = 2;
 
-export const IN_LEFT = 1, IN_RIGHT = 2, IN_BLOCK = 4, IN_LIGHT = 8, IN_HEAVY = 16, IN_DASH = 32, IN_AWAKEN = 64, IN_BREAK = 128;
-const PRESS_MASK = IN_LIGHT | IN_HEAVY | IN_DASH | IN_AWAKEN | IN_BREAK;
+export const IN_LEFT = 1, IN_RIGHT = 2, IN_BLOCK = 4, IN_LIGHT = 8, IN_HEAVY = 16, IN_DASH = 32, IN_AWAKEN = 64, IN_BREAK = 128, IN_JUMP = 256, IN_AIR_DASH = 512;
+const PRESS_MASK = IN_LIGHT | IN_HEAVY | IN_DASH | IN_AWAKEN | IN_BREAK | IN_JUMP | IN_AIR_DASH;
+
+// BLASTFORGE tuning (the only fighter with these extra rules).
+export const FORGE_AWAKEN_TICKS = 480; // about 8 seconds
+const FORGE_DRAIN_PER_TICK = 2 / 60; // -2 HP per second, visible on the HUD
+const FORGE_AWAKEN_MIN_HP = 15;
+const FORGE_VULN = 1.12; // takes 12% more damage while the core is out
+const FORGE_PATCH_TICKS = 120; // 2 seconds
+const FORGE_PATCH_TICK = 15; // damage tick every 0.25 s
+const FORGE_PATCH_DMG = 1.5;
+const FORGE_PATCH_R = 1.8;
+const FORGE_PATCH_R_AW = 2.5;
+const DASH_CD: [number, number, number] = [18, 24, 40];
+const DASH_DUR: [number, number, number] = [14, 16, 24];
+const DASH_MOVE: [number, number, number] = [14, 16, 15];
+const DASH_SPEED: [number, number, number] = [25, 20, 26];
+const RUN_SPEED: [number, number, number] = [6.3, 4.7, 5.2];
+
+export function awakenMaxTicks(char: CharId): number { return char === 2 ? FORGE_AWAKEN_TICKS : AWAKEN_TICKS; }
+export function dashCooldown(char: CharId): number { return DASH_CD[char]; }
+export function isForge(char: CharId): boolean { return char === 2; }
 
 export type Phase = 'intro' | 'fight' | 'finisher' | 'roundOver' | 'matchOver';
-export type FState = 'idle' | 'block' | 'attack' | 'dash' | 'hit' | 'ragdoll' | 'getup' | 'awaken' | 'ko';
+export type FState = 'idle' | 'block' | 'attack' | 'dash' | 'hit' | 'ragdoll' | 'getup' | 'awaken' | 'ko' | 'airslam';
 
 export interface RagState { joints: Joints; vel: Record<JointName, [number, number, number]>; ticks: number; settle: number; }
 
 export interface FighterState {
-  char: 0 | 1;
+  char: CharId;
   x: number; z: number; vx: number; facing: 1 | -1;
+  y: number; vy: number; airDashes: number; airAttack: boolean;
   hp: number; meter: number; roundsWon: number;
   state: FState; stateTicks: number;
   attack: MoveId | null; attackTicks: number; hitDone: boolean; chainQueued: boolean;
   hitMove: MoveId | null; burstKind: 'awaken' | 'breaker' | null;
   stun: number; parryTicks: number; dashCd: number; invuln: number; awakenTicks: number;
+  patchX: number | null; patchTicks: number; patchR: number;
   combo: number; comboDmg: number;
   buf: number; bufTicks: number;
   rag: RagState | null;
@@ -47,6 +69,8 @@ export type SimEvent =
   | { type: 'swing'; attacker: number; move: MoveId; heavy: boolean }
   | { type: 'strike'; attacker: number; move: MoveId; x: number; y: number; heavy: boolean }
   | { type: 'heavy_impact'; attacker: number }
+  | { type: 'jumpslam'; attacker: number; x: number; y: number }
+  | { type: 'burn'; attacker: number; target: number; x: number; y: number; dmg: number }
   | { type: 'dash'; attacker: number }
   | { type: 'hit'; attacker: number; target: number; move: MoveId; dmg: number; x: number; y: number; heavy: boolean; combo: number; ko: boolean; awakened: boolean }
   | { type: 'block'; attacker: number; target: number; x: number; y: number; heavy: boolean }
@@ -61,17 +85,18 @@ export type SimEvent =
   | { type: 'round_end'; winner: number; matchWon: boolean; timeout: boolean }
   | { type: 'new_round'; round: number };
 
-export function makeFighter(char: 0 | 1, x: number, facing: 1 | -1): FighterState {
+export function makeFighter(char: CharId, x: number, facing: 1 | -1): FighterState {
   return {
-    char, x, z: 0, vx: 0, facing, hp: HP_MAX, meter: 0, roundsWon: 0,
+    char, x, z: 0, vx: 0, facing, y: 0, vy: 0, airDashes: 0, airAttack: false, hp: HP_MAX, meter: 0, roundsWon: 0,
     state: 'idle', stateTicks: 0, attack: null, attackTicks: 0, hitDone: false, chainQueued: false,
     hitMove: null, burstKind: null,
     stun: 0, parryTicks: 0, dashCd: 0, invuln: 0, awakenTicks: 0,
+    patchX: null, patchTicks: 0, patchR: 0,
     combo: 0, comboDmg: 0, buf: 0, bufTicks: 0, rag: null,
   };
 }
 
-export function createMatch(p1Char: 0 | 1 = 0, p2Char: 0 | 1 = 1, seed = 0x1eafc0de): MatchState {
+export function createMatch(p1Char: CharId = 0, p2Char: CharId = 1, seed = 0x1eafc0de): MatchState {
   const s: MatchState = {
     tick: 0, phase: 'intro', phaseTicks: 0, round: 1, timer: ROUND_TICKS, winner: -1, hitstop: 0, rng: seed >>> 0,
     f: [makeFighter(p1Char, -3.1, 1), makeFighter(p2Char, 3.1, -1)],
@@ -80,10 +105,11 @@ export function createMatch(p1Char: 0 | 1 = 0, p2Char: 0 | 1 = 1, seed = 0x1eafc
 }
 
 export function resetFighterForRound(f: FighterState, x: number, facing: 1 | -1) {
-  f.x = x; f.z = 0; f.vx = 0; f.facing = facing; f.hp = HP_MAX; f.state = 'idle'; f.stateTicks = 0;
+  f.x = x; f.z = 0; f.vx = 0; f.facing = facing; f.y = 0; f.vy = 0; f.airDashes = 0; f.airAttack = false; f.hp = HP_MAX; f.state = 'idle'; f.stateTicks = 0;
   f.attack = null; f.attackTicks = 0; f.hitDone = false; f.chainQueued = false;
   f.hitMove = null; f.burstKind = null;
   f.stun = 0; f.parryTicks = 0; f.dashCd = 0; f.invuln = 0; f.awakenTicks = 0;
+  f.patchX = null; f.patchTicks = 0; f.patchR = 0;
   f.combo = 0; f.comboDmg = 0; f.buf = 0; f.bufTicks = 0; f.rag = null;
 }
 
@@ -166,6 +192,7 @@ export function stepMatch(st: MatchState, masks: [number, number]): SimEvent[] {
     separate(st);
     resolveAttack(st, 0, ev);
     if (st.phase === 'fight') resolveAttack(st, 1, ev);
+    if (st.phase === 'fight') applyPatches(st, ev);
   }
   if (st.phase === 'fight' && st.timer <= 0) {
     const a = st.f[0].hp, b = st.f[1].hp;
@@ -180,21 +207,21 @@ export function stepMatch(st: MatchState, masks: [number, number]): SimEvent[] {
 
 function startAttack(f: FighterState, mv: MoveId) {
   f.state = 'attack'; f.attack = mv; f.attackTicks = 0; f.hitDone = false; f.chainQueued = false; f.stateTicks = 0; f.parryTicks = 0;
-  f.hitMove = null; f.burstKind = null;
+  f.hitMove = null; f.burstKind = null; f.airAttack = false;
 }
 
 function clearBuffer(f: FighterState) { f.buf = 0; f.bufTicks = 0; }
 
 function startHit(f: FighterState, stun: number, vx: number, hitMove: MoveId | null = null) {
   f.state = 'hit'; f.stateTicks = 0; f.stun = stun; f.vx = vx; f.attack = null; f.chainQueued = false; f.parryTicks = 0; f.hitDone = false;
-  f.hitMove = hitMove; f.burstKind = null;
+  f.hitMove = hitMove; f.burstKind = null; f.airAttack = false;
 }
 
 function startDash(st: MatchState, i: number, ev: SimEvent[]) {
   const f = st.f[i];
   f.state = 'dash'; f.stateTicks = 0; f.attack = null; f.invuln = Math.max(f.invuln, f.char === 0 ? 7 : 5);
-  f.hitMove = null; f.burstKind = null;
-  f.dashCd = f.char === 0 ? 18 : 24; clearBuffer(f);
+  f.hitMove = null; f.burstKind = null; f.airAttack = false;
+  f.dashCd = DASH_CD[f.char]; clearBuffer(f);
   ev.push({ type: 'dash', attacker: i });
 }
 
@@ -204,8 +231,11 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
   if (f.invuln > 0) f.invuln--;
   if (f.parryTicks > 0) f.parryTicks--;
   if (f.bufTicks > 0) { f.bufTicks--; if (f.bufTicks === 0) f.buf &= ~PRESS_MASK; }
+  if (f.patchTicks > 0) { f.patchTicks--; if (f.patchTicks <= 0) { f.patchX = null; f.patchR = 0; } }
   if (f.awakenTicks > 0) {
     f.awakenTicks--;
+    // BLASTFORGE cost: the removed core drains 2 HP per second while Awakened (stops at 1 HP).
+    if (f.char === 2) f.hp = Math.max(1, f.hp - FORGE_DRAIN_PER_TICK);
     if (f.awakenTicks === 0) { ev.push({ type: 'awaken_end', fighter: i }); if (f.state === 'idle') f.stateTicks = 0; }
   }
   // Buffer new button presses
@@ -227,9 +257,10 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
   if ((f.buf & IN_BREAK) && f.meter >= BREAK_COST && (f.state === 'hit' || f.state === 'block')) {
     f.meter -= BREAK_COST; f.buf &= ~IN_BREAK;
     f.state = 'awaken'; f.stateTicks = 0; f.invuln = 34; f.attack = null; f.chainQueued = false; f.stun = 0;
-    f.burstKind = 'breaker'; f.hitMove = null;
-    o.state = 'hit'; o.stateTicks = 0; o.stun = 28; o.attack = null; o.chainQueued = false;
-    o.vx = (o.x >= f.x ? 1 : -1) * 8.5; o.invuln = 0; o.hitDone = false; o.hitMove = 'light3'; o.burstKind = null;
+    f.burstKind = 'breaker'; f.hitMove = null; f.airAttack = false;
+    const forge = f.char === 2;
+    o.state = 'hit'; o.stateTicks = 0; o.stun = forge ? 32 : 28; o.attack = null; o.chainQueued = false;
+    o.vx = (o.x >= f.x ? 1 : -1) * (forge ? 10.8 : 8.5); o.invuln = 0; o.hitDone = false; o.hitMove = 'light3'; o.burstKind = null; o.airAttack = false;
     ev.push({ type: 'breaker', attacker: i, target: 1 - i, x: (f.x + o.x) / 2, y: 1.2 });
     st.hitstop = 8;
     return;
@@ -238,34 +269,71 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
   const actionable = f.state === 'idle' || f.state === 'block';
   if (actionable) {
     f.facing = o.x >= f.x ? 1 : -1;
-    if ((f.buf & IN_AWAKEN) && f.meter >= AWAKEN_COST && f.awakenTicks <= 0) {
-      f.buf &= ~IN_AWAKEN; f.meter = 0; f.awakenTicks = AWAKEN_TICKS;
-      f.state = 'awaken'; f.stateTicks = 0; f.invuln = 34; f.attack = null; f.vx = 0; f.hitMove = null; f.burstKind = 'awaken'; clearBuffer(f);
-      // Awakening burst pushes the opponent away
-      const dir = o.x >= f.x ? 1 : -1;
-      if (o.rag) { /* leave them */ } else if (o.state !== 'block') { o.state = 'hit'; o.stateTicks = 0; o.stun = 22; o.vx = dir * 9.5; o.attack = null; o.hitMove = null; o.burstKind = null; }
-      else { o.x = clamp(o.x + dir * 1.3, -ARENA_HALF, ARENA_HALF); }
-      ev.push({ type: 'awaken', fighter: i });
-      st.hitstop = 10;
+    const grounded = f.y <= 0.001 && f.vy === 0;
+    if (grounded && (f.buf & IN_AWAKEN) && f.meter >= AWAKEN_COST && f.awakenTicks <= 0) {
+      if (f.char === 2 && f.hp < FORGE_AWAKEN_MIN_HP) {
+        // BLASTFORGE cannot Awaken below 15 HP.
+        f.buf &= ~IN_AWAKEN;
+      } else {
+        f.buf &= ~IN_AWAKEN; f.meter = 0; f.awakenTicks = awakenMaxTicks(f.char);
+        f.state = 'awaken'; f.stateTicks = 0; f.invuln = 34; f.attack = null; f.vx = 0; f.hitMove = null; f.burstKind = 'awaken'; clearBuffer(f);
+        // Awakening burst pushes the opponent away
+        const dir = o.x >= f.x ? 1 : -1;
+        if (o.rag) { /* leave them */ } else if (o.state !== 'block') { o.state = 'hit'; o.stateTicks = 0; o.stun = 22; o.vx = dir * 9.5; o.attack = null; o.hitMove = null; o.burstKind = null; o.airAttack = false; }
+        else { o.x = clamp(o.x + dir * 1.3, -ARENA_HALF, ARENA_HALF); }
+        ev.push({ type: 'awaken', fighter: i });
+        st.hitstop = 10;
+        return;
+      }
+    }
+    if (grounded) {
+      if (f.buf & IN_JUMP) {
+        // Shared jump control: Space for P1, ArrowUp for P2. One air-dash per jump.
+        f.buf &= ~IN_JUMP; f.state = 'idle'; f.stateTicks = 0; f.parryTicks = 0;
+        f.vy = 12.2; f.y = 0.02; f.airDashes = 1;
+        return;
+      }
+      if (f.buf & IN_DASH) {
+        if (f.dashCd <= 0) { f.buf &= ~IN_DASH; startDash(st, i, ev); return; }
+      }
+      if (f.buf & IN_HEAVY) { clearBuffer(f); startAttack(f, 'heavy'); return; }
+      if (f.buf & IN_LIGHT) { clearBuffer(f); startAttack(f, 'light1'); return; }
+      // block / movement
+      if (mask & IN_BLOCK) {
+        if (f.state !== 'block') { f.state = 'block'; f.stateTicks = 0; f.parryTicks = 10; }
+        f.vx = 0;
+      } else {
+        if (f.state === 'block') { f.state = 'idle'; f.stateTicks = 0; f.parryTicks = 0; }
+        const dir = ((mask & IN_RIGHT) ? 1 : 0) - ((mask & IN_LEFT) ? 1 : 0);
+        const maxSpeed = RUN_SPEED[f.char] * speedMul;
+        const target = dir * maxSpeed;
+        f.vx = lerp(f.vx, target, dir !== 0 ? 0.3 : 0.45);
+        f.x += f.vx * TICK;
+      }
       return;
     }
-    if (f.buf & IN_DASH) {
-      if (f.dashCd <= 0) { f.buf &= ~IN_DASH; startDash(st, i, ev); return; }
+    // ---- airborne (shared jump) ----
+    if (f.char === 2 && (f.buf & IN_HEAVY) && f.y > 0.3) {
+      // Falling gauntlet slam.
+      clearBuffer(f); f.state = 'airslam'; f.stateTicks = 0; f.attack = null; f.attackTicks = 0; f.hitDone = false; f.chainQueued = false; f.parryTicks = 0;
+      f.hitMove = null; f.burstKind = null; f.airAttack = false;
+      f.vy = -19; f.vx = f.facing * 3.0;
+      return;
     }
-    if (f.buf & IN_HEAVY) { clearBuffer(f); startAttack(f, 'heavy'); return; }
-    if (f.buf & IN_LIGHT) { clearBuffer(f); startAttack(f, 'light1'); return; }
-    // block / movement
-    if (mask & IN_BLOCK) {
-      if (f.state !== 'block') { f.state = 'block'; f.stateTicks = 0; f.parryTicks = 10; }
-      f.vx = 0;
-    } else {
-      if (f.state === 'block') { f.state = 'idle'; f.stateTicks = 0; f.parryTicks = 0; }
-      const dir = ((mask & IN_RIGHT) ? 1 : 0) - ((mask & IN_LEFT) ? 1 : 0);
-      const maxSpeed = (f.char === 0 ? 6.3 : 4.7) * speedMul;
-      const target = dir * maxSpeed;
-      f.vx = lerp(f.vx, target, dir !== 0 ? 0.3 : 0.45);
-      f.x += f.vx * TICK;
+    if (((f.buf & IN_AIR_DASH) || (f.buf & IN_DASH)) && f.airDashes > 0) {
+      // Shift (P1) or dash key (P2) in the air: one air-dash per jump.
+      f.buf &= ~(IN_DASH | IN_AIR_DASH); f.airDashes--;
+      f.state = 'dash'; f.stateTicks = 0; f.attack = null; f.hitMove = null; f.burstKind = null; f.parryTicks = 0; f.airAttack = false;
+      f.vy = 0; f.vx = f.facing * DASH_SPEED[f.char] * 0.9 * speedMul; f.invuln = Math.max(f.invuln, 5); f.dashCd = Math.max(f.dashCd, 8);
+      ev.push({ type: 'dash', attacker: i });
+      return;
     }
+    const dir = ((mask & IN_RIGHT) ? 1 : 0) - ((mask & IN_LEFT) ? 1 : 0);
+    const target = dir * RUN_SPEED[f.char] * speedMul * 0.72;
+    f.vx = lerp(f.vx, target, dir !== 0 ? 0.24 : 0.14);
+    f.x = clamp(f.x + f.vx * TICK, -ARENA_HALF, ARENA_HALF);
+    f.vy -= 34 * TICK; f.y += f.vy * TICK;
+    if (f.y <= 0) { f.y = 0; f.vy = 0; f.airDashes = 0; f.vx *= 0.5; }
     return;
   }
 
@@ -281,17 +349,36 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
     return;
   }
 
+  if (f.state === 'airslam') {
+    f.vy -= 42 * TICK; f.y += f.vy * TICK;
+    f.x = clamp(f.x + f.vx * TICK, -ARENA_HALF, ARENA_HALF);
+    if (f.y <= 0) {
+      f.y = 0; f.vy = 0; f.vx = 0; f.airDashes = 0;
+      f.state = 'attack'; f.attack = 'heavy'; f.airAttack = true;
+      const hm = MOVES[f.char].heavy;
+      f.attackTicks = hm.startup + hm.active - 2; f.stateTicks = 0; f.hitDone = false; f.chainQueued = false; f.buf = 0; f.bufTicks = 0;
+      ev.push({ type: 'jumpslam', attacker: i, x: f.x, y: 0 });
+    }
+    return;
+  }
+
   if (f.state === 'dash') {
-    if (f.buf & IN_LIGHT) { clearBuffer(f); startAttack(f, 'light1'); f.vx = 0; return; }
-    if (f.buf & IN_HEAVY) { clearBuffer(f); startAttack(f, 'heavy'); f.vx = 0; return; }
-    const dur = f.char === 0 ? 14 : 16;
-    if (f.stateTicks <= dur) {
-      const u = f.stateTicks / dur;
-      const sp = (f.char === 0 ? 25 : 20) * speedMul * (1 - u * 0.72);
+    const airDash = f.y > 0.001;
+    // BLASTFORGE cannot cancel the last 9 ticks of the dash (recovery is punishable).
+    const canCancel = !airDash && (f.char !== 2 || f.stateTicks <= 6);
+    if (f.buf & IN_LIGHT) { if (canCancel) { clearBuffer(f); startAttack(f, 'light1'); f.vx = 0; return; } }
+    if (f.buf & IN_HEAVY) { if (canCancel) { clearBuffer(f); startAttack(f, 'heavy'); f.vx = 0; return; } }
+    const dur = DASH_DUR[f.char], moveDur = DASH_MOVE[f.char];
+    if (f.stateTicks <= moveDur) {
+      const u = f.stateTicks / moveDur;
+      const decay = f.char === 2 ? 0.6 : 0.72;
+      const sp = DASH_SPEED[f.char] * speedMul * (1 - u * decay) * (airDash ? 0.9 : 1);
       f.vx = f.facing * sp;
       f.x = clamp(f.x + f.vx * TICK, -ARENA_HALF, ARENA_HALF);
+    } else {
+      f.vx = 0;
     }
-    if (f.stateTicks >= dur) { f.state = 'idle'; f.stateTicks = 0; f.vx = 0; }
+    if (f.stateTicks >= dur) { f.state = 'idle'; f.stateTicks = 0; f.vx = 0; if (airDash) f.vy = -3; }
     return;
   }
 
@@ -314,10 +401,16 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
     if (f.attackTicks === mv.startup) {
       ev.push({
         type: 'strike', attacker: i, move: mv.id, heavy: mv.heavy || mv.id === 'light3',
-        x: clamp(f.x + f.facing * mv.fxReach, -11, 11), y: f.char === 0 ? 1.3 : 1.12,
+        x: clamp(f.x + f.facing * mv.fxReach, -11, 11), y: f.char === 0 ? 1.3 : f.char === 1 ? 1.12 : 1.2,
       });
     }
     if (f.attackTicks === mv.startup + 1 && mv.heavy) {
+      if (f.char === 2 && !f.airAttack) {
+        // Molten ground slam leaves one burning patch (2 s); it is bigger while Awakened.
+        f.patchX = clamp(f.x + f.facing * 1.15, -ARENA_HALF, ARENA_HALF);
+        f.patchTicks = FORGE_PATCH_TICKS;
+        f.patchR = f.awakenTicks > 0 ? FORGE_PATCH_R_AW : FORGE_PATCH_R;
+      }
       ev.push({ type: 'heavy_impact', attacker: i });
     }
     const total = moveTotal(mv);
@@ -327,7 +420,7 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
       startAttack(f, nextMove);
     } else if (f.attackTicks >= total) {
       if (nextMove) { startAttack(f, nextMove); }
-      else { f.state = 'idle'; f.stateTicks = 0; f.attack = null; f.chainQueued = false; f.vx = 0; f.hitMove = null; }
+      else { f.state = 'idle'; f.stateTicks = 0; f.attack = null; f.chainQueued = false; f.vx = 0; f.hitMove = null; f.airAttack = false; }
     }
     // no extra movement from held input while attacking
     return;
@@ -337,7 +430,7 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
     f.vx *= 0.86;
     f.x = clamp(f.x + f.vx * TICK, -ARENA_HALF, ARENA_HALF);
     f.stun--;
-    if (f.stun <= 0) { f.state = 'idle'; f.stateTicks = 0; f.vx = 0; f.combo = 0; f.comboDmg = 0; f.hitMove = null; }
+    if (f.stun <= 0) { f.state = 'idle'; f.stateTicks = 0; f.vx = 0; f.combo = 0; f.comboDmg = 0; f.hitMove = null; f.airAttack = false; }
     return;
   }
 
@@ -382,7 +475,7 @@ function launchRagdoll(st: MatchState, targetIdx: number, dir: number, vx: numbe
   }
   t.rag = { joints: cloneJoints(j), vel, ticks: 0, settle: 0 };
   t.state = 'ragdoll'; t.stateTicks = 0; t.attack = null; t.attackTicks = 0; t.chainQueued = false; t.hitDone = false; t.hitMove = null; t.burstKind = null;
-  t.vx = vx; t.x = clamp(j.pelvis[0], -ARENA_HALF, ARENA_HALF); t.combo = 0; t.comboDmg = 0; t.parryTicks = 0;
+  t.vx = vx; t.x = clamp(j.pelvis[0], -ARENA_HALF, ARENA_HALF); t.combo = 0; t.comboDmg = 0; t.parryTicks = 0; t.airAttack = false; t.airDashes = 0;
   // turn target to face the attacker as they fly
   t.facing = (opp.x >= t.x ? 1 : -1) as 1 | -1;
   void ev;
@@ -456,8 +549,13 @@ function resolveAttack(st: MatchState, i: number, ev: SimEvent[]) {
   const f = st.f[i], t = st.f[1 - i];
   if (st.phase !== 'fight') return;
   if (f.state !== 'attack' || !f.attack || f.hitDone) return;
-  const mv = MOVES[f.char][f.attack];
-  if (f.attackTicks < mv.startup || f.attackTicks >= mv.startup + mv.active) return;
+  const jumpSlam = f.airAttack && f.attack === 'heavy';
+  const baseMv = MOVES[f.char][f.attack];
+  // Falling gauntlet slam: lighter than the ground slam, treated as a finisher-strength hit.
+  const mv: MoveDef = jumpSlam
+    ? { ...baseMv, id: 'light3', damage: 14, range: 2.45, hitStun: 26, push: 4.8, launch: false, launchVx: 0, launchVy: 0, heavy: false, fxReach: 2.0, active: 3, recovery: 20 }
+    : baseMv;
+  if (f.attackTicks < baseMv.startup || f.attackTicks >= baseMv.startup + baseMv.active) return;
   if (t.invuln > 0 || t.rag || t.hp <= 0) return;
   const awakened = isAwakened(f);
   const dxf = (t.x - f.x) * f.facing;
@@ -465,29 +563,39 @@ function resolveAttack(st: MatchState, i: number, ev: SimEvent[]) {
   const bonus = awakened ? (mv.heavy ? 0.5 : 0.15) : 0;
   let reach = mv.range + bonus;
   let ok = dxf >= -0.35 && dist <= reach;
-  // Cable's slam hits everything on the rooftop floor within its shock radius
-  if (mv.id === 'heavy' && f.char === 1) ok = dist <= reach + 0.75 && dxf >= -reach * 0.8;
-  // Rook tendril reaches far in front
-  if (mv.id === 'heavy' && f.char === 0) ok = dxf >= -0.2 && dxf <= reach && dist <= reach + 0.35;
+  if (!jumpSlam) {
+    // Cable's slam hits everything on the rooftop floor within its shock radius
+    if (mv.id === 'heavy' && f.char === 1) ok = dist <= reach + 0.75 && dxf >= -reach * 0.8;
+    // Rook tendril reaches far in front
+    if (mv.id === 'heavy' && f.char === 0) ok = dxf >= -0.2 && dxf <= reach && dist <= reach + 0.35;
+    // Blastforge's molten slam covers a wide floor shock in front and around the landing point
+    if (mv.id === 'heavy' && f.char === 2) ok = dist <= reach + 0.35 && dxf >= -reach * 0.45;
+  } else {
+    ok = dxf >= -0.45 && dist <= reach + 0.2;
+    if (t.y > 0.6) return; // the falling gauntlet only hits near the floor
+  }
   if (!ok) return;
   f.hitDone = true;
 
   const dir = f.facing;
-  const hx = t.x - dir * 0.25, hy = t.char === 0 ? 1.32 : 1.16, hz = 0.2;
+  const hx = t.x - dir * 0.25, hy = jumpSlam ? 0.5 : t.char === 0 ? 1.32 : t.char === 1 ? 1.16 : 1.22, hz = 0.2;
   const blocking = isBlocking(t) && (f.x - t.x) * t.facing > -0.2;
 
   // ---- Perfect parry ----
   if (blocking && t.parryTicks > 0) {
-    t.parryTicks = 0; t.meter = Math.min(AWAKEN_COST, t.meter + 18);
-    startHit(f, 36, -dir * 4.5, 'light3');
-    f.x = clamp(f.x - dir * 0.35, -ARENA_HALF, ARENA_HALF);
+    // BLASTFORGE's perfect parry is CORE FLARE: more push, more meter, a brief flame ring.
+    const coreFlare = t.char === 2;
+    t.parryTicks = 0; t.meter = Math.min(AWAKEN_COST, t.meter + (coreFlare ? 26 : 18));
+    startHit(f, coreFlare ? 38 : 36, -dir * (coreFlare ? 7.8 : 4.5), 'light3');
+    f.x = clamp(f.x - dir * (coreFlare ? 0.55 : 0.35), -ARENA_HALF, ARENA_HALF);
     ev.push({ type: 'parry', attacker: i, target: 1 - i, x: hx, y: hy });
     st.hitstop = 9;
     return;
   }
   // ---- Block ----
+  const vulnT = t.char === 2 && isAwakened(t) ? FORGE_VULN : 1;
   if (blocking) {
-    const dmg = Math.max(1, Math.round(mv.damage * (awakened ? 1.3 : 1) * 0.12));
+    const dmg = Math.max(1, Math.round(mv.damage * (awakened ? 1.3 : 1) * 0.12 * vulnT));
     t.hp = Math.max(0, t.hp - dmg);
     t.x = clamp(t.x + dir * (mv.heavy ? 0.9 : 0.38), -ARENA_HALF, ARENA_HALF);
     f.x = clamp(f.x - dir * 0.16, -ARENA_HALF, ARENA_HALF);
@@ -502,11 +610,11 @@ function resolveAttack(st: MatchState, i: number, ev: SimEvent[]) {
   // ---- Clean hit ----
   const comboBefore = t.combo;
   const scaling = Math.max(0.42, Math.pow(0.86, comboBefore));
-  const dmg = Math.max(2, Math.round(mv.damage * (awakened ? 1.3 : 1) * scaling));
+  const dmg = Math.max(2, Math.round(mv.damage * (awakened ? 1.3 : 1) * scaling * vulnT));
   t.hp = Math.max(0, t.hp - dmg);
   t.combo = comboBefore + 1; t.comboDmg += dmg;
   const stunAdd = awakened ? 3 : 0;
-  const weight = t.char === 1 ? 0.9 : 1.04;
+  const weight = t.char === 0 ? 1.04 : t.char === 1 ? 0.9 : 0.93;
   if (!isAwakened(f)) f.meter = Math.min(AWAKEN_COST, f.meter + dmg * 0.85);
   if (!isAwakened(t)) t.meter = Math.min(AWAKEN_COST, t.meter + dmg * 0.5);
   const pushVx = dir * mv.push * weight;
@@ -523,6 +631,25 @@ function resolveAttack(st: MatchState, i: number, ev: SimEvent[]) {
   } else {
     startHit(t, mv.hitStun + stunAdd, pushVx, mv.id);
     t.x = clamp(t.x + dir * (mv.id === 'light3' ? 0.4 : 0.05), -ARENA_HALF, ARENA_HALF);
+  }
+}
+
+// Burning patches left by BLASTFORGE's molten ground slam: one per fighter, 2 s, small ticks.
+function applyPatches(st: MatchState, ev: SimEvent[]) {
+  for (let i = 0; i < 2; i++) {
+    const owner = st.f[i], t = st.f[1 - i];
+    if (owner.patchTicks <= 0 || owner.patchX == null || t.hp <= 0 || t.rag) continue;
+    if (t.y > 0.06) continue;
+    if (Math.abs(t.x - owner.patchX) > owner.patchR) continue;
+    if (owner.patchTicks % FORGE_PATCH_TICK !== 0) continue;
+    const dmg = FORGE_PATCH_DMG;
+    t.hp = Math.max(0, t.hp - dmg);
+    ev.push({ type: 'burn', attacker: i, target: 1 - i, x: t.x, y: 0.25, dmg });
+    if (t.hp <= 0) {
+      const dir = t.x >= owner.x ? 1 : -1;
+      ko(st, i, 1 - i, dir, MOVES[owner.char].heavy, ev);
+      return;
+    }
   }
 }
 

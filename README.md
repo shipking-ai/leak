@@ -1,6 +1,6 @@
 # LEAK — Rooftop Protocol
 
-A 3D fighting game with free roaming on a bright city plaza. Round 6 moved the scene and both fighters to three.js (WebGL2): real rigged character models with skeletal animation clips, PBR lighting, sun shadows and bloom. All assets are served locally from `public/assets/` (Quaternius, CC0 1.0 — see Assets and licenses below). Every sound is synthesised in Web Audio.
+A 3D fighting game with free roaming on a bright city plaza. Round 6 moved the scene and both fighters to three.js (WebGL2): real rigged character models with skeletal animation clips, PBR lighting, sun shadows and bloom. Build 0.7 (round 9) adds a third playable fighter, **BLASTFORGE**, plus a character select screen and a shared jump / air-dash for every fighter. All assets are served locally from `public/assets/` (Quaternius, CC0 1.0 — see Assets and licenses below). Every sound is synthesised in Web Audio.
 
 - Live site (production): https://leak.freebuff.site (the old `leak-zpmxpz.freebuff.site` address redirects here)
 - Sites site ID: `ab3b0882-73a1-43dd-90ef-d1898899578a`
@@ -8,7 +8,7 @@ A 3D fighting game with free roaming on a bright city plaza. Round 6 moved the s
 
 ## Play
 
-Open the live URL on a laptop or a phone. Click/tap **PLAY // VS AI**, **ROAM // FREE WALK**, **LOCAL // 2P** or **ONLINE // 1V1**.
+Open the live URL on a laptop or a phone. Click/tap **PLAY // VS AI**, **ROAM // FREE WALK**, **LOCAL // 2P** or **ONLINE // 1V1**. VS AI, Local 2P and Roam open a character select panel where P1 and P2 pick ROOK, CABLE or BLASTFORGE (Roam shows the next opponent automatically). Online has its own fighter picker before opening or joining a room.
 
 ### Roam mode
 - `W` `A` `S` `D` or arrow keys walk, `Shift` sprints.
@@ -18,24 +18,25 @@ Open the live URL on a laptop or a phone. Click/tap **PLAY // VS AI**, **ROAM //
 
 In a fight, drag (mouse or touch) to orbit the camera around your own fighter and use the wheel or pinch to zoom. The camera follows behind your fighter with a soft spring.
 
-### Keyboard (P1 — ROOK)
+### Keyboard (P1 — every fighter)
 - `A` / `D` move
-- `S` block / parry (press just before a hit lands)
-- `J` or `Space` light attack (press 3 times for the light chain)
-- `K` heavy (ROOK: tendril launcher, CABLE: ground slam)
-- `L` or `Left Shift` dash (brief invulnerability)
+- `Space` jump (one air-dash per jump)
+- `S` block / parry (press just before a hit lands; BLASTFORGE's perfect parry is **Core Flare**)
+- `J` light attack (press 3 times for the light chain)
+- `K` heavy (ROOK: tendril launcher, CABLE: ground slam, BLASTFORGE: molten ground slam; in the air as BLASTFORGE: falling gauntlet slam)
+- `L` dash (brief invulnerability), `Left Shift` air-dash while airborne
 - `Q` Awakening (needs a full meter)
 - `E` combo breaker (costs 50 meter, escapes hitstun / block pressure)
 - `Esc` leave match, `Shift+M` mute
 
-### Keyboard (P2 — CABLE, local 2P)
-- Arrow keys move, `ArrowDown` block / parry
-- `1` light, `2` heavy, `3` dash, `4` Awakening, `5` breaker (top-row or numpad)
+### Keyboard (P2 — local 2P)
+- Arrow keys move, `ArrowUp` jump, `ArrowDown` block / parry
+- `1` light, `2` heavy, `3` dash (`3` in the air = air-dash), `4` Awakening, `5` breaker (top-row or numpad)
 
 ### Touch (phone)
-Left joystick moves. Right buttons: **LIGHT**, **HEAVY**, **DASH**, **BLOCK**, **AWAKEN**, **BREAK**.
+Left joystick moves. Right buttons: **LIGHT**, **HEAVY**, **DASH**, **BLOCK**, **AWAKEN**, **BREAK**. The six-button touch layout is unchanged; jump and air-dash are keyboard-only in this step.
 
-In online rooms both players use the P1 control set (WASD/JKL + touch). Host is ROOK, challenger is CABLE.
+In online rooms both players use the P1 control set (WASD/JKL + touch). Each player picks their own fighter when creating or joining; the host fights as P1 and the challenger as P2 (P2 BLASTFORGE uses the ice-blue core palette).
 
 ## Run locally
 
@@ -49,8 +50,9 @@ npm run build      # dist/client (Vite) + dist/worker/index.js (esbuild)
 The Vite dev server does not run the Cloudflare Worker, so `/api/*` is only available on a deployed environment. To exercise the referee locally you need Wrangler with a D1 binding; the live preview/production environments already have it.
 
 Useful scripts:
-- `npx esbuild scripts/simtest.ts --bundle --platform=node --format=esm --outfile=/tmp/simtest.mjs && node /tmp/simtest.mjs` — headless simulation smoke test (AI matches, chains, parry, breaker, Awakening, finisher, match flow).
+- `npx esbuild scripts/simtest.ts --bundle --platform=node --format=esm --outfile=/tmp/simtest.mjs && node /tmp/simtest.mjs` — headless simulation smoke test (AI matches, Rook/Cable regression chains, BLASTFORGE chain, burning patch, Awakening drain/gate/size, Core Flare, jump slam, dash tuning, breaker, timeout).
 - `node scripts/apitest.mjs https://leak-zpmxpz.freebuff.site` — referee API smoke test (create/join, authorised input, server-decided hit, bad-token and full-room rejection).
+- `node scripts/bfonline.mjs https://leak-zpmxpz-preview.freebuff.site` — online BLASTFORGE referee test (mirror picks, jump input bit, synced burning patch, burn ticks, Awakening drain on both clients).
 - `node scripts/bot.mjs https://leak-zpmxpz.freebuff.site <CODE> <seconds>` — joins a room as CABLE and plays through the public API.
 
 Debug URL parameters: `?dpr=0.5` fixes render scale, `?norender=1` skips rendering, `?touch=1` forces touch controls, `?stage=sky|inst|fx` renders partial scenes.
@@ -59,10 +61,10 @@ Debug URL parameters: `?dpr=0.5` fixes render scale, `?norender=1` skips renderi
 
 - `src/engine/renderer3d.ts` — `ThreeRenderer`: three.js scene with PBR materials, procedural sun/sky (`Sky`), PMREM environment, sun shadow map, instanced prop buckets, ground/facade textures, particles, ribbons and an `EffectComposer` chain (render → UnrealBloom → ACES output). Implements the shared `RenderAPI` (`src/engine/renderApi.ts`).
 - `src/engine/renderer.ts` — old raw WebGL2 renderer, kept for reference only; not imported by the running game.
-- `src/game/characters.ts` — `FighterStage`: loads the rigged base model, clones it for both fighters, dresses Rook and Cable with bone-attached accessories, and runs the animation state machine (cross-faded `AnimationMixer` clips plus per-move, per-fighter additive action layers for anticipation, release, follow-through, hit recoil, dash, breaker and Awakening).
+- `src/game/characters.ts` — `FighterStage`: loads the rigged base model, clones it for all six rigs (3 fighters × 2 sides), dresses Rook, Cable and Blastforge with bone-attached accessories, and runs the animation state machine (cross-faded `AnimationMixer` clips plus per-move, per-fighter additive action layers for anticipation, release, follow-through, hit recoil, dash, breaker and Awakening).
 - `src/orbit.ts` — `OrbitLook`: pointer/touch drag orbit, wheel/pinch zoom for roam and fight cameras.
 - `src/engine/math.ts` — vector/matrix helpers.
-- `src/sim.ts` — deterministic 60 Hz fight simulation shared by browser and Worker: state machine, light chain, dash, parry/block, combo breaker, Awakening, hitstop, heavy launch, ragdoll constraints, KO finisher, rounds and match end.
+- `src/sim.ts` — deterministic 60 Hz fight simulation shared by browser and Worker: state machine, light chain, dash, jump/air-dash, parry/block (Core Flare), combo breaker, Awakening (Blastforge drain/gate), burning patch, jump slam, hitstop, heavy launch, ragdoll constraints, KO finisher, rounds and match end.
 - `src/game/` — `moves.ts`, `characters.ts` (rigs + animation state machine + action layers), `fighterVisual.ts` (energy FX around the sim joints), `arena.ts` (arena dispatch + arena ring), `plaza.ts` (daytime plaza, roam district, breakable props, debris), `fx.ts` (per-move wind-up tells, release trails, impact effects, abilities and weather), `ai.ts` (AI controller). Old procedural fighter files (`rig.ts`, `rookMesh.ts`, `cableMesh.ts`, `skinRig.ts`, `meshkit.ts`) are unused and kept for reference.
 - `src/input.ts` — keyboard and touch joystick/buttons, edge presses.
 - `src/audio.ts` — Web Audio synth engine with named sound events, layered/mastered bus (reverb IR, saturation, limiter), `registerSample()` for future recordings.
@@ -76,6 +78,8 @@ Debug URL parameters: `?dpr=0.5` fixes render scale, `?norender=1` skips renderi
 ## Online notes
 
 Online 1v1 uses a server-authoritative referee in the Worker (D1 storage) because Freebuff Sites does not expose custom Durable Objects in this project. Both clients poll snapshots (~85 ms) and upload input changes; the referee steps the shared deterministic simulation, decides every hit, and returns events. Clients predict their own fighter locally by replaying buffered inputs from each new snapshot up to the predicted tick. The opponent is simulated from the referee snapshot and its last known held movement.
+
+BLASTFORGE online: the room stores each player's picked fighter (`chars: [p1, p2]`), and the input mask accepts the jump (`256`) and air-dash (`512`) bits. The burning patch (`patchX`, `patchTicks`, `patchR`), Awakening timer and HP drain are plain fields on the shared deterministic `FighterState`, so both clients receive them in the referee snapshot and the local FX reads the patch from state. Rematch in the same room keeps both picks. Snapshot timing still depends on polling: two clients reading a few milliseconds apart can show values from slightly different ticks, but the values follow the same deterministic rules (for example HP drain is always exactly tied to `awakenTicks`).
 
 Known gaps: polling (no WebSocket push), no online rematch button, no reconnect/resume after closing the tab, no ranked/matchmaking, and room state is capped by D1 write quota if many long online sessions run in one day.
 
@@ -93,6 +97,8 @@ Round 7 animation fix: round 6 shipped frozen clips because `scripts/assets/buil
 
 Round 8 attack detail pass (built for local 2P and shared by 1P and online): every move now has its own timing and its own additive action layer on top of the real skeletal clip. Startup / active / recovery ticks: ROOK `light1` 10/3/9, `light2` 12/3/10, `light3` 15/4/17, `heavy` 32/6/28; CABLE `light1` 12/4/12, `light2` 14/4/13, `light3` 18/5/20, `heavy` 40/6/32, each with its own forward step. ROOK's layer adds a lead-hand jab, rear cross, spinning lunge hook and two-hand tendril thrust; CABLE gets a heavy left hook, rising uppercut, two-arm shoulder charge and two-handed overhead slam. Each attack blends from guard into a held anticipation pose, snaps to the strike pose on the active tick, follows through, then returns to guard; the clip is still the base motion, with hit timing lined up to the same active tick. Breaker and Awakening have separate charge/burst/hold poses driven by real time so they play through hit-stop with the push. A new `strike` sim event fires on the active frame: FX adds a closing wind-up ring and gathering motes at attack start, a per-move release trail/beam/arc/ring plus an active-frame motion streak, and per-move contact detail (jab: tight snap burst, sparks and one crescent; cross: diagonal crescents, small ring and beam; lunge finisher: triple crescents, beam, floor ring, dust and chips; ROOK heavy: long beam, stacked shock dome, ink and floor crack; CABLE heavy: wide floor rings, short pillar, stone and crack). Breaker gets rings, dual beams, chips and the attacker's colour. Hit-stop is now 4/5/9/13 ticks by move; camera punch, shake and flash scale with the move. The target flashes briefly, plays `Hit_Chest` for jabs/crosses and the full `Hit_Knockback` clip for the lunge finisher and parries, with stronger recoil poses for CABLE; heavies still launch the ragdoll. The light-chain input buffer is now 18 ticks and a double-consume bug is fixed so rapid light presses always finish the 3-hit chain. The Awakening light pillar now rises behind the fighter and its particle count is lower so the pose stays visible. Captures: `shots/r8-local2p-*.png`.
 
+Round 9 / Build 0.7 — BLASTFORGE (fighter 3, step 1): added ONE new playable fighter without touching Rook/Cable moves, stats, animations or balance. `CharId = 0 | 1 | 2`, `MOVES[char][move]`, `CHAR_NAMES`, `CHAR_STATS`, `CHAR_TAGS`, `CHAR_DESCS`. BLASTFORGE is a tall armored combustion fighter built from the **same Quaternius `fighter_base.glb` body and the same 17 skeleton clips** as Rook/Cable (no new external model or animation pack was added; his armor is three.js geometry attached to the rig's bones: black/bronze segmented cuirass, plated arms/legs, skull-like pointed helmet with glowing eye slits, flame-hair cones, circular chest core regulator, gauntlets, heavy boots). His animation uses the existing clips plus a dedicated `BLASTFORGE_MOVES` additive pose set for the punch chain, slam, rocket dash, Core Flare/guard, hit and Awakening. **Moves:** Light `J` 3-hit flame punch chain (6 / 8 / 12, hit 3 short palm burst pushes back); Heavy `K` molten ground slam (slow 36-tick startup, 22 damage, burning cracked patch for 2 s that ticks 1.5 damage every 0.25 s; one patch at a time per fighter, replaced by a new slam; 2.5 radius while Awakened); Dash `L` / `Shift` in air rocket burst (4.42 m vs Rook 3.58 m; 24-tick dash vs Rook 14 / Cable 16, and attack cancels only open in the first 6 ticks, so a whiffed dash is punishable; one air-dash per jump); Block `S` normal guard with a molten-rock shield, perfect parry is **Core Flare** (flame ring, +26 meter, stronger push); Breaker `E` core shockwave (same 50 meter cost, wider knock-away); Jump `Space`/`ArrowUp`, and BLASTFORGE `K` in the air is a falling gauntlet slam (14 damage, small ground crack on landing, no burning patch). **Awakening `Q` — CORE REMOVED:** costs 100 meter, lasts about 8 s (480 ticks; Rook/Cable keep 720), only allowed at 15 HP or more. While active the removed core floats white-hot in front of his chest with phoenix flame wings and grown flame hair; damage is ×1.3, the heavy patch is larger, the dash leaves a burning ember trail (visual), he loses 2 HP per second (stops at 1 HP) and takes ×1.12 damage. The HUD pulses the HP bar red, counts the Awakening bar down and shows `CORE OUT Ns · -2 HP/S` (or `AWAKENING LOCKED · HP < 15`). On timeout HP still decides the round. **Select + modes:** character select overlay for VS AI (both sides), Local 2P (both sides, mirror match allowed), and Roam (walk the Plaza as BLASTFORGE, F/Enter fights the waiting opponent, who is Cable for Blastforge/Rook and Rook for Cable); online panel picker sends `{ char }` to `/api/rooms/create` and `/api/rooms/join`, and the room stores `chars: [p1, p2]` (old clients default to `[0, 1]`). **Mirror palette:** P2 BLASTFORGE swaps molten orange for an ice-blue core/hair/eye/guard palette and a blue HUD bar. **AI:** BLASTFORGE AI uses slams to control space with a cooldown and avoids placing a new patch while one is active, dashes in after knockdowns when the dash will not carry him into a wall, and only Awakens above 40 HP or when behind late in the round (and never under 15 HP); Rook/Cable AI branches are unchanged. **Shared controls:** Space is now jump for every fighter (was a duplicate light key) and Shift is air-dash (was a duplicate dash key); P2 `ArrowUp` jumps and `3` in the air is the air-dash. Rook/Cable moves, timings, damage, stats and animations are unchanged (verified by the Rook/Cable regression lines in `simtest.ts`). Assets used: `fighter_base.glb` + `clips.glb` (Quaternius, CC0, already in the repo); no new asset file and no new attack button, combo input or meter was added.
+
 ## Assets and licenses
 
 All models, textures and animation clips are stored in the repository under `public/assets/` and served from this site (no hotlinks). Source: Quaternius packs, released under **CC0 1.0 Universal (public domain)**. License texts are copied in `public/assets/licenses/`.
@@ -105,6 +111,7 @@ All models, textures and animation clips are stored in the repository under `pub
 - License files: `public/assets/licenses/Quaternius-Universal-Base-Characters-CC0.txt`, `public/assets/licenses/Quaternius-Universal-Animation-Library-CC0.txt`, `public/assets/licenses/Quaternius-Universal-Animation-Library-2-CC0.txt`.
 
 Final captures are in `shots/`:
+- Build 0.7 BLASTFORGE (960×600, preview build unless noted): `bf-menu.png` (1280×720 menu with all three fighter cards), `bf-select.png` (1280×720 VS AI character select, Blastforge mirror), `bf-closeup.png` (Blastforge P1 close-up), `bf-closeup-p2.png` (P2 mirror ice-blue core), `bf-patch-plaza.png` (molten slam burning patch on Plaza), `bf-patch-roof.png` (burning patch on Roof), `bf-awaken.png` (CORE REMOVED Awakening with drain HUD), `bf-online-panel.png` (online fighter picker)
 - Round 8 local 2P attack detail (960×600, live production): `r8-local2p-rook-jab-hit.png`, `r8-local2p-cable-jab-hit.png`, `r8-local2p-rook-light3-hit.png`, `r8-local2p-cable-heavy-wind.png`, `r8-local2p-cable-heavy-hit.png`, `r8-local2p-rook-heavy-hit.png`, `r8-local2p-rook-breaker.png`, `r8-local2p-cable-breaker.png`, `r8-local2p-rook-awaken.png`, `r8-local2p-cable-awaken.png`
 - Round 7 fight strip (one heavy hit, 960×600): `r7-fight-1-idle.png`, `r7-fight-2-windup.png`, `r7-fight-3-contact.png`, `r7-fight-4-knockback.png`, `r7-fight-5-getup.png`
 - Round 7 menu and mobile: `r7-menu-1440.png`, `r7-fight-390.png`

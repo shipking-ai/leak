@@ -1,13 +1,16 @@
 // Keyboard and touch controls. Produces 8-bit input masks per fixed simulation tick.
-import { IN_AWAKEN, IN_BLOCK, IN_BREAK, IN_DASH, IN_HEAVY, IN_LEFT, IN_LIGHT, IN_RIGHT } from './sim';
+import { IN_AIR_DASH, IN_AWAKEN, IN_BLOCK, IN_BREAK, IN_DASH, IN_HEAVY, IN_JUMP, IN_LEFT, IN_LIGHT, IN_RIGHT } from './sim';
 
+// Shared controls for every fighter: A/D move, Space jump, J light, K heavy, L dash,
+// Shift air-dash, S block/parry, Q Awaken, E breaker. P2 mirrors on arrows + 1/2/3/4/5
+// (ArrowUp jumps; 3 in the air is the once-per-jump air-dash).
 const P1_BINDINGS: Record<string, number> = {
   KeyA: IN_LEFT, KeyD: IN_RIGHT, KeyS: IN_BLOCK,
-  KeyJ: IN_LIGHT, Space: IN_LIGHT, KeyK: IN_HEAVY, KeyL: IN_DASH, ShiftLeft: IN_DASH,
+  KeyJ: IN_LIGHT, Space: IN_JUMP, KeyK: IN_HEAVY, KeyL: IN_DASH, ShiftLeft: IN_AIR_DASH, ShiftRight: IN_AIR_DASH,
   KeyQ: IN_AWAKEN, KeyE: IN_BREAK,
 };
 const P2_BINDINGS: Record<string, number> = {
-  ArrowLeft: IN_LEFT, ArrowRight: IN_RIGHT, ArrowDown: IN_BLOCK,
+  ArrowLeft: IN_LEFT, ArrowRight: IN_RIGHT, ArrowDown: IN_BLOCK, ArrowUp: IN_JUMP,
   Digit1: IN_LIGHT, Numpad1: IN_LIGHT, Digit2: IN_HEAVY, Numpad2: IN_HEAVY,
   Digit3: IN_DASH, Numpad3: IN_DASH, Digit4: IN_AWAKEN, Numpad4: IN_AWAKEN,
   Digit5: IN_BREAK, Numpad5: IN_BREAK, Numpad0: IN_AWAKEN, Enter: IN_BREAK,

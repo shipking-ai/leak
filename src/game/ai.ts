@@ -12,10 +12,12 @@ const LEVELS: AIParams[] = [
 
 export class AIController {
   params: AIParams;
+  private forgeHeavyCd = 0;
   constructor(level = 1) { this.params = LEVELS[level] ?? LEVELS[1]; }
 
   think(st: MatchState, meIdx: number): number {
     if (st.phase !== 'fight') return 0;
+    if (this.forgeHeavyCd > 0) this.forgeHeavyCd--;
     const me = st.f[meIdx], opp = st.f[1 - meIdx];
     const p = this.params;
     if (me.rag || me.state === 'getup') return 0;
@@ -27,9 +29,14 @@ export class AIController {
     // Escape long combos with a breaker when meter allows.
     if (me.state === 'hit' && me.meter >= 50 && me.combo >= 1 && Math.random() < p.breaker * 0.045) return IN_BREAK;
 
-    // Awakening when it is safe.
+    // Awakening when it is safe. Blastforge only Awakens above 40 HP, or late in the round when behind.
     if (me.meter >= 100 && me.awakenTicks <= 0 && (me.state === 'idle' || me.state === 'block')) {
-      if (dist > 1.8 || Math.random() < 0.05) return IN_AWAKEN;
+      let okAw = true;
+      if (me.char === 2) {
+        const losingLate = st.timer < 900 && me.hp < opp.hp;
+        okAw = me.hp >= 15 && (me.hp > 40 || losingLate);
+      }
+      if (okAw && (dist > 1.8 || Math.random() < 0.05)) return IN_AWAKEN;
     }
 
     const oppMove = opp.attack ? MOVES[opp.char][opp.attack] : null;
@@ -52,7 +59,25 @@ export class AIController {
     }
 
     if (me.state === 'idle' || me.state === 'block') {
-      const pref = me.char === 0 ? 1.82 : 1.78;
+      const pref = me.char === 0 ? 1.82 : me.char === 1 ? 1.78 : 2.0;
+      if (me.char === 2) {
+        // BLASTFORGE AI: slam to control space (never spam patches), dash in after a knockdown,
+        // and never dash when the burst would carry him into the arena wall.
+        const oppDown = opp.state === 'ragdoll' || opp.state === 'getup';
+        const sign = dx >= 0 ? 1 : -1;
+        const safeDash = Math.abs(me.x + sign * 4.4) < 9.3;
+        if (oppDown && dist > 2.2 && me.dashCd <= 0 && safeDash && Math.random() < 0.18) return dir | IN_DASH;
+        const canSlam = me.patchTicks <= 24 && this.forgeHeavyCd <= 0;
+        if (canSlam && dist >= 1.45 && dist <= 3.25 && Math.random() < p.special * 1.35) {
+          this.forgeHeavyCd = 160;
+          return IN_HEAVY;
+        }
+        if (dist > 3.0 && me.dashCd <= 0 && safeDash && (opp.state === 'idle' || opp.state === 'attack') && Math.random() < p.dash * 1.5) return dir | IN_DASH;
+        if (dist <= 2.05 && Math.random() < p.aggro) return IN_LIGHT;
+        if (dist < 1.2 && Math.random() < 0.08) return back;
+        if (dist > pref + 0.1 && Math.random() < 0.7) return dir;
+        return 0;
+      }
       // Punish whiffs and hit opponents with fast follow-ups.
       if (dist > pref + 0.25) {
         if (dist > 3.2 && me.dashCd <= 0 && Math.random() < p.dash && (opp.state === 'idle' || opp.state === 'attack')) return dir | IN_DASH;

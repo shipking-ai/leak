@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MatchState, FighterState } from '../sim';
-import { MOVES, moveTotal, MoveId } from './moves';
+import { CharId, MOVES, moveTotal, MoveId } from './moves';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -83,16 +83,41 @@ const CABLE_MOVES: Record<MoveId, MovePoseSet> = {
     follow: { spine_01: [14, 0, 0], spine_02: [13, 0, 0], spine_03: [9, 0, 0], Head: [-8, 0, 0], upperarm_l: [5, 0, -6], lowerarm_l: [-10, 0, 0], upperarm_r: [5, 0, 6], lowerarm_r: [-10, 0, 0], thigh_l: [-18, 0, 0], calf_l: [26, 0, 0], thigh_r: [-18, 0, 0], calf_r: [26, 0, 0] },
   },
 };
-const MOVE_POSES: [Record<MoveId, MovePoseSet>, Record<MoveId, MovePoseSet>] = [ROOK_MOVES, CABLE_MOVES];
+// ---- BLASTFORGE: flame straight, rising hook, double palm burst, two-handed molten ground slam ----
+const BLASTFORGE_MOVES: Record<MoveId, MovePoseSet> = {
+  light1: {
+    wind: { spine_01: [4, -10, 0], spine_02: [5, -13, 0], spine_03: [4, -13, 0], Head: [0, 16, 0], upperarm_r: [22, 0, -8], lowerarm_r: [-70, 0, 0], upperarm_l: [-28, 0, 10], lowerarm_l: [-78, 0, 0], thigh_r: [-8, 0, 0], calf_r: [10, 0, 0], thigh_l: [6, 0, 0] },
+    hit: { spine_01: [10, 12, 0], spine_02: [10, 15, 0], spine_03: [8, 15, 0], Head: [-4, -10, 0], upperarm_r: [-42, 0, 12], lowerarm_r: [10, 0, 0], upperarm_l: [18, 0, 0], lowerarm_l: [-35, 0, 0], thigh_r: [-14, 0, 0], calf_r: [12, 0, 0], thigh_l: [10, 0, 0] },
+    follow: { spine_01: [6, 6, 0], spine_02: [6, 8, 0], spine_03: [5, 8, 0], Head: [-2, -5, 0], upperarm_r: [-22, 0, 6], lowerarm_r: [-20, 0, 0], upperarm_l: [5, 0, 0], lowerarm_l: [-45, 0, 0] },
+  },
+  light2: {
+    wind: { spine_01: [6, 12, 0], spine_02: [7, 15, 0], spine_03: [5, 15, 0], Head: [0, -18, 0], upperarm_l: [15, 0, 28], lowerarm_l: [-58, 0, 0], upperarm_r: [-28, 0, -10], lowerarm_r: [-72, 0, 0], thigh_l: [-10, 0, 0], calf_l: [16, 0, 0], thigh_r: [-8, 0, 0] },
+    hit: { spine_01: [-4, -14, 0], spine_02: [-6, -18, 0], spine_03: [-5, -18, 0], Head: [-6, 14, 0], upperarm_l: [-62, 0, -18], lowerarm_l: [-40, 0, 0], upperarm_r: [14, 0, 0], lowerarm_r: [-42, 0, 0], thigh_l: [-10, 0, 0], calf_l: [14, 0, 0], thigh_r: [8, 0, 0] },
+    follow: { spine_01: [-1, -8, 0], spine_02: [-2, -10, 0], spine_03: [-2, -10, 0], Head: [-3, 8, 0], upperarm_l: [-38, 0, -10], lowerarm_l: [-46, 0, 0], upperarm_r: [5, 0, 0], lowerarm_r: [-50, 0, 0] },
+  },
+  light3: {
+    wind: { spine_01: [-10, 0, 0], spine_02: [-10, 0, 0], Head: [6, 0, 0], upperarm_l: [28, 0, 22], lowerarm_l: [-90, 0, 0], upperarm_r: [28, 0, -22], lowerarm_r: [-90, 0, 0], thigh_l: [-18, 0, 0], calf_l: [28, 0, 0], thigh_r: [-18, 0, 0], calf_r: [28, 0, 0] },
+    hit: { spine_01: [16, 0, 0], spine_02: [14, 0, 0], Head: [-8, 0, 0], upperarm_l: [-58, 0, -6], lowerarm_l: [-8, 0, 0], upperarm_r: [-58, 0, 6], lowerarm_r: [-8, 0, 0], thigh_l: [-22, 0, 0], calf_l: [30, 0, 0], thigh_r: [16, 0, 0] },
+    follow: { spine_01: [8, 0, 0], spine_02: [7, 0, 0], Head: [-4, 0, 0], upperarm_l: [-30, 0, -4], lowerarm_l: [-15, 0, 0], upperarm_r: [-30, 0, 4], lowerarm_r: [-15, 0, 0], thigh_l: [-12, 0, 0], calf_l: [16, 0, 0], thigh_r: [8, 0, 0] },
+  },
+  heavy: {
+    wind: { spine_01: [-16, 0, 0], spine_02: [-16, 0, 0], spine_03: [-12, 0, 0], Head: [12, 0, 0], upperarm_l: [-105, 0, 12], lowerarm_l: [-20, 0, 0], upperarm_r: [-105, 0, -12], lowerarm_r: [-20, 0, 0], thigh_l: [-24, 0, 0], calf_l: [38, 0, 0], thigh_r: [-24, 0, 0], calf_r: [38, 0, 0] },
+    hit: { spine_01: [28, 0, 0], spine_02: [26, 0, 0], spine_03: [18, 0, 0], Head: [-16, 0, 0], upperarm_l: [-10, 0, -8], lowerarm_l: [8, 0, 0], upperarm_r: [-10, 0, 8], lowerarm_r: [8, 0, 0], thigh_l: [-34, 0, 0], calf_l: [48, 0, 0], thigh_r: [-34, 0, 0], calf_r: [48, 0, 0] },
+    follow: { spine_01: [16, 0, 0], spine_02: [15, 0, 0], spine_03: [10, 0, 0], Head: [-10, 0, 0], upperarm_l: [5, 0, -6], lowerarm_l: [-10, 0, 0], upperarm_r: [5, 0, 6], lowerarm_r: [-10, 0, 0], thigh_l: [-20, 0, 0], calf_l: [30, 0, 0], thigh_r: [-20, 0, 0], calf_r: [30, 0, 0] },
+  },
+};
+const MOVE_POSES: [Record<MoveId, MovePoseSet>, Record<MoveId, MovePoseSet>, Record<MoveId, MovePoseSet>] = [ROOK_MOVES, CABLE_MOVES, BLASTFORGE_MOVES];
 const EMPTY_POSE: Pose = {};
 
-const DASH_POSES: [Pose, Pose] = [
+const DASH_POSES: [Pose, Pose, Pose] = [
   { spine_01: [22, 0, 0], spine_02: [18, 0, 0], spine_03: [14, 0, 0], Head: [-18, 0, 0], upperarm_l: [25, 0, 18], lowerarm_l: [15, 0, 0], upperarm_r: [25, 0, -18], lowerarm_r: [15, 0, 0], thigh_l: [-35, 0, 0], calf_l: [40, 0, 0], thigh_r: [25, 0, 0], calf_r: [15, 0, 0] },
   { spine_01: [14, 0, 0], spine_02: [12, 0, 0], spine_03: [10, 0, 0], Head: [-12, 0, 0], upperarm_l: [-20, 0, 10], lowerarm_l: [-60, 0, 0], upperarm_r: [-28, 0, 10], lowerarm_r: [-60, 0, 0], thigh_l: [-25, 0, 0], calf_l: [30, 0, 0], thigh_r: [18, 0, 0] },
+  // BLASTFORGE: rocket burst, torso forward, arms swept back
+  { spine_01: [30, 0, 0], spine_02: [24, 0, 0], spine_03: [16, 0, 0], Head: [-20, 0, 0], upperarm_l: [35, 0, 22], lowerarm_l: [-15, 0, 0], upperarm_r: [35, 0, -22], lowerarm_r: [-15, 0, 0], thigh_l: [-40, 0, 0], calf_l: [45, 0, 0], thigh_r: [30, 0, 0], calf_r: [20, 0, 0] },
 ];
 
 interface SpecialSet { charge: Pose; burst: Pose; hold: Pose; }
-const SPECIAL_POSES: [{ awaken: SpecialSet; breaker: SpecialSet }, { awaken: SpecialSet; breaker: SpecialSet }] = [
+const SPECIAL_POSES: [{ awaken: SpecialSet; breaker: SpecialSet }, { awaken: SpecialSet; breaker: SpecialSet }, { awaken: SpecialSet; breaker: SpecialSet }] = [
   {
     awaken: {
       charge: { spine_01: [16, 0, 0], spine_02: [12, 0, 0], Head: [8, 0, 0], upperarm_l: [-25, 0, -20], lowerarm_l: [-95, 0, 0], upperarm_r: [-25, 0, 20], lowerarm_r: [-95, 0, 0], thigh_l: [-18, 0, 0], calf_l: [28, 0, 0], thigh_r: [-18, 0, 0], calf_r: [28, 0, 0] },
@@ -117,9 +142,22 @@ const SPECIAL_POSES: [{ awaken: SpecialSet; breaker: SpecialSet }, { awaken: Spe
       hold: { spine_01: [-4, 0, 0], upperarm_l: [-10, 0, 32], lowerarm_l: [-10, 0, 0], upperarm_r: [-10, 0, -32], lowerarm_r: [-10, 0, 0], thigh_l: [-4, 0, 0], calf_l: [6, 0, 0], thigh_r: [-4, 0, 0], calf_r: [6, 0, 0] },
     },
   },
+  {
+    // BLASTFORGE CORE REMOVED: clutch the chest core, rip it out, hold it floating in front.
+    awaken: {
+      charge: { spine_01: [18, 0, 0], spine_02: [14, 0, 0], Head: [10, 0, 0], upperarm_l: [-45, 0, -25], lowerarm_l: [-105, 0, 0], upperarm_r: [-45, 0, 25], lowerarm_r: [-105, 0, 0], thigh_l: [-20, 0, 0], calf_l: [32, 0, 0], thigh_r: [-20, 0, 0], calf_r: [32, 0, 0] },
+      burst: { spine_01: [-16, 0, 0], spine_02: [-12, 0, 0], Head: [-12, 0, 0], upperarm_l: [-70, 0, -20], lowerarm_l: [-55, 0, 0], upperarm_r: [-70, 0, 20], lowerarm_r: [-55, 0, 0], thigh_l: [-12, 0, 0], calf_l: [16, 0, 0], thigh_r: [-12, 0, 0], calf_r: [16, 0, 0] },
+      hold: { spine_01: [-6, 0, 0], Head: [-4, 0, 0], upperarm_l: [-58, 0, -26], lowerarm_l: [-66, 0, 0], upperarm_r: [12, 0, -24], lowerarm_r: [-30, 0, 0], thigh_l: [-8, 0, 0], calf_l: [12, 0, 0], thigh_r: [-8, 0, 0], calf_r: [12, 0, 0] },
+    },
+    breaker: {
+      charge: { spine_01: [14, 0, 0], Head: [4, 0, 0], upperarm_l: [-35, 0, 30], lowerarm_l: [-95, 0, 0], upperarm_r: [-35, 0, -30], lowerarm_r: [-95, 0, 0], thigh_l: [-20, 0, 0], calf_l: [32, 0, 0], thigh_r: [-20, 0, 0], calf_r: [32, 0, 0] },
+      burst: { spine_01: [-14, 0, 0], spine_02: [-10, 0, 0], Head: [-10, 0, 0], upperarm_l: [-20, 0, 62], lowerarm_l: [-5, 0, 0], upperarm_r: [-20, 0, -62], lowerarm_r: [-5, 0, 0], thigh_l: [-8, 0, 0], calf_l: [10, 0, 0], thigh_r: [-8, 0, 0], calf_r: [10, 0, 0] },
+      hold: { spine_01: [-6, 0, 0], Head: [-4, 0, 0], upperarm_l: [-6, 0, 40], lowerarm_l: [-10, 0, 0], upperarm_r: [-6, 0, -40], lowerarm_r: [-10, 0, 0], thigh_l: [-4, 0, 0], calf_l: [6, 0, 0], thigh_r: [-4, 0, 0], calf_r: [6, 0, 0] },
+    },
+  },
 ];
 
-const HIT_POSES: [Record<MoveId, Pose>, Record<MoveId, Pose>] = [
+const HIT_POSES: [Record<MoveId, Pose>, Record<MoveId, Pose>, Record<MoveId, Pose>] = [
   {
     light1: { spine_01: [-8, 0, 4], spine_02: [-10, 0, 0], spine_03: [-8, 0, 0], Head: [12, 0, -4], upperarm_l: [-12, 0, 14], lowerarm_l: [-35, 0, 0], upperarm_r: [-12, 0, -14], lowerarm_r: [-35, 0, 0] },
     light2: { spine_01: [-12, 6, 0], spine_02: [-14, 10, 0], spine_03: [-10, 12, 0], Head: [14, -12, 0], upperarm_l: [-16, 0, 20], lowerarm_l: [-30, 0, 0], upperarm_r: [-8, 0, -14], lowerarm_r: [-45, 0, 0], thigh_r: [10, 0, 0] },
@@ -132,6 +170,13 @@ const HIT_POSES: [Record<MoveId, Pose>, Record<MoveId, Pose>] = [
     light3: { spine_01: [-24, -9, 0], spine_02: [-28, -13, 0], spine_03: [-21, -15, 0], Head: [21, 13, 0], upperarm_l: [-28, 0, 34], lowerarm_l: [-30, 0, 0], upperarm_r: [-21, 0, -30], lowerarm_r: [-30, 0, 0], thigh_l: [-14, 0, 0], calf_l: [20, 0, 0], thigh_r: [26, 0, 0], calf_r: [12, 0, 0] },
     heavy: { spine_01: [-22, 0, 0], spine_02: [-24, 0, 0], Head: [19, 0, 0], upperarm_l: [-24, 0, 30], upperarm_r: [-24, 0, -30] },
   },
+  {
+    // BLASTFORGE: heavy recoil so hits on the armored frame still read clearly.
+    light1: { spine_01: [-12, 0, 5], spine_02: [-14, 0, 0], spine_03: [-11, 0, 0], Head: [15, 0, -5], upperarm_l: [-16, 0, 18], lowerarm_l: [-36, 0, 0], upperarm_r: [-16, 0, -18], lowerarm_r: [-36, 0, 0], thigh_r: [8, 0, 0], calf_r: [6, 0, 0] },
+    light2: { spine_01: [-16, 8, 0], spine_02: [-18, 12, 0], spine_03: [-13, 14, 0], Head: [18, -14, 0], upperarm_l: [-20, 0, 24], lowerarm_l: [-30, 0, 0], upperarm_r: [-10, 0, -18], lowerarm_r: [-45, 0, 0], thigh_r: [14, 0, 0], calf_r: [10, 0, 0] },
+    light3: { spine_01: [-27, -10, 0], spine_02: [-31, -14, 0], spine_03: [-23, -16, 0], Head: [23, 14, 0], upperarm_l: [-31, 0, 38], lowerarm_l: [-30, 0, 0], upperarm_r: [-23, 0, -33], lowerarm_r: [-30, 0, 0], thigh_l: [-16, 0, 0], calf_l: [22, 0, 0], thigh_r: [29, 0, 0], calf_r: [14, 0, 0] },
+    heavy: { spine_01: [-25, 0, 0], spine_02: [-27, 0, 0], Head: [21, 0, 0], upperarm_l: [-27, 0, 34], upperarm_r: [-27, 0, -34], thigh_l: [-10, 0, 0], calf_l: [14, 0, 0], thigh_r: [18, 0, 0], calf_r: [8, 0, 0] },
+  },
 ];
 
 class FighterRig {
@@ -140,7 +185,9 @@ class FighterRig {
   mixer: THREE.AnimationMixer;
   actions: Record<string, THREE.AnimationAction> = {};
   currentKey = ''; currentName = ''; current: THREE.AnimationAction | null = null;
-  char: 0 | 1;
+  char: CharId;
+  side: 0 | 1;
+  private hair: THREE.Object3D | null = null;
   baseEmissive: { m: THREE.MeshStandardMaterial; base: number }[] = [];
   awakenGlow = 0;
   // smooth turning toward the target yaw (never snaps between facings)
@@ -161,11 +208,12 @@ class FighterRig {
   private _dm = new THREE.Quaternion(); private _dp = new THREE.Quaternion(); private _qa = new THREE.Quaternion(); private _qb = new THREE.Quaternion();
   private _flashCol = new THREE.Color(1.0, 0.93, 0.88);
 
-  constructor(char: 0 | 1, model: THREE.Object3D, clips: Record<string, THREE.AnimationClip>) {
-    this.char = char; this.clips = clips;
+  constructor(char: CharId, side: 0 | 1, model: THREE.Object3D, clips: Record<string, THREE.AnimationClip>) {
+    this.char = char; this.side = side; this.clips = clips;
     this.root.add(model);
-    this.root.scale.setScalar(char === 0 ? 0.94 : 1.12);
-    this.root.scale.y = char === 0 ? 1.0 : 1.04;
+    this.root.scale.setScalar(char === 0 ? 0.94 : char === 1 ? 1.12 : 1.07);
+    this.root.scale.y = char === 0 ? 1.0 : char === 1 ? 1.04 : 1.07;
+    this.hair = model.getObjectByName('blastHair') ?? null;
     this.mixer = new THREE.AnimationMixer(model);
     for (const [name, clip] of Object.entries(clips)) {
       // skip anything that could hold the rest pose
@@ -187,6 +235,14 @@ class FighterRig {
   }
 
   faceYaw(target: number) { this.yawTarget = target; }
+
+  /** Clear animation memory when this rig goes off screen, so it starts fresh when picked again. */
+  resetDisplay() {
+    this.currentKey = ''; this.currentName = ''; this.current = null;
+    this.atk = null; this.hitAnim = null; this.special = null; this.specialT = 0; this.dashTicks = 0; this.hitGlow = 0;
+    this.ragdoll = false; this.sway = 0; this.swayTarget = 0; this.prevState = ''; this.prevTicks = 0;
+    for (const a of Object.values(this.actions)) a.stop();
+  }
 
   play(name: string, o: PlayOpts = {}) {
     const clip = this.clips[name];
@@ -311,6 +367,11 @@ class FighterRig {
       this.clock += dt;
       if (this.special) this.specialT += dt; else this.specialT = 0;
       this.mixer.update(dt);
+      if (this.hair) {
+        // flame hair grows while the core is out
+        const k = this.awakenGlow;
+        this.hair.scale.set(1.04 + k * 0.22, 1 + k * 0.7, 1.04 + k * 0.22);
+      }
       let d = this.yawTarget - this.yaw;
       while (d > Math.PI) d -= Math.PI * 2;
       while (d < -Math.PI) d += Math.PI * 2;
@@ -338,7 +399,7 @@ class FighterRig {
   }
 }
 
-function attachToBone(root: THREE.Object3D, boneName: string, mesh: THREE.Mesh, worldPos: THREE.Vector3, euler?: THREE.Euler) {
+function attachToBone(root: THREE.Object3D, boneName: string, mesh: THREE.Object3D, worldPos: THREE.Vector3, euler?: THREE.Euler) {
   const bone = root.getObjectByName(boneName);
   if (!bone) return;
   root.add(mesh);
@@ -449,15 +510,127 @@ function dressCable(root: THREE.Object3D) {
   attachToBone(root, 'pelvis', belt, belt.position.clone(), belt.rotation.clone());
 }
 
+// BLASTFORGE — combustion-powered armored fighter. Built on the same Quaternius base body and
+// clips as Rook/Cable, dressed with black/bronze segmented armor, a skull-like pointed helmet,
+// flame hair, a glowing molten chest core, heavy gauntlets and boots. P2 (side 1) swaps molten
+// orange for an ice-blue core/hair palette so mirror matches stay readable.
+function dressBlastforge(root: THREE.Object3D, side: 0 | 1) {
+  root.updateMatrixWorld(true);
+  const P = (name: string) => { const b = root.getObjectByName(name); const v = new THREE.Vector3(); if (b) b.getWorldPosition(v); return v; };
+  const head = P('Head'), neck = P('neck_01'), spine = P('spine_03'), pelvis = P('pelvis');
+  const blue = side === 1;
+  const coreEm = blue ? 0x3a9bff : 0xff6a1a;
+  const dimEm = blue ? 0x2a78ff : 0xe0440a;
+  const hairEm = blue ? 0x4ab0ff : 0xff7a22;
+  const hairHi = blue ? 0xc8ecff : 0xffe07a;
+  const armor = std(0x2a211c, 0.46, 0.62);
+  const dark = std(0x141114, 0.5, 0.55);
+  const bronze = std(0x8a5a2c, 0.36, 0.8);
+  const molten = glowMat(0x2a0d04, coreEm, 2.8);
+  const moltenDim = glowMat(0x1c0803, dimEm, 1.7);
+  const ember = glowMat(0x351203, hairEm, 2.6);
+  const emberHot = glowMat(0x4a2506, hairHi, 3.0);
+  const put = (bone: string, geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.scale.set(sx, sy, sz);
+    attachToBone(root, bone, m, new THREE.Vector3(x, y, z), new THREE.Euler(rx, ry, rz));
+    m.scale.set(sx, sy, sz);
+    return m;
+  };
+  // ---- skull-like pointed helmet with glowing eye slits ----
+  put('Head', new THREE.SphereGeometry(0.185, 16, 12), dark, head.x, head.y + 0.115, head.z - 0.008, 0, 0, 0, 1.04, 1.08, 1.1);
+  put('Head', new THREE.BoxGeometry(0.21, 0.17, 0.09), armor, head.x, head.y + 0.08, head.z + 0.105);
+  put('Head', new THREE.BoxGeometry(0.235, 0.036, 0.06), bronze, head.x, head.y + 0.157, head.z + 0.125);
+  for (const s of [-1, 1]) {
+    put('Head', new THREE.BoxGeometry(0.045, 0.155, 0.115), armor, head.x + s * 0.105, head.y + 0.04, head.z + 0.055);
+    put('Head', new THREE.BoxGeometry(0.062, 0.026, 0.022), molten, head.x + s * 0.052, head.y + 0.108, head.z + 0.153);
+    // cheek fin + swept horn of the skull crest
+    put('Head', new THREE.ConeGeometry(0.045, 0.16, 5), bronze, head.x + s * 0.135, head.y + 0.18, head.z - 0.02, -0.3, 0, -s * 0.55);
+  }
+  put('Head', new THREE.BoxGeometry(0.13, 0.07, 0.075), bronze, head.x, head.y - 0.02, head.z + 0.105);
+  put('Head', new THREE.BoxGeometry(0.03, 0.11, 0.038), bronze, head.x, head.y + 0.06, head.z + 0.155);
+  put('Head', new THREE.ConeGeometry(0.088, 0.32, 6), armor, head.x, head.y + 0.3, head.z - 0.05, -0.28);
+  put('Head', new THREE.ConeGeometry(0.042, 0.16, 6), bronze, head.x, head.y + 0.45, head.z - 0.12, -0.55);
+  // flame hair: a bone-attached group so the rig can grow it during Awakening
+  const hair = new THREE.Group(); hair.name = 'blastHair';
+  const plumes: [number, number, number, number, number, number, number, boolean][] = [
+    [0, 0.23, -0.05, -0.35, 0, 0.075, 0.38, false],
+    [-0.085, 0.16, -0.04, -0.42, 0.34, 0.058, 0.3, false],
+    [0.085, 0.16, -0.04, -0.42, -0.34, 0.058, 0.3, false],
+    [-0.04, 0.1, -0.13, -0.8, 0.16, 0.052, 0.26, false],
+    [0.045, 0.09, -0.14, -0.86, -0.18, 0.05, 0.24, false],
+    [0, 0.2, 0.01, -0.18, 0, 0.04, 0.22, true],
+    [-0.05, 0.13, 0.0, -0.26, 0.2, 0.03, 0.17, true],
+    [0.05, 0.13, 0.0, -0.26, -0.2, 0.03, 0.17, true],
+  ];
+  for (const [x, y, z, rx, rz, r, h, hot] of plumes) {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6), hot ? emberHot : ember);
+    cone.position.set(x, y, z); cone.rotation.set(rx, 0, rz);
+    hair.add(cone);
+  }
+  attachToBone(root, 'Head', hair, new THREE.Vector3(head.x, head.y + 0.19, head.z - 0.05));
+  // ---- torso: cuirass, bronze collar, ab plates, molten cracks, circular core regulator ----
+  put('spine_03', new THREE.SphereGeometry(0.27, 14, 10), armor, spine.x, spine.y - 0.055, spine.z - 0.005, 0, 0, 0, 1.12, 0.95, 0.86);
+  put('spine_03', new THREE.BoxGeometry(0.36, 0.2, 0.12), armor, spine.x, spine.y + 0.08, spine.z + 0.135);
+  put('spine_03', new THREE.BoxGeometry(0.27, 0.085, 0.095), dark, spine.x, spine.y - 0.245, spine.z + 0.14);
+  put('spine_03', new THREE.BoxGeometry(0.24, 0.08, 0.085), armor, spine.x, spine.y - 0.34, spine.z + 0.125);
+  put('spine_03', new THREE.TorusGeometry(0.165, 0.045, 8, 18), bronze, neck.x, neck.y + 0.02, neck.z, Math.PI / 2);
+  put('spine_03', new THREE.TorusGeometry(0.106, 0.032, 8, 20), bronze, spine.x, spine.y + 0.005, spine.z + 0.183);
+  put('spine_03', new THREE.TorusGeometry(0.075, 0.016, 8, 18), dark, spine.x, spine.y + 0.005, spine.z + 0.196);
+  put('spine_03', new THREE.CylinderGeometry(0.062, 0.062, 0.03, 14), molten, spine.x, spine.y + 0.005, spine.z + 0.2, Math.PI / 2);
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    put('spine_03', new THREE.SphereGeometry(0.018, 6, 5), bronze, spine.x + Math.cos(a) * 0.106, spine.y + 0.005 + Math.sin(a) * 0.106, spine.z + 0.2);
+  }
+  // molten cracks across the chest and abdomen
+  put('spine_03', new THREE.BoxGeometry(0.028, 0.13, 0.026), moltenDim, spine.x - 0.145, spine.y + 0.07, spine.z + 0.175, 0, 0, 0.5);
+  put('spine_03', new THREE.BoxGeometry(0.026, 0.11, 0.026), moltenDim, spine.x + 0.15, spine.y + 0.06, spine.z + 0.17, 0, 0, -0.55);
+  put('spine_03', new THREE.BoxGeometry(0.026, 0.17, 0.026), moltenDim, spine.x + 0.055, spine.y - 0.26, spine.z + 0.185, 0, 0, -0.25);
+  put('spine_03', new THREE.BoxGeometry(0.024, 0.12, 0.026), moltenDim, spine.x - 0.06, spine.y - 0.3, spine.z + 0.175, 0, 0, 0.35);
+  // ---- shoulders, arms, gauntlets ----
+  for (const s of ['l', 'r'] as const) {
+    const sh = P('upperarm_' + s), el = P('elbow_' + s), ha = P('hand_' + s), lo = P('lowerarm_' + s);
+    const sx = sh.x >= spine.x ? 1 : -1;
+    put('upperarm_' + s, new THREE.SphereGeometry(0.17, 14, 10), bronze, sh.x, sh.y - 0.005, sh.z, 0, 0, 0, 1.22, 0.56, 1.12);
+    put('upperarm_' + s, new THREE.SphereGeometry(0.165, 14, 10), armor, sh.x, sh.y + 0.06, sh.z, 0, 0, 0, 1.26, 0.8, 1.16);
+    put('upperarm_' + s, new THREE.ConeGeometry(0.042, 0.16, 5), bronze, sh.x + sx * 0.18, sh.y + 0.1, sh.z - 0.02, 0, 0, -sx * 0.85);
+    put('upperarm_' + s, new THREE.CylinderGeometry(0.083, 0.075, 0.25, 8), dark, (sh.x + el.x) / 2, (sh.y + el.y) / 2, (sh.z + el.z) / 2);
+    put('upperarm_' + s, new THREE.SphereGeometry(0.078, 10, 8), bronze, el.x, el.y, el.z);
+    put('lowerarm_' + s, new THREE.CylinderGeometry(0.095, 0.11, 0.24, 8), armor, (el.x + ha.x) / 2, (el.y + ha.y) / 2, (el.z + ha.z) / 2);
+    put('lowerarm_' + s, new THREE.TorusGeometry(0.102, 0.028, 7, 14), bronze, lo.x, lo.y, lo.z, Math.PI / 2);
+    put('lowerarm_' + s, new THREE.BoxGeometry(0.035, 0.14, 0.03), moltenDim, (el.x + ha.x) / 2 + sx * 0.075, (el.y + ha.y) / 2, (el.z + ha.z) / 2 + 0.055);
+    put('hand_' + s, new THREE.BoxGeometry(0.145, 0.115, 0.16), armor, ha.x, ha.y + 0.02, ha.z + 0.03);
+    put('hand_' + s, new THREE.BoxGeometry(0.115, 0.028, 0.03), molten, ha.x, ha.y + 0.055, ha.z + 0.115);
+  }
+  // ---- belt, faulds, thigh plates, heavy boots ----
+  put('pelvis', new THREE.TorusGeometry(0.19, 0.046, 8, 20), bronze, pelvis.x, pelvis.y + 0.075, pelvis.z, Math.PI / 2, 0, 0, 1.05, 0.85, 1.0);
+  put('pelvis', new THREE.BoxGeometry(0.165, 0.21, 0.075), armor, pelvis.x, pelvis.y - 0.06, pelvis.z + 0.14, 0.16);
+  put('pelvis', new THREE.BoxGeometry(0.028, 0.15, 0.03), moltenDim, pelvis.x, pelvis.y - 0.06, pelvis.z + 0.18, 0.16);
+  for (const s of [-1, 1]) {
+    put('pelvis', new THREE.BoxGeometry(0.095, 0.2, 0.17), armor, pelvis.x + s * 0.185, pelvis.y - 0.045, pelvis.z + 0.02, 0, 0, s * 0.12);
+  }
+  for (const s of ['l', 'r'] as const) {
+    const th = P('thigh_' + s), kn = P('knee_' + s), ft = P('foot_' + s), ca = P('calf_' + s);
+    put('thigh_' + s, new THREE.CylinderGeometry(0.108, 0.092, 0.28, 8), armor, (th.x + kn.x) / 2, (th.y + kn.y) / 2, (th.z + kn.z) / 2);
+    put('thigh_' + s, new THREE.SphereGeometry(0.082, 10, 8), bronze, kn.x, kn.y, kn.z);
+    put('calf_' + s, new THREE.CylinderGeometry(0.108, 0.128, 0.26, 8), dark, (kn.x + ft.x) / 2, (kn.y + ft.y) / 2 + 0.01, (kn.z + ft.z) / 2);
+    put('calf_' + s, new THREE.BoxGeometry(0.032, 0.13, 0.03), moltenDim, (kn.x + ft.x) / 2, (kn.y + ft.y) / 2 + 0.03, (kn.z + ft.z) / 2 + 0.1);
+    put('foot_' + s, new THREE.BoxGeometry(0.165, 0.12, 0.29), armor, ft.x, ft.y + 0.045, ft.z + 0.065);
+    put('foot_' + s, new THREE.BoxGeometry(0.17, 0.085, 0.085), bronze, ft.x, ft.y + 0.04, ft.z + 0.2);
+  }
+}
+
 export interface RoamView { x: number; z: number; yaw: number; speed: number; moving: boolean; }
 export interface StageCtx {
   dt: number; time: number;
   view: MatchState; mode: 'menu' | 'ai' | 'local' | 'online' | 'roam';
   roam?: RoamView | null;
+  roamChar?: CharId;
 }
 
 export class FighterStage {
-  private rigs: [FighterRig, FighterRig] | null = null;
+  private rigs: FighterRig[] = [];
+  private rigFor(char: CharId, side: 0 | 1): FighterRig { return this.rigs[char * 2 + side]; }
   private qYaw = new THREE.Quaternion(); private qUp = new THREE.Quaternion(); private qOut = new THREE.Quaternion();
   private torso = new THREE.Vector3();
   loaded = false;
@@ -475,7 +648,7 @@ export class FighterStage {
       cableTex.anisotropy = 8;
       const clips: Record<string, THREE.AnimationClip> = {};
       for (const c of clipGltf.animations) clips[c.name] = c;
-      const make = (char: 0 | 1): FighterRig => {
+      const make = (char: CharId, side: 0 | 1): FighterRig => {
         const model = cloneSkinned(base.scene);
         model.traverse((o) => {
           const mesh = o as THREE.Mesh;
@@ -486,18 +659,26 @@ export class FighterStage {
           const n = (mat.name || '').toLowerCase();
           if (n.includes('superhero')) {
             if (char === 1) { mat.map = cableTex; mat.needsUpdate = true; }
-            mat.roughness = 0.6; mat.metalness = 0.05; mat.envMapIntensity = 0.75;
+            if (char === 2) { mat.map = null; mat.color.set(0x2a2220); mat.metalness = 0.35; mat.roughness = 0.5; }
+            mat.roughness = char === 2 ? 0.5 : 0.6; mat.metalness = char === 2 ? 0.35 : 0.05; mat.envMapIntensity = 0.75;
           } else if (n.includes('hair')) {
-            mat.color.set(0x1a1822); mat.roughness = 0.75; mat.metalness = 0.0; mat.envMapIntensity = 0.4;
+            mat.color.set(char === 2 ? 0x2a150c : 0x1a1822); mat.roughness = 0.75; mat.metalness = 0.0; mat.envMapIntensity = 0.4;
           } else {
             mat.roughness = 0.35; mat.envMapIntensity = 0.8;
           }
         });
-        if (char === 0) dressRook(model); else dressCable(model);
-        return new FighterRig(char, model, clips);
+        if (char === 0) dressRook(model); else if (char === 1) dressCable(model); else dressBlastforge(model, side);
+        return new FighterRig(char, side, model, clips);
       };
-      this.rigs = [make(0), make(1)];
-      for (const rig of this.rigs) scene.add(rig.root);
+      this.rigs = [];
+      for (const char of [0, 1, 2] as CharId[]) {
+        for (const side of [0, 1] as (0 | 1)[]) {
+          const rig = make(char, side);
+          rig.root.visible = false;
+          scene.add(rig.root);
+          this.rigs.push(rig);
+        }
+      }
       this.loaded = true;
     } catch (e) {
       this.error = String((e as Error)?.stack ?? e);
@@ -547,7 +728,7 @@ export class FighterStage {
       return;
     }
     rig.ragdoll = false;
-    rig.root.position.set(f.x, 0, 0);
+    rig.root.position.set(f.x, f.y, 0);
     rig.faceYaw(f.facing * Math.PI * 0.5);
     const st = f.state;
     let sway = 0;
@@ -569,6 +750,10 @@ export class FighterStage {
       }
       rig.play(name, { once: true, timeScale: ts, startAt, fade: 0.08, key: 'atk:' + name });
       rig.atk = { move: name, ticks: f.attackTicks, startup: mv.startup, active: mv.active, recovery: mv.recovery };
+    } else if (st === 'airslam') {
+      // Falling gauntlet slam: heavy wind-up pose high in the air, slam pose as he drops.
+      rig.play('heavy', { once: true, timeScale: 2.0, startAt: 0.06, fade: 0.06, key: 'atk:airslam' });
+      rig.atk = { move: 'heavy', ticks: f.y > 0.55 ? 12 : 38, startup: 36, active: 7, recovery: 32 };
     } else if (st === 'block') {
       rig.play('block', { fade: 0.14, timeScale: 1.0 });
       sway = 1;
@@ -604,7 +789,7 @@ export class FighterStage {
         rig.play('getup', { once: true, timeScale: 2.4, key: 'getup' });
       } else {
         const sp = Math.abs(f.vx);
-        const scale = f.char === 0 ? 0.94 : 1.12;
+        const scale = f.char === 0 ? 0.94 : f.char === 1 ? 1.12 : 1.07;
         if (sp > 0.45) {
           this.gait(rig, sp, scale);
         } else if (f.awakenTicks > 0) {
@@ -621,38 +806,51 @@ export class FighterStage {
   }
 
   update(ctx: StageCtx) {
-    if (!this.rigs) return;
-    const [rook, cable] = this.rigs;
+    if (!this.rigs.length) return;
     const dt = Math.min(0.05, Math.max(0, ctx.dt));
+    let a: FighterRig, b: FighterRig;
+    if (ctx.mode === 'roam') {
+      const pc: CharId = ctx.roamChar ?? 0;
+      const oc: CharId = pc === 1 ? 0 : 1;
+      a = this.rigFor(pc, 0); b = this.rigFor(oc, 1);
+    } else {
+      a = this.rigFor(ctx.view.f[0].char, 0); b = this.rigFor(ctx.view.f[1].char, 1);
+    }
+    for (const rig of this.rigs) {
+      if (rig === a || rig === b) rig.root.visible = true;
+      else if (rig.root.visible) { rig.root.visible = false; rig.resetDisplay(); }
+    }
     if (ctx.mode === 'roam' && ctx.roam) {
       const r = ctx.roam;
-      this.place(rook, r.x, 0, r.z, r.yaw);
+      const psc = a.char === 0 ? 0.94 : a.char === 1 ? 1.12 : 1.07;
+      this.place(a, r.x, 0, r.z, r.yaw);
       if (r.speed > 0.45) {
-        this.gait(rook, r.speed, 0.94);
-        rook.swayTarget = 0;
+        this.gait(a, r.speed, psc);
+        a.swayTarget = 0;
       } else {
-        rook.play('idle_ready', { fade: 0.22, timeScale: 1.0 });
-        rook.swayTarget = 1;
+        a.play('idle_ready', { fade: 0.22, timeScale: 1.0 });
+        a.swayTarget = 1;
       }
-      // Cable waits inside the arena ring as the fighter you walk up to
+      // the next opponent waits inside the arena ring as the fighter you walk up to
       const cx = 3.2, cz = 0.9;
       const yaw = Math.atan2(r.x - cx, r.z - cz);
-      this.place(cable, cx, 0, cz, yaw);
-      cable.play('idle', { fade: 0.25, timeScale: 1.0 });
-      cable.swayTarget = 1;
-      rook.tick(dt); cable.tick(dt);
+      this.place(b, cx, 0, cz, yaw);
+      b.play('idle', { fade: 0.25, timeScale: 1.0 });
+      b.swayTarget = 1;
+      a.tick(dt); b.tick(dt);
       return;
     }
     if (ctx.mode === 'menu') {
-      this.place(rook, -0.62, 0, 0, 0.86);
-      this.place(cable, 0.48, 0, 0, -0.86);
-      rook.play('idle_ready', { fade: 0.3, timeScale: 0.95 }); rook.swayTarget = 1;
-      cable.play('idle_ready', { fade: 0.3, timeScale: 0.9 }); cable.swayTarget = 1;
-      rook.tick(dt); cable.tick(dt);
+      const x0 = ctx.view.f[0].x, x1 = ctx.view.f[1].x;
+      this.place(a, x0, 0, 0, x0 <= x1 ? 0.86 : -0.86);
+      this.place(b, x1, 0, 0, x1 >= x0 ? -0.86 : 0.86);
+      a.play('idle_ready', { fade: 0.3, timeScale: 0.95 }); a.swayTarget = 1;
+      b.play('idle_ready', { fade: 0.3, timeScale: 0.9 }); b.swayTarget = 1;
+      a.tick(dt); b.tick(dt);
       return;
     }
-    for (const rig of this.rigs) {
-      const f = ctx.view.f[rig.char];
+    for (const rig of [a, b]) {
+      const f = ctx.view.f[rig.side];
       this.fightState(rig, f);
       const aw = f.awakenTicks > 0;
       rig.awakenGlow = lerp(rig.awakenGlow, aw ? 1 : 0, 1 - Math.exp(-dt * 5));

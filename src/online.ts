@@ -2,19 +2,20 @@
 // client-side prediction (own inputs are replayed on each snapshot; the referee still decides every hit).
 import {
   MatchState, SimEvent, cloneState, stepMatch, TICK,
-  IN_LEFT, IN_RIGHT, IN_BLOCK, IN_LIGHT, IN_HEAVY, IN_DASH, IN_AWAKEN, IN_BREAK,
+  IN_LEFT, IN_RIGHT, IN_BLOCK, IN_LIGHT, IN_HEAVY, IN_DASH, IN_AWAKEN, IN_BREAK, IN_JUMP, IN_AIR_DASH,
 } from './sim';
+import { CHAR_NAMES } from './game/moves';
 import type { InputManager } from './input';
 import type { UI } from './ui';
 
 const HELD_BITS = IN_LEFT | IN_RIGHT | IN_BLOCK;
-const PRESS_BITS = IN_LIGHT | IN_HEAVY | IN_DASH | IN_AWAKEN | IN_BREAK;
+const PRESS_BITS = IN_LIGHT | IN_HEAVY | IN_DASH | IN_AWAKEN | IN_BREAK | IN_JUMP | IN_AIR_DASH;
 const MAX_LEAD = 7;
 
 export interface OnlineHooks {
   open?: () => void;
-  create?: () => void;
-  join?: (code: string) => void;
+  create?: (char?: number) => void;
+  join?: (code: string, char?: number) => void;
   cancel?: () => void;
   masks?: () => [number, number];
   info?: () => { ping: number; status: string };
@@ -148,16 +149,17 @@ function beginMatch(g: number) {
   if (latest) { pred = cloneState(latest); predAcc = 0; } else { pred = null; }
   deps?.ui.closeOnlinePanel();
   deps?.onEnterMatch();
-  deps?.ui.toast(`ONLINE · YOU ARE ${room.side === 0 ? 'ROOK' : 'CABLE'}`, 'awaken', 1400);
+  const myChar = latest ? latest.f[room.side].char : room.side;
+  deps?.ui.toast(`ONLINE · YOU ARE ${CHAR_NAMES[myChar] ?? 'ROOK'}`, 'awaken', 1400);
   if (g === gen) schedulePoll(g, 80);
 }
 
-async function apiCreate() {
+async function apiCreate(char = 0) {
   resetState();
   const g = gen;
   deps?.ui.setOnlineStatus('OPENING ROOM…', '');
   try {
-    const data = await postJson('/api/rooms/create', {});
+    const data = await postJson('/api/rooms/create', { char });
     if (g !== gen) return;
     const info = data as unknown as { ok?: boolean; error?: string; code?: string; side?: 0 | 1; token?: string };
     if (!data.ok || !info.code || !info.token) { deps?.ui.setOnlineStatus(data.error || 'Could not open a room.', 'err'); return; }
@@ -170,12 +172,12 @@ async function apiCreate() {
   }
 }
 
-async function apiJoin(code: string) {
+async function apiJoin(code: string, char = 1) {
   resetState();
   const g = gen;
   deps?.ui.setOnlineStatus(`JOINING ${code}…`, '');
   try {
-    const data = await postJson('/api/rooms/join', { code });
+    const data = await postJson('/api/rooms/join', { code, char });
     if (g !== gen) return;
     const info = data as unknown as { ok?: boolean; error?: string; code?: string; side?: 0 | 1; token?: string };
     if (!data.ok || !info.code || !info.token) { deps?.ui.setOnlineStatus(data.error || 'Could not join room.', 'err'); return; }
@@ -271,8 +273,8 @@ function stepOnline(dt: number): { state: MatchState; events: SimEvent[] } | nul
 export function attachOnline(hooks: OnlineHooks, d: OnlineDeps): void {
   deps = d;
   hooks.open = () => { /* panel opened; nothing to do */ };
-  hooks.create = () => { void apiCreate(); };
-  hooks.join = (code: string) => { void apiJoin(code); };
+  hooks.create = (char?: number) => { void apiCreate(char ?? 0); };
+  hooks.join = (code: string, char?: number) => { void apiJoin(code, char ?? 1); };
   hooks.cancel = () => { resetState(); };
   hooks.masks = () => [0, 0];
   hooks.info = () => ({ ping: Math.round(ping), status: inMatch ? (latest?.phase === 'matchOver' ? 'DONE' : 'LIVE') : 'WAITING' });
