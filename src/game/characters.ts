@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MatchState, FighterState } from '../sim';
 import { CharId, MOVES, moveTotal, MoveId } from './moves';
+import { dressRook, dressCable, dressBlastforge } from './gear';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -188,6 +189,8 @@ class FighterRig {
   char: CharId;
   side: 0 | 1;
   private hair: THREE.Object3D | null = null;
+  private hairBase: THREE.Euler | null = null;
+  private cloth: { node: THREE.Object3D; rx: number; rz: number; phase: number }[] = [];
   baseEmissive: { m: THREE.MeshStandardMaterial; base: number }[] = [];
   awakenGlow = 0;
   // smooth turning toward the target yaw (never snaps between facings)
@@ -214,6 +217,8 @@ class FighterRig {
     this.root.scale.setScalar(char === 0 ? 0.94 : char === 1 ? 1.12 : 1.07);
     this.root.scale.y = char === 0 ? 1.0 : char === 1 ? 1.04 : 1.07;
     this.hair = model.getObjectByName('blastHair') ?? null;
+    if (this.hair) this.hairBase = this.hair.rotation.clone();
+    this.cloth = (model.userData?.clothGroups ?? []) as { node: THREE.Object3D; rx: number; rz: number; phase: number }[];
     this.mixer = new THREE.AnimationMixer(model);
     for (const [name, clip] of Object.entries(clips)) {
       // skip anything that could hold the rest pose
@@ -368,9 +373,18 @@ class FighterRig {
       if (this.special) this.specialT += dt; else this.specialT = 0;
       this.mixer.update(dt);
       if (this.hair) {
-        // flame hair grows while the core is out
+        // flame hair grows while the core is out and flickers with the heat
         const k = this.awakenGlow;
         this.hair.scale.set(1.04 + k * 0.22, 1 + k * 0.7, 1.04 + k * 0.22);
+        if (this.hairBase) {
+          this.hair.rotation.set(this.hairBase.x + Math.sin(this.clock * 5.1 + 1) * 0.02, this.hairBase.y, this.hairBase.z + Math.sin(this.clock * 7.3) * 0.035 * (0.5 + k));
+        }
+      }
+      // cloth sway: Rook's scarf tails trail and flutter in the wind
+      for (const c of this.cloth) {
+        const k = 1 + this.awakenGlow * 0.7;
+        c.node.rotation.x = c.rx + Math.sin(this.clock * 2.2 + c.phase) * 0.085 * k;
+        c.node.rotation.z = c.rz + Math.sin(this.clock * 1.55 + c.phase * 1.7) * 0.05 * k;
       }
       let d = this.yawTarget - this.yaw;
       while (d > Math.PI) d -= Math.PI * 2;
@@ -399,227 +413,6 @@ class FighterRig {
   }
 }
 
-function attachToBone(root: THREE.Object3D, boneName: string, mesh: THREE.Object3D, worldPos: THREE.Vector3, euler?: THREE.Euler) {
-  const bone = root.getObjectByName(boneName);
-  if (!bone) return;
-  root.add(mesh);
-  mesh.position.copy(worldPos);
-  if (euler) mesh.rotation.copy(euler);
-  root.updateMatrixWorld(true);
-  bone.attach(mesh);
-}
-
-function std(color: number, rough: number, metal = 0.05): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, envMapIntensity: 0.7 });
-}
-function glowMat(color: number, emissive: number, intensity: number): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: intensity, roughness: 0.35, metalness: 0.1, envMapIntensity: 0.6 });
-}
-
-function dressRook(root: THREE.Object3D) {
-  root.updateMatrixWorld(true);
-  const P = (name: string) => { const b = root.getObjectByName(name); const v = new THREE.Vector3(); if (b) b.getWorldPosition(v); return v; };
-  const head = P('Head'), spine = P('spine_03'), pelvis = P('pelvis'), neck = P('neck_01');
-  const dark = std(0x15141d, 0.86, 0.02); dark.side = THREE.DoubleSide;
-  const cloth = std(0x1b1927, 0.8, 0.03); cloth.side = THREE.DoubleSide;
-  const armor = std(0x252233, 0.5, 0.25);
-  const violet = glowMat(0x1b0b2e, 0x9a5cff, 2.4);
-  // hood: partial sphere with a face opening toward +Z, plus a drooping peak
-  const hood = new THREE.Mesh(new THREE.SphereGeometry(0.176, 24, 16, Math.PI * 0.5 + 0.66, Math.PI * 2 - 1.32, 0.0, Math.PI * 0.84), dark);
-  hood.position.set(head.x, head.y + 0.105, head.z - 0.018); hood.scale.set(1.02, 1.13, 1.08);
-  attachToBone(root, 'Head', hood, hood.position.clone());
-  const peak = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.21, 9), dark);
-  peak.position.set(head.x, head.y + 0.205, head.z - 0.115); peak.rotation.x = -0.95;
-  attachToBone(root, 'Head', peak, peak.position.clone(), peak.rotation.clone());
-  // violet visor slit
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.205, 0.03, 0.035), violet);
-  visor.position.set(head.x, head.y + 0.118, head.z + 0.108);
-  attachToBone(root, 'Head', visor, visor.position.clone());
-  // hood collar / scarf
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.05, 8, 20), cloth);
-  collar.position.set(neck.x, neck.y + 0.035, neck.z - 0.005); collar.rotation.x = Math.PI / 2;
-  attachToBone(root, 'neck_01', collar, collar.position.clone(), collar.rotation.clone());
-  // chest harness + violet core strip
-  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.21, 0.235), armor);
-  chest.position.set(spine.x, spine.y - 0.035, spine.z - 0.005);
-  attachToBone(root, 'spine_03', chest, chest.position.clone());
-  const core = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.17, 0.03), violet);
-  core.position.set(spine.x + 0.075, spine.y - 0.04, spine.z + 0.118);
-  attachToBone(root, 'spine_03', core, core.position.clone());
-  const core2 = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.17, 0.03), violet);
-  core2.position.set(spine.x - 0.075, spine.y - 0.04, spine.z + 0.118);
-  attachToBone(root, 'spine_03', core2, core2.position.clone());
-  // belt + shoulder guards
-  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.032, 8, 22), violet);
-  belt.position.set(pelvis.x, pelvis.y + 0.085, pelvis.z); belt.rotation.x = Math.PI / 2; belt.scale.set(1.0, 0.78, 1.0);
-  attachToBone(root, 'pelvis', belt, belt.position.clone(), belt.rotation.clone());
-  for (const s of ['l', 'r'] as const) {
-    const sh = P('upperarm_' + s);
-    const pad = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 10), armor);
-    pad.scale.set(1.16, 0.74, 1.02); pad.position.set(sh.x, sh.y + 0.02, sh.z);
-    attachToBone(root, 'upperarm_' + s, pad, pad.position.clone());
-  }
-}
-
-function dressCable(root: THREE.Object3D) {
-  root.updateMatrixWorld(true);
-  const P = (name: string) => { const b = root.getObjectByName(name); const v = new THREE.Vector3(); if (b) b.getWorldPosition(v); return v; };
-  const head = P('Head'), spine = P('spine_03'), pelvis = P('pelvis');
-  const hardHat = std(0xffb21e, 0.42, 0.08);
-  const vest = std(0xff8a1a, 0.68, 0.04); vest.side = THREE.DoubleSide;
-  const reflective = new THREE.MeshStandardMaterial({ color: 0xe8eef4, emissive: 0x9fb6c9, emissiveIntensity: 0.28, roughness: 0.3, metalness: 0.55, envMapIntensity: 0.9 });
-  const armor = std(0x2a2d36, 0.55, 0.2);
-  const rubber = std(0x15171c, 0.8, 0.03);
-  const cyan = glowMat(0x0a2233, 0x58c4ff, 2.2);
-  // hard hat: dome + brim
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), hardHat);
-  dome.position.set(head.x, head.y + 0.158, head.z - 0.005); dome.scale.set(0.99, 0.98, 1.1);
-  attachToBone(root, 'Head', dome, dome.position.clone());
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.168, 0.176, 0.032, 22), hardHat);
-  brim.position.set(head.x, head.y + 0.162, head.z + 0.022); brim.scale.set(1.0, 1.0, 1.2);
-  attachToBone(root, 'Head', brim, brim.position.clone());
-  const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 0.32), std(0xd98f10, 0.45, 0.08));
-  ridge.position.set(head.x, head.y + 0.298, head.z - 0.005);
-  attachToBone(root, 'Head', ridge, ridge.position.clone());
-  // hi-vis vest shell + reflective bands
-  const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.262, 0.232, 0.52, 18, 1, true), vest);
-  shell.position.set(spine.x, spine.y - 0.075, spine.z); shell.scale.set(1.0, 1.0, 0.7);
-  attachToBone(root, 'spine_03', shell, shell.position.clone());
-  for (const dy of [0.07, -0.15]) {
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.268, 0.268, 0.055, 18, 1, true), reflective);
-    band.position.set(spine.x, spine.y - 0.075 + dy, spine.z); band.scale.set(1.0, 1.0, 0.705);
-    attachToBone(root, 'spine_03', band, band.position.clone());
-  }
-  // shoulder pads
-  for (const s of ['l', 'r'] as const) {
-    const sh = P('upperarm_' + s);
-    const pad = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), armor);
-    pad.scale.set(1.06, 0.78, 1.04); pad.position.set(sh.x, sh.y + 0.02, sh.z);
-    attachToBone(root, 'upperarm_' + s, pad, pad.position.clone());
-  }
-  // coil of cable over the shoulder with a live blue core
-  const coil = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.052, 9, 24), rubber);
-  coil.position.set(spine.x + 0.03, spine.y + 0.19, spine.z - 0.12); coil.rotation.set(1.12, 0.25, 0.35);
-  attachToBone(root, 'spine_03', coil, coil.position.clone(), coil.rotation.clone());
-  const coilCore = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.019, 8, 24), cyan);
-  coilCore.position.set(spine.x + 0.03, spine.y + 0.19, spine.z - 0.12); coilCore.rotation.copy(coil.rotation);
-  attachToBone(root, 'spine_03', coilCore, coilCore.position.clone(), coilCore.rotation.clone());
-  // tool belt
-  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.04, 8, 22), armor);
-  belt.position.set(pelvis.x, pelvis.y + 0.085, pelvis.z); belt.rotation.x = Math.PI / 2; belt.scale.set(1.02, 0.8, 1.0);
-  attachToBone(root, 'pelvis', belt, belt.position.clone(), belt.rotation.clone());
-}
-
-// BLASTFORGE — combustion-powered armored fighter. Built on the same Quaternius base body and
-// clips as Rook/Cable, dressed with black/bronze segmented armor, a skull-like pointed helmet,
-// flame hair, a glowing molten chest core, heavy gauntlets and boots. P2 (side 1) swaps molten
-// orange for an ice-blue core/hair palette so mirror matches stay readable.
-function dressBlastforge(root: THREE.Object3D, side: 0 | 1) {
-  root.updateMatrixWorld(true);
-  const P = (name: string) => { const b = root.getObjectByName(name); const v = new THREE.Vector3(); if (b) b.getWorldPosition(v); return v; };
-  const head = P('Head'), neck = P('neck_01'), spine = P('spine_03'), pelvis = P('pelvis');
-  const blue = side === 1;
-  const coreEm = blue ? 0x3a9bff : 0xff6a1a;
-  const dimEm = blue ? 0x2a78ff : 0xe0440a;
-  const hairEm = blue ? 0x4ab0ff : 0xff7a22;
-  const hairHi = blue ? 0xc8ecff : 0xffe07a;
-  const armor = std(0x2a211c, 0.46, 0.62);
-  const dark = std(0x141114, 0.5, 0.55);
-  const bronze = std(0x8a5a2c, 0.36, 0.8);
-  const molten = glowMat(0x2a0d04, coreEm, 2.8);
-  const moltenDim = glowMat(0x1c0803, dimEm, 1.7);
-  const ember = glowMat(0x351203, hairEm, 2.6);
-  const emberHot = glowMat(0x4a2506, hairHi, 3.0);
-  const put = (bone: string, geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.scale.set(sx, sy, sz);
-    attachToBone(root, bone, m, new THREE.Vector3(x, y, z), new THREE.Euler(rx, ry, rz));
-    m.scale.set(sx, sy, sz);
-    return m;
-  };
-  // ---- skull-like pointed helmet with glowing eye slits ----
-  put('Head', new THREE.SphereGeometry(0.185, 16, 12), dark, head.x, head.y + 0.115, head.z - 0.008, 0, 0, 0, 1.04, 1.08, 1.1);
-  put('Head', new THREE.BoxGeometry(0.21, 0.17, 0.09), armor, head.x, head.y + 0.08, head.z + 0.105);
-  put('Head', new THREE.BoxGeometry(0.235, 0.036, 0.06), bronze, head.x, head.y + 0.157, head.z + 0.125);
-  for (const s of [-1, 1]) {
-    put('Head', new THREE.BoxGeometry(0.045, 0.155, 0.115), armor, head.x + s * 0.105, head.y + 0.04, head.z + 0.055);
-    put('Head', new THREE.BoxGeometry(0.062, 0.026, 0.022), molten, head.x + s * 0.052, head.y + 0.108, head.z + 0.153);
-    // cheek fin + swept horn of the skull crest
-    put('Head', new THREE.ConeGeometry(0.045, 0.16, 5), bronze, head.x + s * 0.135, head.y + 0.18, head.z - 0.02, -0.3, 0, -s * 0.55);
-  }
-  put('Head', new THREE.BoxGeometry(0.13, 0.07, 0.075), bronze, head.x, head.y - 0.02, head.z + 0.105);
-  put('Head', new THREE.BoxGeometry(0.03, 0.11, 0.038), bronze, head.x, head.y + 0.06, head.z + 0.155);
-  put('Head', new THREE.ConeGeometry(0.088, 0.32, 6), armor, head.x, head.y + 0.3, head.z - 0.05, -0.28);
-  put('Head', new THREE.ConeGeometry(0.042, 0.16, 6), bronze, head.x, head.y + 0.45, head.z - 0.12, -0.55);
-  // flame hair: a bone-attached group so the rig can grow it during Awakening
-  const hair = new THREE.Group(); hair.name = 'blastHair';
-  const plumes: [number, number, number, number, number, number, number, boolean][] = [
-    [0, 0.23, -0.05, -0.35, 0, 0.075, 0.38, false],
-    [-0.085, 0.16, -0.04, -0.42, 0.34, 0.058, 0.3, false],
-    [0.085, 0.16, -0.04, -0.42, -0.34, 0.058, 0.3, false],
-    [-0.04, 0.1, -0.13, -0.8, 0.16, 0.052, 0.26, false],
-    [0.045, 0.09, -0.14, -0.86, -0.18, 0.05, 0.24, false],
-    [0, 0.2, 0.01, -0.18, 0, 0.04, 0.22, true],
-    [-0.05, 0.13, 0.0, -0.26, 0.2, 0.03, 0.17, true],
-    [0.05, 0.13, 0.0, -0.26, -0.2, 0.03, 0.17, true],
-  ];
-  for (const [x, y, z, rx, rz, r, h, hot] of plumes) {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6), hot ? emberHot : ember);
-    cone.position.set(x, y, z); cone.rotation.set(rx, 0, rz);
-    hair.add(cone);
-  }
-  attachToBone(root, 'Head', hair, new THREE.Vector3(head.x, head.y + 0.19, head.z - 0.05));
-  // ---- torso: cuirass, bronze collar, ab plates, molten cracks, circular core regulator ----
-  put('spine_03', new THREE.SphereGeometry(0.27, 14, 10), armor, spine.x, spine.y - 0.055, spine.z - 0.005, 0, 0, 0, 1.12, 0.95, 0.86);
-  put('spine_03', new THREE.BoxGeometry(0.36, 0.2, 0.12), armor, spine.x, spine.y + 0.08, spine.z + 0.135);
-  put('spine_03', new THREE.BoxGeometry(0.27, 0.085, 0.095), dark, spine.x, spine.y - 0.245, spine.z + 0.14);
-  put('spine_03', new THREE.BoxGeometry(0.24, 0.08, 0.085), armor, spine.x, spine.y - 0.34, spine.z + 0.125);
-  put('spine_03', new THREE.TorusGeometry(0.165, 0.045, 8, 18), bronze, neck.x, neck.y + 0.02, neck.z, Math.PI / 2);
-  put('spine_03', new THREE.TorusGeometry(0.106, 0.032, 8, 20), bronze, spine.x, spine.y + 0.005, spine.z + 0.183);
-  put('spine_03', new THREE.TorusGeometry(0.075, 0.016, 8, 18), dark, spine.x, spine.y + 0.005, spine.z + 0.196);
-  put('spine_03', new THREE.CylinderGeometry(0.062, 0.062, 0.03, 14), molten, spine.x, spine.y + 0.005, spine.z + 0.2, Math.PI / 2);
-  for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * Math.PI * 2;
-    put('spine_03', new THREE.SphereGeometry(0.018, 6, 5), bronze, spine.x + Math.cos(a) * 0.106, spine.y + 0.005 + Math.sin(a) * 0.106, spine.z + 0.2);
-  }
-  // molten cracks across the chest and abdomen
-  put('spine_03', new THREE.BoxGeometry(0.028, 0.13, 0.026), moltenDim, spine.x - 0.145, spine.y + 0.07, spine.z + 0.175, 0, 0, 0.5);
-  put('spine_03', new THREE.BoxGeometry(0.026, 0.11, 0.026), moltenDim, spine.x + 0.15, spine.y + 0.06, spine.z + 0.17, 0, 0, -0.55);
-  put('spine_03', new THREE.BoxGeometry(0.026, 0.17, 0.026), moltenDim, spine.x + 0.055, spine.y - 0.26, spine.z + 0.185, 0, 0, -0.25);
-  put('spine_03', new THREE.BoxGeometry(0.024, 0.12, 0.026), moltenDim, spine.x - 0.06, spine.y - 0.3, spine.z + 0.175, 0, 0, 0.35);
-  // ---- shoulders, arms, gauntlets ----
-  for (const s of ['l', 'r'] as const) {
-    const sh = P('upperarm_' + s), el = P('elbow_' + s), ha = P('hand_' + s), lo = P('lowerarm_' + s);
-    const sx = sh.x >= spine.x ? 1 : -1;
-    put('upperarm_' + s, new THREE.SphereGeometry(0.17, 14, 10), bronze, sh.x, sh.y - 0.005, sh.z, 0, 0, 0, 1.22, 0.56, 1.12);
-    put('upperarm_' + s, new THREE.SphereGeometry(0.165, 14, 10), armor, sh.x, sh.y + 0.06, sh.z, 0, 0, 0, 1.26, 0.8, 1.16);
-    put('upperarm_' + s, new THREE.ConeGeometry(0.042, 0.16, 5), bronze, sh.x + sx * 0.18, sh.y + 0.1, sh.z - 0.02, 0, 0, -sx * 0.85);
-    put('upperarm_' + s, new THREE.CylinderGeometry(0.083, 0.075, 0.25, 8), dark, (sh.x + el.x) / 2, (sh.y + el.y) / 2, (sh.z + el.z) / 2);
-    put('upperarm_' + s, new THREE.SphereGeometry(0.078, 10, 8), bronze, el.x, el.y, el.z);
-    put('lowerarm_' + s, new THREE.CylinderGeometry(0.095, 0.11, 0.24, 8), armor, (el.x + ha.x) / 2, (el.y + ha.y) / 2, (el.z + ha.z) / 2);
-    put('lowerarm_' + s, new THREE.TorusGeometry(0.102, 0.028, 7, 14), bronze, lo.x, lo.y, lo.z, Math.PI / 2);
-    put('lowerarm_' + s, new THREE.BoxGeometry(0.035, 0.14, 0.03), moltenDim, (el.x + ha.x) / 2 + sx * 0.075, (el.y + ha.y) / 2, (el.z + ha.z) / 2 + 0.055);
-    put('hand_' + s, new THREE.BoxGeometry(0.145, 0.115, 0.16), armor, ha.x, ha.y + 0.02, ha.z + 0.03);
-    put('hand_' + s, new THREE.BoxGeometry(0.115, 0.028, 0.03), molten, ha.x, ha.y + 0.055, ha.z + 0.115);
-  }
-  // ---- belt, faulds, thigh plates, heavy boots ----
-  put('pelvis', new THREE.TorusGeometry(0.19, 0.046, 8, 20), bronze, pelvis.x, pelvis.y + 0.075, pelvis.z, Math.PI / 2, 0, 0, 1.05, 0.85, 1.0);
-  put('pelvis', new THREE.BoxGeometry(0.165, 0.21, 0.075), armor, pelvis.x, pelvis.y - 0.06, pelvis.z + 0.14, 0.16);
-  put('pelvis', new THREE.BoxGeometry(0.028, 0.15, 0.03), moltenDim, pelvis.x, pelvis.y - 0.06, pelvis.z + 0.18, 0.16);
-  for (const s of [-1, 1]) {
-    put('pelvis', new THREE.BoxGeometry(0.095, 0.2, 0.17), armor, pelvis.x + s * 0.185, pelvis.y - 0.045, pelvis.z + 0.02, 0, 0, s * 0.12);
-  }
-  for (const s of ['l', 'r'] as const) {
-    const th = P('thigh_' + s), kn = P('knee_' + s), ft = P('foot_' + s), ca = P('calf_' + s);
-    put('thigh_' + s, new THREE.CylinderGeometry(0.108, 0.092, 0.28, 8), armor, (th.x + kn.x) / 2, (th.y + kn.y) / 2, (th.z + kn.z) / 2);
-    put('thigh_' + s, new THREE.SphereGeometry(0.082, 10, 8), bronze, kn.x, kn.y, kn.z);
-    put('calf_' + s, new THREE.CylinderGeometry(0.108, 0.128, 0.26, 8), dark, (kn.x + ft.x) / 2, (kn.y + ft.y) / 2 + 0.01, (kn.z + ft.z) / 2);
-    put('calf_' + s, new THREE.BoxGeometry(0.032, 0.13, 0.03), moltenDim, (kn.x + ft.x) / 2, (kn.y + ft.y) / 2 + 0.03, (kn.z + ft.z) / 2 + 0.1);
-    put('foot_' + s, new THREE.BoxGeometry(0.165, 0.12, 0.29), armor, ft.x, ft.y + 0.045, ft.z + 0.065);
-    put('foot_' + s, new THREE.BoxGeometry(0.17, 0.085, 0.085), bronze, ft.x, ft.y + 0.04, ft.z + 0.2);
-  }
-}
-
 export interface RoamView { x: number; z: number; yaw: number; speed: number; moving: boolean; }
 export interface StageCtx {
   dt: number; time: number;
@@ -636,20 +429,23 @@ export class FighterStage {
   loaded = false;
   error: string | null = null;
 
+  private models: THREE.Object3D[] = [];
+  private maxAniso = 8;
+
   async load(scene: THREE.Scene) {
     try {
       const loader = new GLTFLoader();
-      const [base, clipGltf] = await Promise.all([
-        loader.loadAsync('/assets/chars/fighter_base.glb'),
+      const [rookG, cableG, blastG, clipGltf] = await Promise.all([
+        loader.loadAsync('/assets/chars/rook.glb'),
+        loader.loadAsync('/assets/chars/cable.glb'),
+        loader.loadAsync('/assets/chars/blastforge.glb'),
         loader.loadAsync('/assets/anim/clips.glb'),
       ]);
-      const cableTex = await new THREE.TextureLoader().loadAsync('/assets/chars/cable.webp');
-      cableTex.flipY = false; cableTex.colorSpace = THREE.SRGBColorSpace;
-      cableTex.anisotropy = 8;
+      this.models = [rookG.scene, cableG.scene, blastG.scene];
       const clips: Record<string, THREE.AnimationClip> = {};
       for (const c of clipGltf.animations) clips[c.name] = c;
       const make = (char: CharId, side: 0 | 1): FighterRig => {
-        const model = cloneSkinned(base.scene);
+        const model = cloneSkinned(this.models[char]);
         model.traverse((o) => {
           const mesh = o as THREE.Mesh;
           if (!mesh.isMesh) return;
@@ -657,17 +453,24 @@ export class FighterStage {
           const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
           mesh.material = mat;
           const n = (mat.name || '').toLowerCase();
-          if (n.includes('superhero')) {
-            if (char === 1) { mat.map = cableTex; mat.needsUpdate = true; }
-            if (char === 2) { mat.map = null; mat.color.set(0x2a2220); mat.metalness = 0.35; mat.roughness = 0.5; }
-            mat.roughness = char === 2 ? 0.5 : 0.6; mat.metalness = char === 2 ? 0.35 : 0.05; mat.envMapIntensity = 0.75;
+          if (mat.map) { mat.map.anisotropy = this.maxAniso; }
+          if (n.includes('outfit')) {
+            mat.envMapIntensity = 0.9;
+            if (char === 0) { mat.color.setRGB(1.42, 1.28, 1.6); mat.emissive.setHex(0x160a2e); mat.emissiveIntensity = 0.55; mat.roughness = 0.74; }
+            if (char === 2 && side === 1) mat.color.setRGB(0.84, 0.92, 1.06);
+          } else if (n.includes('hands')) {
+            mat.envMapIntensity = 0.62;
+            if (char === 0) { mat.color.setRGB(1.12, 1.08, 1.2); mat.emissive.setHex(0x130928); mat.emissiveIntensity = 0.35; }
+            if (char === 2 && side === 1) mat.color.setRGB(0.84, 0.92, 1.06);
+          } else if (n.includes('head')) {
+            mat.envMapIntensity = 0.45; mat.roughness = 0.62; mat.metalness = 0.0;
+          } else if (n.includes('eyes')) {
+            mat.envMapIntensity = 0.6; mat.roughness = 0.3;
           } else if (n.includes('hair')) {
-            mat.color.set(char === 2 ? 0x2a150c : 0x1a1822); mat.roughness = 0.75; mat.metalness = 0.0; mat.envMapIntensity = 0.4;
-          } else {
-            mat.roughness = 0.35; mat.envMapIntensity = 0.8;
+            mat.envMapIntensity = 0.35; mat.roughness = 0.82;
           }
         });
-        if (char === 0) dressRook(model); else if (char === 1) dressCable(model); else dressBlastforge(model, side);
+        if (char === 0) dressRook(model, side); else if (char === 1) dressCable(model, side); else dressBlastforge(model, side);
         return new FighterRig(char, side, model, clips);
       };
       this.rigs = [];
