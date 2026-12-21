@@ -116,7 +116,7 @@ if (QUERY.get('arena') === 'roof') arenaVariant = 'roof';
 const DEBUG_DPR = Math.max(0.25, Math.min(2, parseFloat(QUERY.get('dpr') ?? '') || 0)) || 0;
 
 function arenaTag(): string { return arenaVariant === 'plaza' ? 'PLAZA 09' : 'ROOFTOP 07'; }
-function arenaSub(): string { return arenaVariant === 'plaza' ? 'PLAZA 09 // CLEAR SKIES' : 'ROOFTOP 07 // STORM WARNING'; }
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 function toggleArena() {
   arenaVariant = arenaVariant === 'plaza' ? 'roof' : 'plaza';
   resetArena(); audioFX.reset();
@@ -148,6 +148,8 @@ function resize() {
   updateTouchVisibility();
 }
 window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => { resize(); window.setTimeout(resize, 120); });
+window.visualViewport?.addEventListener('resize', resize);
 
 function toggleSound() {
   soundMuted = !soundMuted;
@@ -264,7 +266,7 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
     const pan = clamp(midX / 11, -0.75, 0.75);
     switch (ev.type) {
       case 'round_start':
-        ui.announce(`ROUND ${st.round}`, arenaSub(), 'round', 1250);
+        ui.announce(`ROUND ${st.round}`, arenaTag(), 'round', 1250);
         audio.play('round_start', { power: 0.8 });
         break;
       case 'fight':
@@ -373,7 +375,7 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         const bf = st.f[ev.attacker];
         audioFX.breaker(ev.x, ev.y, 0.3, bf.char, bf.awakenTicks > 0);
         audio.play('breaker', { pan, power: 1 });
-        ui.toast(bf.char === 2 ? 'CORE SHOCKWAVE' : 'COMBO BREAKER', 'breaker', 900);
+        ui.toast(bf.char === 2 ? 'CORE SHOCKWAVE' : 'BREAKER', 'breaker', 900);
         smashProps(ev.x, 2.2, 6.5, st.f[ev.attacker].facing);
         shake = Math.min(2.6, shake + 0.6); zoom = Math.min(0.85, zoom + 0.22); flashScreen += 0.05; flashColor = bf.char === 0 ? [0.9, 0.7, 1.25] : bf.char === 1 ? [0.75, 0.9, 1.3] : [1.35, 0.72, 0.3];
         break;
@@ -407,7 +409,7 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
       case 'round_end': {
         const w = ev.winner;
         const title = w >= 0 ? `${CHAR_NAMES[st.f[w].char]} WINS` : ev.timeout ? 'TIME OVER' : 'DRAW';
-        const sub = ev.timeout ? `DECISION // ${arenaTag()}` : w >= 0 ? `ROUND ${st.round} // ${st.f[w].roundsWon} OF 2` : 'NO POINT // RESET';
+        const sub = ev.timeout ? `DECISION · ${arenaTag()}` : w >= 0 ? `ROUND ${st.round} · ${st.f[w].roundsWon} OF 2` : 'ROUND RESET';
         ui.announce(title, sub, 'win', 1700);
         audio.play('round_end', { power: 0.9 });
         ui.hideCombos();
@@ -463,7 +465,7 @@ function update(dt: number, now: number) {
       matchOverShown = true;
       const w = st.winner;
       const score = `${st.f[0].roundsWon} – ${st.f[1].roundsWon}`;
-      const detail = `${score} · ${arenaTag()} · ${mode === 'local' ? 'LOCAL 2P' : 'ARCADE'}`;
+      const detail = `${score} · ${arenaTag()} · ${mode === 'local' ? 'LOCAL 2P' : 'VS AI'}`;
       ui.showResult(w, [CHAR_NAMES[st.f[0].char], CHAR_NAMES[st.f[1].char]], false, detail);
     }
     if (st.phase !== 'matchOver') updateTouchVisibility();
@@ -656,18 +658,20 @@ function render(now: number) {
   const aspect = Math.max(0.3, window.innerWidth / Math.max(1, window.innerHeight));
   const midX = (view.f[0].x + view.f[1].x) / 2;
   const lights = buildLights(view, time, midX);
+  // Reduced motion keeps a gentler version of shake, zoom punch and screen flash.
+  const calm = reduceMotion.matches ? 0.28 : 1;
   const cam: Camera = {
-    pos: [camPos[0] + (Math.random() - 0.5) * shake * 0.34, camPos[1] + (Math.random() - 0.5) * shake * 0.28, camPos[2] * (1 - zoom * 0.14)],
-    target: [camTarget[0] + (Math.random() - 0.5) * shake * 0.12, camTarget[1] + (Math.random() - 0.5) * shake * 0.1, camTarget[2]],
-    fov: ((camFov - zoom * 2.4) * Math.PI) / 180,
-    roll: camRoll + (Math.random() - 0.5) * shake * 0.015,
+    pos: [camPos[0] + (Math.random() - 0.5) * shake * 0.34 * calm, camPos[1] + (Math.random() - 0.5) * shake * 0.28 * calm, camPos[2] * (1 - zoom * 0.14 * calm)],
+    target: [camTarget[0] + (Math.random() - 0.5) * shake * 0.12 * calm, camTarget[1] + (Math.random() - 0.5) * shake * 0.1 * calm, camTarget[2]],
+    fov: ((camFov - zoom * 2.4 * calm) * Math.PI) / 180,
+    roll: camRoll + (Math.random() - 0.5) * shake * 0.015 * calm,
   };
   const day = arenaVariant === 'plaza';
   const env: FrameEnv = {
     time, camera: cam, aspect,
     sunDir: day ? SUN_DIR_DAY : SUN_DIR, sunColor: day ? SUN_COLOR_DAY : SUN_COLOR,
     skyFlash: audioFX.skyFlash,
-    flash: Math.min(0.08, flashScreen * 0.32),
+    flash: Math.min(0.08, flashScreen * 0.32 * (reduceMotion.matches ? 0.4 : 1)),
     flashColor,
     awakenTint: tintCur, awakenAmt,
     shadows: [clamp(view.f[0].x, -11.5, 11.5), clamp(view.f[1].x, -11.5, 11.5)],

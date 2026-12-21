@@ -97,7 +97,7 @@ function consume(data: SnapRes) {
 }
 
 function updateWaitingStatus() {
-  deps?.ui.setOnlineStatus(room ? 'ROOM OPEN · SHARE THE CODE WITH A FRIEND' : 'CONNECTING…', room ? 'ok' : '', room ? room.code : undefined);
+  deps?.ui.setOnlineStatus(room ? 'ROOM OPEN · SHARE THE CODE' : 'CONNECTING…', room ? 'ok' : '', room ? room.code : undefined);
 }
 
 async function pollOnce(g: number): Promise<void> {
@@ -126,7 +126,7 @@ async function pollOnce(g: number): Promise<void> {
   } catch {
     if (g !== gen) return;
     ping = Math.min(999, ping + 25);
-    if (!inMatch) deps?.ui.setOnlineStatus('Waiting for network…', '');
+    if (!inMatch) deps?.ui.setOnlineStatus('No network. Reconnecting…', '');
   } finally {
     pollBusy = false;
   }
@@ -137,7 +137,7 @@ function resetPanel(g: number) {
   if (g !== gen) return;
   clearTimers();
   room = null; inMatch = false;
-  deps?.ui.setOnlineStatus('Create a room or enter a code to connect.', '');
+  deps?.ui.setOnlineStatus('Open a room or enter a code.', '');
   deps?.ui.resetOnlineForm();
 }
 
@@ -150,7 +150,7 @@ function beginMatch(g: number) {
   deps?.ui.closeOnlinePanel();
   deps?.onEnterMatch();
   const myChar = latest ? latest.f[room.side].char : room.side;
-  deps?.ui.toast(`ONLINE · YOU ARE ${CHAR_NAMES[myChar] ?? 'ROOK'}`, 'awaken', 1400);
+      deps?.ui.toast(`ONLINE · YOU ARE ${CHAR_NAMES[myChar] ?? 'ROOK'}`, 'breaker', 1400);
   if (g === gen) schedulePoll(g, 80);
 }
 

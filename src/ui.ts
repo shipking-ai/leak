@@ -1,6 +1,7 @@
 // Plain DOM/CSS menus, HUD, announcements and touch controls. No framework.
 import { MatchState, BREAK_COST, awakenMaxTicks, dashCooldown } from './sim';
 import { CHAR_DESCS, CHAR_NAMES, CHAR_STATS, CHAR_TAGS, MOVES, moveTotal } from './game/moves';
+import { audio } from './audio';
 
 export interface UIActions {
   onStartAI(p1: number, p2: number): void;
@@ -20,122 +21,111 @@ export interface UIActions {
 
 export interface HudInfo { online?: { ping: number; status: string } | null; me?: number; }
 
+const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>';
+const CLOSE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>';
+const SND_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9.2a4 4 0 010 5.6M18 6.8a7.4 7.4 0 010 10.4"/></svg>';
+const SND_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
+
+const STAT_KEYS: ['POWER' | 'SPEED' | 'REACH' | 'WEIGHT', 'power' | 'speed' | 'reach' | 'weight'][] = [
+  ['POWER', 'power'], ['SPEED', 'speed'], ['REACH', 'reach'], ['WEIGHT', 'weight'],
+];
+const CARD_CLASS = ['rook', 'cable', 'blastforge'];
+const cardsHtml = [0, 1, 2].map((c) => {
+  const s = CHAR_STATS[c];
+  const bars = STAT_KEYS.map(([label, key]) => `<span class="stat-label">${label}</span><span class="stat-bar"><i style="width:${s[key]}%"></i></span>`).join('');
+  return `<article class="fc ${CARD_CLASS[c]}">
+        <div class="fc-head"><span class="fc-num">0${c + 1}</span><span class="fc-name">${CHAR_NAMES[c]}</span><span class="fc-tag">${CHAR_TAGS[c]}</span></div>
+        <p class="fc-desc">${CHAR_DESCS[c]}</p>
+        <div class="fc-stats">${bars}</div>
+      </article>`;
+}).join('\n      ');
+
 const TEMPLATE = `
 <div class="fight-fx" id="fight-fx"></div>
 
 <!-- ============ MAIN MENU ============ -->
 <section class="screen menu" id="menu">
   <div class="menu-top">
-    <span class="brandmark">LEAK <em>//</em> BATTLEGROUNDS PROTOCOL</span>
-          <span class="meta">PLAZA 09 · 14:20 PM · CLEAR SKIES · BUILD 0.7 · BLASTFORGE</span>
+    <span class="brand"><i></i>LEAK <b>//</b> RAIN CITY</span>
+    <span class="meta">BUILD 0.8 · BLASTFORGE</span>
   </div>
   <div class="menu-main">
     <div class="hero">
-      <div class="kicker">DAYLIGHT CITY BATTLEGROUNDS</div>
-      <div class="logo-wrap"><h1 class="logo" data-text="LEAK">LEAK</h1></div>
-      <div class="logo-slash"></div>
-      <p class="tagline">Two fighters. One city plaza. <b>No safe ground.</b></p>
+      <div class="logo-wrap"><h1 class="logo">LEAK</h1></div>
+      <div class="logo-rule" aria-hidden="true"><i></i><i></i></div>
+      <p class="tagline">Best of 3. 60 seconds a round.</p>
       <div class="mode-row">
-        <button class="btn-mode primary" id="btn-ai"><span class="big">PLAY // VS AI</span><small>ONE PLAYER · NORMAL AI</small></button>
-        <button class="btn-mode roam" id="btn-roam"><span class="big">ROAM // FREE WALK</span><small>EXPLORE · DRAG TO LOOK · START A FIGHT</small></button>
-        <button class="btn-mode secondary" id="btn-local"><span class="big">LOCAL // 2P</span><small>ONE KEYBOARD · NO MERCY</small></button>
-        <button class="btn-mode online" id="btn-online"><span class="big">ONLINE // 1V1</span><small>ROOM CODES · REFEREE</small><span class="tag">LIVE</span></button>
+        <button class="mode-btn m-ai" id="btn-ai" data-sfx="confirm"><span class="mode-name">VS AI</span><span class="mode-desc">Fight the computer. Best of 3.</span><span class="mode-arrow">${ARROW}</span></button>
+        <button class="mode-btn m-roam" id="btn-roam" data-sfx="confirm"><span class="mode-name">ROAM</span><span class="mode-desc">Walk the Plaza. Press F to fight.</span><span class="mode-arrow">${ARROW}</span></button>
+        <button class="mode-btn m-local" id="btn-local" data-sfx="confirm"><span class="mode-name">LOCAL 2P</span><span class="mode-desc">Two players on one keyboard.</span><span class="mode-arrow">${ARROW}</span></button>
+        <button class="mode-btn m-online" id="btn-online" data-sfx="confirm"><span class="mode-name">ONLINE 1V1</span><span class="mode-desc">Play a friend with a room code.</span><span class="mode-arrow">${ARROW}</span></button>
       </div>
     </div>
     <div class="fighters">
-      <article class="fc rook">
-        <div class="emblem rook-e"></div>
-        <div class="fc-head"><span class="fc-num">01</span><span class="fc-name">ROOK</span><span class="fc-tag">SHADOW // VIOLET</span></div>
-        <p class="fc-desc">Lean hooded street fighter in dark techwear. Fast light chains, shadow-step dash, tendril launcher. His Awakening turns the arena violet with living shadow arms.</p>
-        <div class="fc-stats">
-          <span class="stat-label">SPEED</span><span class="stat-bar"><i style="width:92%"></i></span>
-          <span class="stat-label">POWER</span><span class="stat-bar"><i style="width:62%"></i></span>
-          <span class="stat-label">REACH</span><span class="stat-bar"><i style="width:86%"></i></span>
-          <span class="stat-label">WEIGHT</span><span class="stat-bar"><i style="width:40%"></i></span>
-        </div>
-      </article>
-      <div class="vs">VS</div>
-      <article class="fc cable">
-        <div class="emblem cable-e"></div>
-        <div class="fc-head"><span class="fc-num">02</span><span class="fc-name">CABLE</span><span class="fc-tag">STORM // WHITE-BLUE</span></div>
-        <p class="fc-desc">Stocky hi-vis brawler with a coil of cable over one shoulder. Heavy hooks, a slow earth-shaking slam, and white-blue lightning that never stands still.</p>
-        <div class="fc-stats">
-          <span class="stat-label">SPEED</span><span class="stat-bar"><i style="width:52%"></i></span>
-          <span class="stat-label">POWER</span><span class="stat-bar"><i style="width:96%"></i></span>
-          <span class="stat-label">REACH</span><span class="stat-bar"><i style="width:58%"></i></span>
-          <span class="stat-label">WEIGHT</span><span class="stat-bar"><i style="width:88%"></i></span>
-        </div>
-      </article>
-      <article class="fc blastforge">
-        <div class="emblem blastforge-e"></div>
-        <div class="fc-head"><span class="fc-num">03</span><span class="fc-name">BLASTFORGE</span><span class="fc-tag">FORGE // MOLTEN</span></div>
-        <p class="fc-desc">Combustion-powered armored fighter. Flame punch chain, a molten slam that leaves a burning patch, rocket dash and a core shockwave. His Awakening removes his own core for 8 seconds of power that drains his HP.</p>
-        <div class="fc-stats">
-          <span class="stat-label">SPEED</span><span class="stat-bar"><i style="width:44%"></i></span>
-          <span class="stat-label">POWER</span><span class="stat-bar"><i style="width:86%"></i></span>
-          <span class="stat-label">REACH</span><span class="stat-bar"><i style="width:62%"></i></span>
-          <span class="stat-label">WEIGHT</span><span class="stat-bar"><i style="width:90%"></i></span>
-        </div>
-      </article>
+      ${cardsHtml}
     </div>
   </div>
   <div class="menu-foot">
     <div class="keyrow">
-      <span class="keygroup"><b>P1</b><kbd>A</kbd><kbd>D</kbd> MOVE <kbd>SPACE</kbd> JUMP <kbd>J</kbd> LIGHT <kbd>K</kbd> HEAVY <kbd>L</kbd> DASH <kbd>SHIFT</kbd> AIR-DASH <kbd>S</kbd> BLOCK/PARRY <kbd>Q</kbd> AWAKEN <kbd>E</kbd> BREAKER</span>
-      <span class="keygroup tc"><b>P2</b><kbd>←</kbd><kbd>→</kbd> MOVE <kbd>↑</kbd> JUMP <kbd>1</kbd> LIGHT <kbd>2</kbd> HEAVY <kbd>3</kbd> DASH/AIR <kbd>↓</kbd> BLOCK <kbd>4</kbd> AWAKEN <kbd>5</kbd> BREAKER</span>
+      <span class="keygroup"><b>P1</b><kbd>A</kbd><kbd>D</kbd><span class="kl">MOVE</span><kbd>SPACE</kbd><span class="kl">JUMP</span><kbd>J</kbd><span class="kl">LIGHT</span><kbd>K</kbd><span class="kl">HEAVY</span><kbd>L</kbd><span class="kl">DASH</span><kbd>SHIFT</kbd><span class="kl">AIR-DASH</span><kbd>S</kbd><span class="kl">BLOCK</span><kbd>Q</kbd><span class="kl">AWAKEN</span><kbd>E</kbd><span class="kl">BREAKER</span></span>
+      <span class="keygroup"><b>P2</b><kbd>←</kbd><kbd>→</kbd><span class="kl">MOVE</span><kbd>↑</kbd><span class="kl">JUMP</span><kbd>1</kbd><span class="kl">LIGHT</span><kbd>2</kbd><span class="kl">HEAVY</span><kbd>3</kbd><span class="kl">DASH</span><kbd>↓</kbd><span class="kl">BLOCK</span><kbd>4</kbd><span class="kl">AWAKEN</span><kbd>5</kbd><span class="kl">BREAKER</span></span>
     </div>
-    <div class="foot-right"><button class="btn-mini" id="menu-arena">ARENA: PLAZA</button><button class="btn-mini" id="menu-sound">SOUND: ON</button><span>REAL CC0 MODELS · FREE CAMERA · DRAG TO LOOK</span></div>
+    <div class="foot-right"><button class="btn-small" id="menu-arena">ARENA: PLAZA</button><button class="btn-small" id="menu-sound">SOUND: ON</button></div>
   </div>
 </section>
 
 <!-- ============ ONLINE PANEL ============ -->
 <div class="overlay hidden" id="online-panel">
-  <div class="panel">
-    <button class="panel-close" id="online-close" aria-label="Close">ESC / CLOSE ✕</button>
-    <h2>ONLINE // 1V1</h2>
-    <p class="lede">Pick your fighter, then open a room and send the 5-character code to a friend. The LEAK referee runs the fight on the server and decides every hit. Each player picks their own fighter when they create or join; the challenger is shown with the P2 palette.</p>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="online-title">
+    <div class="panel-head">
+      <h2 id="online-title">ONLINE 1V1</h2>
+      <button class="panel-close" id="online-close" aria-label="Close online panel">${CLOSE_ICON}<span class="esc">ESC</span> CLOSE</button>
+    </div>
+    <p class="lede">Pick your fighter, then open a room or enter a friend's code. The server runs the match. Host plays as Player 1; the player who joins is Player 2.</p>
     <div class="online-pick"><span>YOUR FIGHTER</span><div class="pick-row" id="online-pick-row"><button class="pick-btn on" data-ochar="0">ROOK</button><button class="pick-btn" data-ochar="1">CABLE</button><button class="pick-btn" data-ochar="2">BLASTFORGE</button></div></div>
     <div class="online-grid">
       <div class="online-box">
         <h3>CREATE ROOM</h3>
-        <p>Host a private arena. You fight as P1 with the fighter picked above.</p>
-        <button class="btn-main" id="btn-create-room">OPEN ROOM</button>
+        <p>You play as Player 1.</p>
+        <button class="btn primary" id="btn-create-room" data-sfx="confirm">OPEN ROOM</button>
       </div>
       <div class="online-box">
         <h3>JOIN ROOM</h3>
-        <p>Enter a friend's code. You fight as P2 with the fighter picked above.</p>
-        <input class="code-input" id="room-code-input" maxlength="5" placeholder="CODE" autocapitalize="characters" autocomplete="off" spellcheck="false" inputmode="text" />
-        <button class="btn-main alt" id="btn-join-room">JOIN ROOM</button>
+        <p>You play as Player 2.</p>
+        <input class="code-input" id="room-code-input" maxlength="5" placeholder="ROOM CODE" aria-label="Room code" autocapitalize="characters" autocomplete="off" spellcheck="false" inputmode="text" />
+        <button class="btn cyan" id="btn-join-room" data-sfx="confirm">JOIN ROOM</button>
       </div>
     </div>
-    <div class="online-status" id="online-status">Create a room or enter a code to connect.</div>
+    <div class="online-status" id="online-status">Open a room or enter a code.</div>
     <div class="wait-box hidden" id="wait-box">
       <div class="room-code-big" id="room-code-big">-----</div>
-      <button class="btn-mini" id="btn-copy-code">COPY ROOM CODE</button>
-      <p id="wait-text">WAITING FOR CHALLENGER…</p>
+      <button class="btn-small" id="btn-copy-code">COPY CODE</button>
+      <p id="wait-text">WAITING FOR CHALLENGER</p>
     </div>
   </div>
 </div>
 
 <!-- ============ CHARACTER SELECT ============ -->
 <div class="overlay hidden" id="select-panel">
-  <div class="panel select-card">
-    <button class="panel-close" id="select-close">ESC / CLOSE ✕</button>
-    <h2 id="select-title">VS AI // CHOOSE FIGHTERS</h2>
-    <p class="lede" id="select-lede">Pick your fighter and your opponent.</p>
+  <div class="panel select-card" role="dialog" aria-modal="true" aria-labelledby="select-title">
+    <div class="panel-head">
+      <h2 id="select-title">VS AI · CHOOSE FIGHTERS</h2>
+      <button class="panel-close" id="select-close" aria-label="Close fighter select">${CLOSE_ICON}<span class="esc">ESC</span> CLOSE</button>
+    </div>
+    <p class="lede" id="select-lede">Pick your fighter and the AI opponent.</p>
     <div class="select-cols">
       <div class="select-col" id="sel-col-0">
-        <h3 id="sel-title-0">PLAYER 1</h3>
+        <h3 id="sel-title-0">YOUR FIGHTER</h3>
         <div class="pick-row" id="sel-row-0"><button class="pick-btn on" data-side="0" data-char="0">ROOK</button><button class="pick-btn" data-side="0" data-char="1">CABLE</button><button class="pick-btn" data-side="0" data-char="2">BLASTFORGE</button></div>
         <div class="pick-info" id="sel-info-0"></div>
       </div>
       <div class="select-col" id="sel-col-1">
-        <h3 id="sel-title-1">OPPONENT</h3>
+        <h3 id="sel-title-1">AI OPPONENT</h3>
         <div class="pick-row" id="sel-row-1"><button class="pick-btn" data-side="1" data-char="0">ROOK</button><button class="pick-btn on" data-side="1" data-char="1">CABLE</button><button class="pick-btn" data-side="1" data-char="2">BLASTFORGE</button></div>
         <div class="pick-info" id="sel-info-1"></div>
       </div>
     </div>
-    <div class="select-actions"><button class="btn-main" id="btn-select-go">START FIGHT</button></div>
+    <div class="select-actions"><button class="btn primary" id="btn-select-go" data-sfx="confirm">START FIGHT</button></div>
   </div>
 </div>
 
@@ -146,46 +136,46 @@ const TEMPLATE = `
       <span class="fname" id="name-p1">ROOK</span><span class="ftag" id="tag-p1">SHADOW // VIOLET</span>
       <span class="pips" id="pips-p1"><i class="pip"></i><i class="pip"></i></span>
     </div>
-    <div class="hp-track"><div class="hp-lag" id="lag-p1"></div><div class="hp-fill" id="hp-p1"></div><div class="hp-shine"></div><span class="hp-num" id="hpnum-p1">100</span></div>
-    <div class="aw-row"><span class="aw-label" id="awlabel-p1">AWAKENING 0%</span><div class="aw-track" id="awtrack-p1"><div class="aw-fill" id="aw-p1"></div></div></div>
+    <div class="hp-track"><div class="hp-lag" id="lag-p1"></div><div class="hp-fill" id="hp-p1"></div><span class="hp-num" id="hpnum-p1">100</span></div>
+    <div class="aw-row"><div class="aw-track" id="awtrack-p1"><div class="aw-fill" id="aw-p1"></div></div><span class="aw-label" id="awlabel-p1">AWAKENING 0%</span></div>
   </div>
   <div class="center-hud">
     <div class="timer" id="timer">60</div>
-    <div class="round-label" id="round-label">ROUND 1 // FIRST TO 2</div>
-    <div class="hud-tools"><button id="hud-sound" aria-label="Toggle sound">♪ ON</button><button id="hud-exit" aria-label="Exit to menu">EXIT</button></div>
+    <div class="round-label"><span id="round-num">ROUND 1</span><span class="round-extra"> · FIRST TO 2</span></div>
+    <div class="hud-tools"><button id="hud-sound" class="snd" aria-label="Toggle sound">${SND_ON}${SND_OFF}<span class="snd-text">ON</span></button><button id="hud-exit" aria-label="Exit to menu">EXIT</button></div>
   </div>
   <div class="fpanel p2" id="hud-p2">
     <div class="fpanel-top">
       <span class="fname" id="name-p2">CABLE</span><span class="ftag" id="tag-p2">STORM // WHITE-BLUE</span>
       <span class="pips" id="pips-p2"><i class="pip"></i><i class="pip"></i></span>
     </div>
-    <div class="hp-track"><div class="hp-lag" id="lag-p2"></div><div class="hp-fill" id="hp-p2"></div><div class="hp-shine"></div><span class="hp-num" id="hpnum-p2">100</span></div>
-    <div class="aw-row"><span class="aw-label" id="awlabel-p2">AWAKENING 0%</span><div class="aw-track" id="awtrack-p2"><div class="aw-fill" id="aw-p2"></div></div></div>
+    <div class="hp-track"><div class="hp-lag" id="lag-p2"></div><div class="hp-fill" id="hp-p2"></div><span class="hp-num" id="hpnum-p2">100</span></div>
+    <div class="aw-row"><div class="aw-track" id="awtrack-p2"><div class="aw-fill" id="aw-p2"></div></div><span class="aw-label" id="awlabel-p2">AWAKENING 0%</span></div>
   </div>
   <div class="net-pill hidden" id="net-pill">ONLINE</div>
 </div>
 
 <!-- ============ BOTTOM SKILL HOTBAR ============ -->
 <div class="hotbar hidden" id="hotbar">
-  <div class="hslot s-light" data-slot="light"><span class="hnum">1</span><span class="hicon"><svg viewBox="0 0 24 24"><path d="M5 19L19 5M13 5h6v6M4 12c2.5 4.5 5.5 7 10 8"/></svg></span><span class="hname">LIGHT</span><span class="hkey">J</span><i class="hcd"></i></div>
-  <div class="hslot s-heavy" data-slot="heavy"><span class="hnum">2</span><span class="hicon"><svg viewBox="0 0 24 24"><path d="M12 2.5l2.5 5.6 6 .7-4.5 4 1.3 6-5.3-3.2L6.7 18.8l1.3-6-4.5-4 6-.7z"/></svg></span><span class="hname">HEAVY</span><span class="hkey">K</span><i class="hcd"></i></div>
-  <div class="hslot s-dash" data-slot="dash"><span class="hnum">3</span><span class="hicon"><svg viewBox="0 0 24 24"><path d="M4 6l6 6-6 6M12 6l6 6-6 6"/></svg></span><span class="hname">DASH</span><span class="hkey">L</span><i class="hcd"></i></div>
-  <div class="hslot s-guard" data-slot="guard"><span class="hnum">4</span><span class="hicon"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.2c0 4.3-2.9 7.9-7 9.8-4.1-1.9-7-5.5-7-9.8V6z"/></svg></span><span class="hname">GUARD</span><span class="hkey">S</span><i class="hcd"></i></div>
-  <div class="hslot s-awaken" data-slot="awaken"><span class="hnum">5</span><span class="hicon"><svg viewBox="0 0 24 24"><path d="M12 2.5c3 4.2 6.2 6.6 6.2 10.6a6.2 6.2 0 01-12.4 0c0-2.1 1-3.6 2.5-4.9.3 2.1 1 3.3 2.1 3.8.4-3.6 1-6.6 1.6-9.5z"/></svg></span><span class="hname">AWAKEN</span><span class="hkey">Q</span><i class="hcd"></i></div>
-  <div class="hslot s-breaker" data-slot="breaker"><span class="hnum">6</span><span class="hicon"><svg viewBox="0 0 24 24"><path d="M13 2L4.5 13.5H10L9 22l8.5-11.5H12z"/></svg></span><span class="hname">BREAKER</span><span class="hkey">E</span><i class="hcd"></i></div>
+  <div class="hslot s-light" data-slot="light"><span class="hicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5M13 5h6v6M4 12c2.5 4.5 5.5 7 10 8"/></svg></span><span class="hname">LIGHT</span><span class="hkey">J</span><i class="hcd"></i></div>
+  <div class="hslot s-heavy" data-slot="heavy"><span class="hicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.5 5.6 6 .7-4.5 4 1.3 6-5.3-3.2L6.7 18.8l1.3-6-4.5-4 6-.7z"/></svg></span><span class="hname">HEAVY</span><span class="hkey">K</span><i class="hcd"></i></div>
+  <div class="hslot s-dash" data-slot="dash"><span class="hicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l6 6-6 6M12 6l6 6-6 6"/></svg></span><span class="hname">DASH</span><span class="hkey">L</span><i class="hcd"></i></div>
+  <div class="hslot s-guard" data-slot="guard"><span class="hicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.2c0 4.3-2.9 7.9-7 9.8-4.1-1.9-7-5.5-7-9.8V6z"/></svg></span><span class="hname">BLOCK</span><span class="hkey">S</span><i class="hcd"></i></div>
+  <div class="hslot s-awaken" data-slot="awaken"><span class="hicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c3 4.2 6.2 6.6 6.2 10.6a6.2 6.2 0 01-12.4 0c0-2.1 1-3.6 2.5-4.9.3 2.1 1 3.3 2.1 3.8.4-3.6 1-6.6 1.6-9.5z"/></svg></span><span class="hname">AWAKEN</span><span class="hkey">Q</span><i class="hcd"></i></div>
+  <div class="hslot s-breaker" data-slot="breaker"><span class="hicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4.5 13.5H10L9 22l8.5-11.5H12z"/></svg></span><span class="hname">BREAKER</span><span class="hkey">E</span><i class="hcd"></i></div>
 </div>
 
 <!-- ============ ROAM HUD ============ -->
 <div class="roam-hud hidden" id="roam-hud">
   <div class="roam-top">
-    <span class="roam-kicker">ROAM MODE <em>//</em> PLAZA 09 <em>//</em> <b id="roam-fighter">ROOK</b></span>
-    <span class="roam-tip">WALK INTO THE GLOWING RING OR PRESS <kbd>F</kbd> TO START THE FIGHT</span>
+    <span class="roam-kicker">ROAM · PLAZA 09 · <b id="roam-fighter">ROOK</b></span>
+    <span class="roam-tip">Walk into the ring or press <kbd>F</kbd> to start a fight</span>
   </div>
   <div class="roam-btns">
-    <button class="btn-main" id="btn-roam-fight">FIGHT NOW <kbd>F</kbd></button>
-    <button class="btn-mini" id="btn-roam-menu">MENU <kbd>ESC</kbd></button>
+    <button class="btn primary" id="btn-roam-fight" data-sfx="confirm">FIGHT NOW <kbd>F</kbd></button>
+    <button class="btn-small" id="btn-roam-menu">MENU <kbd>ESC</kbd></button>
   </div>
-  <div class="roam-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> MOVE · DRAG ORBIT · WHEEL ZOOM · <kbd>SHIFT</kbd> SPRINT</div>
+  <div class="roam-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> MOVE · DRAG TO LOOK · WHEEL TO ZOOM · <kbd>SHIFT</kbd> SPRINT</div>
 </div>
 
 <div class="combo p1" id="combo-p1"><span class="combo-hits" id="combo-hits-p1">2 HITS</span><span class="combo-dmg" id="combo-dmg-p1">0 DMG</span></div>
@@ -196,13 +186,13 @@ const TEMPLATE = `
 
 <!-- ============ RESULT ============ -->
 <div class="overlay hidden" id="result">
-  <div class="panel result-card">
+  <div class="panel result-card" role="dialog" aria-modal="true" aria-labelledby="result-title">
     <div class="result-kicker" id="result-kicker">MATCH COMPLETE</div>
     <h2 class="result-title" id="result-title">ROOK WINS</h2>
-    <p class="result-sub" id="result-sub">2 – 0 · ROOFTOP 07</p>
+    <p class="result-sub" id="result-sub">2 – 0 · PLAZA 09</p>
     <div class="result-btns">
-      <button class="btn-main" id="btn-rematch">REMATCH</button>
-      <button class="btn-main ghost" id="btn-result-menu">MAIN MENU</button>
+      <button class="btn primary" id="btn-rematch" data-sfx="confirm">REMATCH</button>
+      <button class="btn ghost" id="btn-result-menu">MAIN MENU</button>
     </div>
   </div>
 </div>
@@ -215,7 +205,7 @@ const TEMPLATE = `
     <button class="tbtn t-awaken" data-t="awaken" aria-label="Awakening">AWAKEN</button>
     <button class="tbtn t-dash" data-t="dash" aria-label="Dash">DASH</button>
     <button class="tbtn t-light" data-t="light" aria-label="Light attack">LIGHT</button>
-    <button class="tbtn t-break" data-t="break" aria-label="Combo breaker">BREAK</button>
+    <button class="tbtn t-break" data-t="break" aria-label="Breaker">BREAKER</button>
     <button class="tbtn t-block" data-t="block" aria-label="Block and parry">BLOCK</button>
     <button class="tbtn t-heavy" data-t="heavy" aria-label="Heavy attack">HEAVY</button>
   </div>
@@ -258,6 +248,12 @@ export class UI {
     this.onlineStatus = this.$('online-status'); this.waitBox = this.$('wait-box'); this.roomCodeBig = this.$('room-code-big');
     this.waitText = this.$('wait-text'); this.btnCreate = this.$('btn-create-room') as HTMLButtonElement; this.btnJoin = this.$('btn-join-room') as HTMLButtonElement;
     this.codeInput = this.$('room-code-input') as HTMLInputElement;
+    // One soft click for every UI button (existing audio system).
+    root.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement | null)?.closest?.('button') as HTMLButtonElement | null;
+      if (!b || b.disabled || b.classList.contains('tbtn') || b.classList.contains('roam-fight')) return;
+      audio.play(b.dataset.sfx === 'confirm' ? 'ui_confirm' : 'ui_click', { power: 0.7 });
+    });
     this.$('btn-ai').addEventListener('click', () => this.openSelect('ai'));
     this.$('btn-roam').addEventListener('click', () => this.openSelect('roam'));
     this.$('btn-roam-fight').addEventListener('click', () => this.actions.onRoamFight());
@@ -293,8 +289,9 @@ export class UI {
     this.$('btn-rematch').addEventListener('click', () => this.actions.onRematch());
     this.$('btn-result-menu').addEventListener('click', () => this.actions.onMenu());
     this.$('menu-arena').addEventListener('click', () => this.actions.onToggleArena());
-    this.$('online-panel').addEventListener('pointerdown', (e) => { e.stopPropagation(); });
     this.root.querySelectorAll<HTMLElement>('.hslot').forEach((el) => { this.hots[el.dataset.slot ?? ''] = { el, key: '' }; });
+    // Keep the scrim from closing anything by accident, but let a click on it blur text input.
+    this.codeInput.addEventListener('blur', () => { /* keep */ });
   }
 
   setArenaLabel(variant: string) {
@@ -311,8 +308,8 @@ export class UI {
 
   private pickInfoHtml(c: number): string {
     const s = CHAR_STATS[c] ?? CHAR_STATS[0];
-    const rows: [string, number][] = [['POWER', s.power], ['SPEED', s.speed], ['REACH', s.reach], ['WEIGHT', s.weight]];
-    return `<div class="pick-name"><b>${CHAR_NAMES[c]}</b><span>${CHAR_TAGS[c]}</span></div><p class="pick-desc">${CHAR_DESCS[c]}</p><div class="pick-stats">${rows.map(([n, v]) => `<span class="stat-label">${n}</span><span class="stat-bar"><i style="width:${v}%"></i></span>`).join('')}</div>`;
+    const rows = STAT_KEYS.map(([n, key]) => `<span class="stat-label">${n}</span><span class="stat-bar"><i style="width:${s[key]}%"></i></span>`).join('');
+    return `<div class="pick-name"><b>${CHAR_NAMES[c]}</b><span>${CHAR_TAGS[c]}</span></div><p class="pick-desc">${CHAR_DESCS[c]}</p><div class="pick-stats">${rows}</div>`;
   }
 
   private refreshSelect() {
@@ -320,19 +317,24 @@ export class UI {
     const mode = this.selectMode;
     const title = this.$('select-title'), lede = this.$('select-lede'), go = this.$('btn-select-go');
     const t0 = this.$('sel-title-0'), t1 = this.$('sel-title-1');
-    if (mode === 'ai') { title.textContent = 'VS AI // CHOOSE FIGHTERS'; lede.textContent = 'Pick your fighter and the AI opponent. Every fighter uses the same controls.'; t0.textContent = 'YOUR FIGHTER'; t1.textContent = 'AI OPPONENT'; go.textContent = 'START FIGHT'; }
-    else if (mode === 'local') { title.textContent = 'LOCAL 2P // CHOOSE FIGHTERS'; lede.textContent = 'Player 1 and Player 2 each pick a fighter. A Blastforge mirror gives P2 a blue core.'; t0.textContent = 'PLAYER 1'; t1.textContent = 'PLAYER 2'; go.textContent = 'START LOCAL 2P'; }
-    else { title.textContent = 'ROAM // CHOOSE FIGHTER'; lede.textContent = 'Walk the Plaza as your fighter, then press F or Enter to start a fight.'; t0.textContent = 'YOUR FIGHTER'; t1.textContent = 'NEXT OPPONENT'; go.textContent = 'START ROAM'; }
+    if (mode === 'ai') { title.textContent = 'VS AI · CHOOSE FIGHTERS'; lede.textContent = 'Pick your fighter and the AI opponent.'; t0.textContent = 'YOUR FIGHTER'; t1.textContent = 'AI OPPONENT'; go.textContent = 'START FIGHT'; }
+    else if (mode === 'local') { title.textContent = 'LOCAL 2P · CHOOSE FIGHTERS'; lede.textContent = 'Player 1 and Player 2 each pick a fighter. In a Blastforge mirror, Player 2 gets the blue core.'; t0.textContent = 'PLAYER 1'; t1.textContent = 'PLAYER 2'; go.textContent = 'START LOCAL 2P'; }
+    else { title.textContent = 'ROAM · CHOOSE FIGHTER'; lede.textContent = 'Pick who you walk the Plaza as. Press F or Enter to start a fight.'; t0.textContent = 'YOUR FIGHTER'; t1.textContent = 'NEXT OPPONENT'; go.textContent = 'START ROAM'; }
     const col1 = this.$('sel-col-1');
     col1.style.display = mode === 'roam' ? 'none' : '';
+    this.selectPanel.querySelector('.panel')?.classList.toggle('roam-pick', mode === 'roam');
     const p2 = mode === 'roam' ? 1 : this.selectPick[1];
     for (const side of [0, 1] as const) {
       const c = side === 0 ? this.selectPick[0] : p2;
-      this.root.querySelectorAll<HTMLElement>(`#sel-row-${side} .pick-btn`).forEach((b) => b.classList.toggle('on', Number(b.dataset.char) === c));
-      const info = this.$('sel-info-' + side);
       const blue = side === 1 && c === 2;
-      info.innerHTML = this.pickInfoHtml(c) + (blue ? '<p class="pick-note">P2 MIRROR PALETTE · ICE-BLUE CORE</p>' : '');
-      info.className = 'pick-info c' + c;
+      this.root.querySelectorAll<HTMLElement>(`#sel-row-${side} .pick-btn`).forEach((b) => {
+        const on = Number(b.dataset.char) === c;
+        b.classList.toggle('on', on);
+        b.classList.toggle('ice', on && blue);
+      });
+      const info = this.$('sel-info-' + side);
+      info.innerHTML = this.pickInfoHtml(c) + (blue ? '<p class="pick-note">PLAYER 2 USES THE BLUE CORE</p>' : '');
+      info.className = 'pick-info c' + c + (blue ? ' ice' : '');
     }
   }
 
@@ -360,7 +362,7 @@ export class UI {
 
   private copyCode() {
     const code = this.roomCodeBig.textContent ?? '';
-    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).then(() => { this.waitText.textContent = 'CODE COPIED · WAITING FOR CHALLENGER…'; }).catch(() => {});
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).then(() => { this.waitText.textContent = 'CODE COPIED · WAITING FOR CHALLENGER'; }).catch(() => {});
   }
 
   showMenu() {
@@ -402,7 +404,7 @@ export class UI {
     this.onlinePanel.classList.remove('hidden');
     this.waitBox.classList.add('hidden');
     this.btnCreate.disabled = false; this.btnJoin.disabled = false;
-    this.setOnlineStatus('Create a room or enter a code to connect.', '');
+    this.setOnlineStatus('Open a room or enter a code.', '');
     setTimeout(() => { if (this.onlineOpen) this.codeInput.focus(); }, 100);
   }
   closeOnlinePanel() { this.onlineOpen = false; this.onlinePanel.classList.add('hidden'); }
@@ -412,8 +414,10 @@ export class UI {
     if (waitingCode) {
       this.waitBox.classList.remove('hidden');
       this.roomCodeBig.textContent = waitingCode;
-      this.waitText.textContent = 'WAITING FOR CHALLENGER…';
+      this.waitText.textContent = 'WAITING FOR CHALLENGER';
       this.btnCreate.disabled = true;
+      // Bring the code into view on short screens.
+      window.setTimeout(() => { if (!this.waitBox.classList.contains('hidden')) this.waitBox.scrollIntoView({ block: 'nearest' }); }, 30);
     } else if (waitingCode === '') {
       this.waitBox.classList.add('hidden');
       this.btnCreate.disabled = false; this.btnJoin.disabled = false;
@@ -424,13 +428,18 @@ export class UI {
     this.btnCreate.disabled = false; this.btnJoin.disabled = false;
     this.codeInput.value = '';
   }
-  setTouchVisible(on: boolean) { this.touch.classList.toggle('on', on); }
+  setTouchVisible(on: boolean) {
+    this.touch.classList.toggle('on', on);
+    this.root.classList.toggle('touch-ui', on);
+  }
   bumpOnline() {}
 
   setSound(muted: boolean) {
     this.soundMuted = muted;
     this.$('menu-sound').textContent = muted ? 'SOUND: OFF' : 'SOUND: ON';
-    this.$('hud-sound').textContent = muted ? '♪ OFF' : '♪ ON';
+    const hs = this.$('hud-sound');
+    hs.classList.toggle('off', muted);
+    this.$('hud-sound').querySelector('.snd-text')!.textContent = muted ? 'OFF' : 'ON';
   }
 
   announce(main: string, sub: string, cls: string, holdMs: number) {
@@ -467,6 +476,7 @@ export class UI {
     this.hideAnnounce();
     this.result.classList.remove('hidden');
     this.touch.classList.remove('on');
+    this.root.classList.remove('touch-ui');
     this.$('hotbar').classList.add('hidden');
   }
 
@@ -515,7 +525,7 @@ export class UI {
         track.classList.toggle('full', !active && f.meter >= 100 && !locked);
         track.classList.toggle('active', active);
         let label: string;
-        if (active) label = forge ? `CORE OUT ${secsLeft}s · -2 HP/S` : 'AWAKENED';
+        if (active) label = forge ? `CORE REMOVED ${secsLeft}s · -2 HP/S` : 'AWAKENED';
         else if (locked) label = 'AWAKENING LOCKED · HP < 15';
         else if (f.meter >= 100) label = 'AWAKENING READY';
         else label = `AWAKENING ${Math.floor(f.meter)}%`;
@@ -541,7 +551,7 @@ export class UI {
     }
     if (this.last.round !== st.round) {
       this.last.round = st.round;
-      this.$('round-label').textContent = `ROUND ${st.round} // FIRST TO 2`;
+      this.$('round-num').textContent = `ROUND ${st.round}`;
     }
     // ---- bottom skill hotbar: cooldown sweeps for the local player's fighter ----
     const me = info.me ?? 0;

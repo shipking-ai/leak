@@ -59,7 +59,7 @@ export const CHAR_STATS: { power: number; speed: number; reach: number; weight: 
   { power: 86, speed: 44, reach: 62, weight: 90 },
 ];
 export const CHAR_DESCS = [
-  'Lean hooded street fighter in dark techwear. Fast light chains, shadow-step dash, tendril launcher. His Awakening turns the arena violet with living shadow arms.',
-  'Stocky hi-vis brawler with a coil of cable over one shoulder. Heavy hooks, a slow earth-shaking slam, and white-blue lightning that never stands still.',
-  'Combustion-powered armored fighter. Flame punch chain, molten ground slam that burns the floor, rocket dash and a core shockwave. His Awakening rips out his own core for 8 seconds of power at the cost of HP.',
+  'Fast light chains, a dash and a long-range tendril heavy. His Awakening fills the arena with violet shadow.',
+  'Slow, heavy hits and a leaping ground slam. His Awakening adds white-blue lightning.',
+  'Molten slam leaves a burning patch. Perfect parry is Core Flare. His Awakening, Core Removed, lasts 8 seconds and drains his HP.',
 ];
