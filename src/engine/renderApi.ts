@@ -1,8 +1,12 @@
 // Shared immediate-mode render API used by the arena builder, FX and fighter visuals.
 import { Vec3, Vec4 } from './math';
 
+export type MatName = 'concrete' | 'brick' | 'stone' | 'tile' | 'metal' | 'darkmetal' | 'wood' | 'paint' | 'rubber' | 'glass' | 'leaf' | 'roof';
+
 export interface InstOpts {
   color: Vec3;
+  /** optional procedural PBR material for this instance (defaults from gloss when omitted) */
+  mat?: MatName;
   emissive?: Vec3;
   intensity?: number;
   gloss?: number;

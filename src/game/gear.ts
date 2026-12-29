@@ -4,6 +4,7 @@
 // this module adds the hero silhouette and the glowing accents for Rook, Cable and Blastforge.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 function attachToBone(root: THREE.Object3D, boneName: string, mesh: THREE.Object3D, worldPos: THREE.Vector3, euler?: THREE.Euler) {
   const bone = root.getObjectByName(boneName);
@@ -198,6 +199,7 @@ export function dressRook(root: THREE.Object3D, _side: 0 | 1 = 0) {
     put('foot_' + k, rbox(0.06, 0.016, 0.024, 0.006), violetSoft, ft.x, ft.y + 0.03, ft.z + 0.15);
     put('calf_' + k, cached('rkKneeRing', () => new THREE.TorusGeometry(0.078, 0.008, 6, 16)), violetSoft, kn.x, kn.y - 0.02, kn.z, Math.PI / 2, 0, 0);
   }
+  mergeGear(root);
 }
 
 // ============================================================ CABLE — orange storm
@@ -205,8 +207,8 @@ export function dressCable(root: THREE.Object3D, _side: 0 | 1 = 0) {
   const { P, put, V } = kit(root);
   const head = P('Head'), sp = P('spine_03'), pel = P('pelvis');
   const hx = head.x, hy = head.y, hz = head.z;
-  const hat = std(0xe29a10, 0.38, 0.15, 0.9);
-  const hatDk = std(0xa86d0a, 0.44, 0.15, 0.8);
+  const hat = std(0xc98512, 0.4, 0.15, 0.95);
+  const hatDk = std(0x8f5c0b, 0.46, 0.15, 0.85);
   const rubber = std(0x15161b, 0.86, 0.03, 0.4);
   const steel = std(0x8b949f, 0.3, 0.88, 0.95);
   const gun = std(0x2a2d35, 0.42, 0.7, 0.85);
@@ -289,6 +291,7 @@ export function dressCable(root: THREE.Object3D, _side: 0 | 1 = 0) {
     put('calf_' + k, rbox(0.115, 0.024, 0.022, 0.008), orange, kn.x, kn.y + 0.088, kn.z + 0.126, -0.1, 0, 0);
     put('foot_' + k, rbox(0.15, 0.05, 0.06, 0.016), steel, ft.x, ft.y + 0.015, ft.z + 0.16);
   }
+  mergeGear(root);
 }
 
 // ============================================================ BLASTFORGE — molten iron (P2 ice-blue mirror)
@@ -297,8 +300,8 @@ export function dressBlastforge(root: THREE.Object3D, side: 0 | 1) {
   const blue = side === 1;
   const head = P('Head'), neck = P('neck_01'), sp = P('spine_03'), sp2 = P('spine_02'), sp1 = P('spine_01'), pel = P('pelvis');
   const hx = head.x, hy = head.y, hz = head.z;
-  const iron = std(0x3a3641, 0.42, 0.72, 0.95);
-  const ironDk = std(0x1e1b23, 0.48, 0.62, 0.85);
+  const iron = std(0x4c4754, 0.4, 0.72, 1.0);
+  const ironDk = std(0x2a2630, 0.46, 0.62, 0.9);
   const bronze = std(0xa56b2c, 0.32, 0.9, 0.95);
   const bronzeHi = std(0xdba45a, 0.26, 0.92, 1.0);
   const hot = glowMat(blue ? 0x163049 : 0x3d1b06, blue ? 0xc4e8ff : 0xffd27a, 3.0);
@@ -431,5 +434,70 @@ export function dressBlastforge(root: THREE.Object3D, side: 0 | 1) {
     put('foot_' + k, rbox(0.17, 0.095, 0.15, 0.035), bronze, ft.x, ft.y - 0.005, ft.z + 0.125, -0.05, 0, 0);
     put('foot_' + k, rbox(0.16, 0.08, 0.09, 0.03), iron, ft.x, ft.y + 0.055, ft.z - 0.09);
     put('ball_' + k, rbox(0.16, 0.055, 0.1, 0.022), bronzeHi, bl.x, bl.y + 0.02, bl.z + 0.06);
+  }
+  mergeGear(root);
+}
+
+// Collapse all static gear meshes attached to skeleton bones into one SkinnedMesh per material.
+// Each vertex is fully weighted to its owning bone, so the gear follows the 65-joint animation exactly
+// as before, but a rig renders 7-10 skinned meshes instead of 100+ separate bone-child meshes.
+function mergeGear(root: THREE.Object3D) {
+  root.updateMatrixWorld(true);
+  let found: THREE.SkinnedMesh | null = null;
+  root.traverse((o) => { if (!found && (o as THREE.SkinnedMesh).isSkinnedMesh) found = o as THREE.SkinnedMesh; });
+  const base = found as THREE.SkinnedMesh | null;
+  if (!base) return;
+  const skel = base.skeleton;
+  const boneIdx = new Map<THREE.Object3D, number>();
+  skel.bones.forEach((b, i) => boneIdx.set(b, i));
+  const rootInv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const mat4 = new THREE.Matrix4();
+  const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const remove: THREE.Mesh[] = [];
+  for (const bone of skel.bones) {
+    for (const child of [...bone.children]) {
+      const ch = child as THREE.Mesh;
+      if (!ch.isMesh || (ch as unknown as THREE.SkinnedMesh).isSkinnedMesh) continue;
+      const mat = ch.material as THREE.Material;
+      if (Array.isArray(mat)) continue;
+      ch.updateWorldMatrix(true, false);
+      mat4.multiplyMatrices(rootInv, ch.matrixWorld);
+      const src = ch.geometry.index ? ch.geometry.toNonIndexed() : ch.geometry.clone();
+      src.applyMatrix4(mat4);
+      const pos = src.getAttribute('position'), nrm = src.getAttribute('normal'), uv = src.getAttribute('uv'), col = src.getAttribute('color');
+      if (!pos || !nrm) { src.dispose(); continue; }
+      const n = pos.count;
+      const out = new THREE.BufferGeometry();
+      out.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos.array), 3));
+      out.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nrm.array), 3));
+      const uvArr = uv ? new Float32Array(uv.array) : new Float32Array(n * 2);
+      out.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+      if (col) out.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col.array), col.itemSize));
+      const si = new Float32Array(n * 4), sw = new Float32Array(n * 4);
+      const bi = boneIdx.get(bone) ?? 0;
+      for (let k = 0; k < n; k++) { si[k * 4] = bi; sw[k * 4] = 1; }
+      out.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
+      out.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+      const list = byMat.get(mat);
+      if (list) list.push(out); else byMat.set(mat, [out]);
+      remove.push(ch);
+      src.dispose();
+    }
+  }
+  for (const m of remove) m.parent?.remove(m);
+  for (const [mat, geos] of byMat) {
+    const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+    if (!merged) {
+      for (const g of geos) { const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; root.add(m); }
+      continue;
+    }
+    for (const g of geos) if (g !== merged) g.dispose();
+    merged.computeBoundingSphere();
+    const sm = new THREE.SkinnedMesh(merged, mat);
+    sm.name = 'gear_' + (mat.name || 'mat');
+    sm.castShadow = true; sm.receiveShadow = true; sm.frustumCulled = false;
+    root.add(sm);
+    root.updateMatrixWorld(true);
+    sm.bind(skel, base.bindMatrix.clone());
   }
 }

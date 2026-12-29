@@ -454,23 +454,32 @@ export class FighterStage {
           mesh.material = mat;
           const n = (mat.name || '').toLowerCase();
           if (mat.map) { mat.map.anisotropy = this.maxAniso; }
+          if (mat.normalMap) { mat.normalMap.anisotropy = this.maxAniso; }
           if (n.includes('outfit')) {
-            mat.envMapIntensity = 0.9;
-            if (char === 0) { mat.color.setRGB(1.42, 1.28, 1.6); mat.emissive.setHex(0x160a2e); mat.emissiveIntensity = 0.55; mat.roughness = 0.74; }
-            if (char === 2 && side === 1) mat.color.setRGB(0.84, 0.92, 1.06);
+            mat.envMapIntensity = 1.25;
+            if (char === 0) { mat.color.setRGB(1.78, 1.56, 2.02); mat.emissive.setHex(0x1b0e36); mat.emissiveIntensity = 0.34; mat.roughness = 0.7; }
+            if (char === 1) { mat.color.setRGB(1.14, 1.1, 1.06); mat.envMapIntensity = 1.35; mat.roughness = 0.66; }
+            if (char === 2) { mat.envMapIntensity = 1.4; mat.color.setRGB(1.12, 1.1, 1.14); if (side === 1) mat.color.setRGB(0.9, 0.98, 1.12); }
           } else if (n.includes('hands')) {
-            mat.envMapIntensity = 0.62;
-            if (char === 0) { mat.color.setRGB(1.12, 1.08, 1.2); mat.emissive.setHex(0x130928); mat.emissiveIntensity = 0.35; }
+            mat.envMapIntensity = 0.9;
+            if (char === 0) { mat.color.setRGB(1.3, 1.2, 1.45); mat.emissive.setHex(0x130928); mat.emissiveIntensity = 0.2; }
             if (char === 2 && side === 1) mat.color.setRGB(0.84, 0.92, 1.06);
           } else if (n.includes('head')) {
-            mat.envMapIntensity = 0.45; mat.roughness = 0.62; mat.metalness = 0.0;
+            mat.envMapIntensity = 0.6; mat.roughness = 0.6; mat.metalness = 0.0;
           } else if (n.includes('eyes')) {
-            mat.envMapIntensity = 0.6; mat.roughness = 0.3;
+            mat.envMapIntensity = 0.85; mat.roughness = 0.28;
           } else if (n.includes('hair')) {
-            mat.envMapIntensity = 0.35; mat.roughness = 0.82;
+            mat.envMapIntensity = 0.45; mat.roughness = 0.8;
           }
         });
         if (char === 0) dressRook(model, side); else if (char === 1) dressCable(model, side); else dressBlastforge(model, side);
+        model.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+          const m = mesh.material as THREE.MeshStandardMaterial;
+          if (m && m.normalMap) m.normalMap.anisotropy = this.maxAniso;
+        });
         return new FighterRig(char, side, model, clips);
       };
       this.rigs = [];

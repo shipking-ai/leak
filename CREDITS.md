@@ -15,6 +15,12 @@ The fighter identity gear (hard hat, goggles, storm pack, cable coil, hooded mas
 furnace helm, flame crown, pauldrons, furnace core, gauntlets, tassets, greaves) is original
 three.js geometry built in `src/game/gear.ts`; no third-party code or art is used for it.
 
+All arena props, buildings, skyline, lighting, rain, the night sky dome, the wet-ground reflector
+shader and every procedural PBR texture set (concrete, brick, stone, tile, metal, dark metal, wood,
+paint, rubber, glass, leaf, roof, window facades) are original work generated in code at runtime
+(`src/engine/renderer3d.ts`, `src/game/plaza.ts`); no third-party art or textures were added in
+Round 12 and the licence list is unchanged.
+
 Source pages:
 - https://quaternius.com/packs/universalbasecharacters.html
 - https://quaternius.com/packs/modularcharacteroutfitsfantasy.html

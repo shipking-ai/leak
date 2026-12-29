@@ -17,10 +17,10 @@ import * as Sim from './sim';
 
 type Mode = 'menu' | 'ai' | 'local' | 'online' | 'roam';
 
-const SUN_DIR: Vec3 = v3.norm([-0.42, 0.78, -0.62]);
-const SUN_COLOR: Vec3 = [0.62, 0.82, 1.3];
-const SUN_DIR_DAY: Vec3 = v3.norm([-0.38, 0.74, -0.56]);
-const SUN_COLOR_DAY: Vec3 = [1.12, 1.04, 0.90];
+const SUN_DIR: Vec3 = v3.norm([0.34, 0.72, 0.6]);
+const SUN_COLOR: Vec3 = [0.72, 0.88, 1.28];
+const SUN_DIR_DAY: Vec3 = v3.norm([0.38, 0.7, 0.62]);
+const SUN_COLOR_DAY: Vec3 = [0.84, 0.94, 1.18];
 const SCREEN_TICK = 1 / 60;
 
 const canvas = document.getElementById('gl') as HTMLCanvasElement;
@@ -624,16 +624,17 @@ function updateCamera(view: Sim.MatchState, dt: number, time: number) {
 
 function buildLights(view: Sim.MatchState, time: number, midX: number): PointLight[] {
   const sf = audioFX.skyFlash;
+  // neon pools + a soft camera-side fill that keeps the fighters readable against the wet city
   const lights: PointLight[] = arenaVariant === 'plaza' ? [
-    { pos: [0, 9, 6], color: [0.34, 0.33, 0.29], radius: 34 },
-    { pos: [-9, 5, -6], color: [0.28, 0.29, 0.34], radius: 22 },
-    { pos: [midX * 0.5, 13, -4], color: [0.3 + 1.2 * sf, 0.4 + 2.0 * sf, 0.7 + 4.2 * sf], radius: 36 },
+    { pos: [midX, 3.3, 3.9], color: [0.9 + sf * 2.2, 1.1 + sf * 3.4, 1.55 + sf * 5.6], radius: 15 },
+    { pos: [0, 4.3, -5.0], color: [1.55, 0.42, 1.18], radius: 16 },
+    { pos: [-8.6, 3.2, -4.3], color: [0.3, 1.05, 1.65], radius: 15 },
+    { pos: [8.4, 3.2, -4.3], color: [1.7, 0.78, 0.3], radius: 15 },
   ] : [
-    { pos: [0, -1.3, -5.2], color: [1.55, 0.64, 0.22], radius: 16 },
+    { pos: [midX, 3.3, 3.9], color: [0.85 + sf * 2.2, 1.05 + sf * 3.4, 1.5 + sf * 5.6], radius: 15 },
+    { pos: [0, -1.1, -5.0], color: [1.55, 0.64, 0.22], radius: 16 },
     { pos: [-10.5, 8.8, -10.4], color: [1.55, 0.28, 1.05], radius: 18 },
     { pos: [11.2, 8.0, -10.6], color: [0.3, 1.1, 1.8], radius: 18 },
-    { pos: [0, 9.5, -13], color: [0.24, 0.5, 1.1], radius: 26 },
-    { pos: [midX * 0.5, 13, -7], color: [0.5 + 1.6 * sf, 0.75 + 2.7 * sf, 1.2 + 5.2 * sf], radius: 38 },
   ];
   for (const f of view.f) {
     if (f.awakenTicks > 0) {
@@ -676,10 +677,10 @@ function render(now: number) {
     awakenTint: tintCur, awakenAmt,
     shadows: [clamp(view.f[0].x, -11.5, 11.5), clamp(view.f[1].x, -11.5, 11.5)],
     shadowY: [clamp(view.f[0].rag?.joints.pelvis[2] ?? 0, -1.2, 1.2), clamp(view.f[1].rag?.joints.pelvis[2] ?? 0, -1.2, 1.2)],
-    exposure: day ? 1.06 : 1.16,
-    bloom: (day ? 0.3 : 0.42) + finalBlow * 0.12 + zoom * 0.04,
-    saturation: day ? 1.12 : 1.16 - finalBlow * 0.14,
-    finalBlow, rain: day ? 0 : 0.95, lights, groundGlow: day ? 0.22 : 1.0,
+    exposure: day ? 1.0 : 1.08,
+    bloom: (day ? 0.54 : 0.58) + finalBlow * 0.12 + zoom * 0.04,
+    saturation: 1.04 - finalBlow * 0.14,
+    finalBlow, rain: day ? 0.72 : 1.0, lights, groundGlow: 0.6,
     day: day ? 1 : 0,
   };
   renderer.begin();
