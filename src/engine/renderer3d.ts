@@ -470,7 +470,7 @@ const GradeShader = {
     tDiffuse: { value: null as THREE.Texture | null },
     uTime: { value: 0 },
     uVignette: { value: 0.62 },
-    uGrain: { value: 0.03 },
+    uGrain: { value: 0.018 },
     uSat: { value: 1.02 },
     uContrast: { value: 1.05 },
     uFlash: { value: 0 },
@@ -486,10 +486,10 @@ const GradeShader = {
       vec2 c = vUv - 0.5;
       float r2 = dot(c, c);
       vec3 col;
-      // subtle edge chromatic split
-      col.r = texture2D(tDiffuse, vUv + c * r2 * 0.012).r;
+      // very light edge chromatic split (kept tiny so edges stay crisp)
+      col.r = texture2D(tDiffuse, vUv + c * r2 * 0.003).r;
       col.g = texture2D(tDiffuse, vUv).g;
-      col.b = texture2D(tDiffuse, vUv - c * r2 * 0.012).b;
+      col.b = texture2D(tDiffuse, vUv - c * r2 * 0.003).b;
       // filmic contrast + saturation
       float l = dot(col, vec3(0.299, 0.587, 0.114));
       col = mix(vec3(l), col, uSat);
@@ -706,6 +706,10 @@ export class ThreeRenderer implements RenderAPI {
   private shafts: THREE.Mesh[] = [];
   private shaftMats: THREE.ShaderMaterial[] = [];
   private lowPower: boolean;
+  private rainDrops = 1600;
+  /** Effect cost tier: 0 = full, 1 = light, 2 = lightest. Render resolution never changes. */
+  private quality = -1;
+  private baseQuality = 0;
   private lastT = 0;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -839,6 +843,7 @@ export class ThreeRenderer implements RenderAPI {
 
     // ---- rain streak lines (always around the camera)
     const DROPS = this.lowPower ? 900 : 1600;
+    this.rainDrops = DROPS;
     const rp = new Float32Array(DROPS * 2 * 3), rs = new Float32Array(DROPS * 2), rt = new Float32Array(DROPS * 2);
     for (let i = 0; i < DROPS; i++) {
       const x = (h2(i, 1, 9) - 0.5) * 22, y = h2(i, 2, 9) * 16, z = (h2(i, 3, 9) - 0.5) * 22;
@@ -884,6 +889,42 @@ export class ThreeRenderer implements RenderAPI {
     this.composer.addPass(new OutputPass());
     this.fxaa = new ShaderPass(FXAAShader); this.composer.addPass(this.fxaa);
     this.grade = new ShaderPass(GradeShader); this.composer.addPass(this.grade);
+    this.baseQuality = this.lowPower ? 1 : 0;
+    this.setQuality(this.baseQuality);
+  }
+
+  get qualityTier(): number { return Math.max(0, this.quality); }
+  get minQualityTier(): number { return this.baseQuality; }
+
+  /** Switch effect-cost tier (0 full, 1 light, 2 lightest). Sharpness wins: DPR / render size are never reduced. */
+  setQuality(q: number) {
+    const nq = Math.max(this.baseQuality, Math.min(2, Math.round(q)));
+    if (nq === this.quality) return;
+    this.quality = nq;
+    const sm = nq === 0 ? (this.lowPower ? 1024 : 2048) : nq === 1 ? 1024 : 512;
+    if (this.sun.shadow.mapSize.x !== sm) {
+      this.sun.shadow.mapSize.set(sm, sm);
+      if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
+    }
+    this.applyQualitySizes();
+  }
+
+  private applyQualitySizes() {
+    const q = Math.max(0, this.quality);
+    // fewer rain streaks on lighter tiers
+    const dropK = q === 0 ? 1 : q === 1 ? 0.55 : 0.3;
+    this.rain.geometry.setDrawRange(0, Math.max(120, Math.round(this.rainDrops * dropK)) * 2);
+    // bloom glow is blurry by nature: blur it at half resolution on lighter tiers (same look, less fill cost)
+    if (this.bloom) {
+      const bk = q === 0 ? 1 : 0.5;
+      this.bloom.setSize(Math.max(2, Math.floor(this.width * bk)), Math.max(2, Math.floor(this.height * bk)));
+    }
+    // planar reflection RT stays small: wet ground reflections are soft anyway
+    const rw = q === 0 ? (this.lowPower ? 384 : Math.min(768, Math.max(448, Math.round(this.width * 0.5)))) : q === 1 ? 320 : 224;
+    const rh = Math.max(140, Math.round(rw * this.height / Math.max(1, this.width)));
+    if (this.ground) this.ground.getRenderTarget().setSize(rw, rh);
+    // FXAA only where pixels are sparse (1x screens); at 2x-3x native DPR it only softens edges
+    if (this.fxaa) this.fxaa.enabled = this.dpr < 1.5;
   }
 
   resize(cssW: number, cssH: number, dpr: number) {
@@ -897,10 +938,7 @@ export class ThreeRenderer implements RenderAPI {
     this.camera.aspect = cssW / Math.max(1, cssH);
     this.camera.updateProjectionMatrix();
     (this.fxaa.material as THREE.ShaderMaterial).uniforms.resolution.value.set(this.width, this.height);
-    // keep the planar reflection RT proportional and modest: wet ground reflections are soft anyway
-    const rw = this.lowPower ? 320 : Math.min(768, Math.max(448, Math.round(this.width * 0.72)));
-    const rh = Math.max(160, Math.round(rw * this.height / Math.max(1, this.width)));
-    this.ground.getRenderTarget().setSize(rw, rh);
+    this.applyQualitySizes();
   }
 
   private bucket(kind: Kind, matKind: MatKind): Bucket {
@@ -1087,7 +1125,7 @@ export class ThreeRenderer implements RenderAPI {
     // ---- light shafts + rain
     for (let i = 0; i < this.shafts.length; i++) {
       const sm = this.shafts[i];
-      sm.visible = allowEnv && this.stage !== 'fx';
+      sm.visible = allowEnv && this.stage !== 'fx' && this.quality < 2;
       const u = this.shaftMats[i].uniforms;
       u.uTime.value = env.time + i * 2.1;
       u.uIntensity.value = (plaza ? [0.06, 0.046, 0.038] : [0.045, 0.035, 0.06])[i] * (0.75 + 0.25 * Math.sin(env.time * 0.35 + i * 1.7)) + env.flash * 0.06;

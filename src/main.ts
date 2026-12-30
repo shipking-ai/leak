@@ -116,12 +116,14 @@ const minOthers = (): number => (touchUI ? 2 : 4);
 let lastTime = 0;
 let frameMsAcc = 0, frameMsWorst = 0, frameCount = 0, fpsValue = 60, msValue = 16.7, worstMsValue = 16.7, framesTotal = 0;
 let dpr = 1;
-let dprCap = 2;
-let lowPerfSamples = 0;
+const MAX_DPR = 3;
+let slowSamples = 0, fastSamples = 0;
 
 const QUERY = new URLSearchParams(location.search);
 if (QUERY.get('arena') === 'roof') arenaVariant = 'roof';
-const DEBUG_DPR = Math.max(0.25, Math.min(2, parseFloat(QUERY.get('dpr') ?? '') || 0)) || 0;
+// Only honour ?dpr= when the value is actually present (an empty param must never force a low render scale).
+const DPR_PARAM = parseFloat(QUERY.get('dpr') ?? '');
+const DEBUG_DPR = Number.isFinite(DPR_PARAM) ? Math.max(0.25, Math.min(MAX_DPR, DPR_PARAM)) : 0;
 
 function arenaTag(): string { return arenaVariant === 'plaza' ? 'PLAZA 09' : 'ROOFTOP 07'; }
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -135,18 +137,16 @@ function toggleArena() {
 function computeDpr(): number {
   if (DEBUG_DPR) return DEBUG_DPR;
   const raw = window.devicePixelRatio || 1;
-  return Math.min(dprCap, Math.max(1.0, raw));
+  // Render at the screen's native pixel density (phones are 2x-3x): never downscale the picture.
+  return Math.min(MAX_DPR, Math.max(1.0, raw));
 }
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
-  const wasTouch = input.touchEnabled;
   const coarse = window.matchMedia('(pointer: coarse)').matches;
   const params = new URLSearchParams(location.search);
-  const mobile = coarse || (navigator.maxTouchPoints ?? 0) > 0;
   touchUI = coarse || w < 820 || params.has('touch');
   input.touchEnabled = touchUI;
-  if (!wasTouch) dprCap = mobile ? 1.5 : 2;
   dpr = computeDpr();
   renderer.resize(w, h, dpr);
   // keep both fighters framed in the menu diorama on narrow screens
@@ -326,8 +326,9 @@ function updateRoam(dt: number) {
   let mag = Math.hypot(ix, iy);
   if (mag > 1) { ix /= mag; iy /= mag; mag = 1; }
   const cy = orbit.yaw;
+  // Camera looks along +fwd; screen-right is cross(fwd, up) = (-sin yaw, cos yaw).
   const fwdX = Math.cos(cy), fwdZ = Math.sin(cy);
-  const rightX = Math.sin(cy), rightZ = -Math.cos(cy);
+  const rightX = -Math.sin(cy), rightZ = Math.cos(cy);
   const dx = fwdX * iy + rightX * ix;
   const dz = fwdZ * iy + rightZ * ix;
   const sprint = input.anyDown('ShiftLeft', 'ShiftRight');
@@ -372,7 +373,8 @@ function updateRoam(dt: number) {
   lobby.step(dt, { playerX: roam.x, playerZ: roam.z, avoid: null, frozenId: null });
   const near = lobby.nearest(roam.x, roam.z, CHALLENGE_RANGE);
   ui.setRoamTarget(near ? `${near.actor.name} · ATTACK [J/K] OR F TO FIGHT` : null);
-  ui.setRoamNet(lobbyJoinPending ? 'JOINING PUBLIC LOBBY…' : (info && info.online && info.status !== 'OFFLINE') ? `PUBLIC LOBBY · ${info.players.length + 1} ONLINE` : 'AI WALKERS');
+  const onlineN = info ? info.players.length + 1 : 0;
+  ui.setRoamNet(lobbyJoinPending ? (touchUI ? 'JOINING…' : 'JOINING PUBLIC LOBBY…') : (info && info.online && info.status !== 'OFFLINE') ? (touchUI ? `PUBLIC · ${onlineN} ONLINE` : `PUBLIC LOBBY · ${onlineN} ONLINE`) : 'AI WALKERS');
 }
 
 // ------- event handling -------
@@ -858,8 +860,18 @@ function frame(now: number) {
   if (frameCount >= 30) {
     msValue = frameMsAcc / frameCount; worstMsValue = frameMsWorst; fpsValue = 1000 / msValue;
     frameMsAcc = 0; frameMsWorst = 0; frameCount = 0;
-    if (!DEBUG_DPR && msValue > 29 && dpr > 1.0) { lowPerfSamples++; if (lowPerfSamples >= 2) { dpr = Math.max(1.0, dpr - 0.25); dprCap = Math.min(dprCap, dpr); renderer.resize(window.innerWidth, window.innerHeight, dpr); lowPerfSamples = 0; } }
-    else lowPerfSamples = 0;
+    // Adaptive quality: keep native resolution (sharpness wins) and lower effect cost instead.
+    // Recovers to the device's baseline tier when frames are fast again.
+    if (!DEBUG_DPR) {
+      const tier = renderer.qualityTier;
+      if (msValue > 29) {
+        slowSamples++; fastSamples = 0;
+        if (slowSamples >= 2 && tier < 2) { renderer.setQuality(tier + 1); slowSamples = 0; }
+      } else if (msValue < 20.5) {
+        fastSamples++; slowSamples = 0;
+        if (fastSamples >= 5 && tier > renderer.minQualityTier) { renderer.setQuality(tier - 1); fastSamples = 0; }
+      } else { slowSamples = 0; fastSamples = 0; }
+    }
   }
   void work;
 }

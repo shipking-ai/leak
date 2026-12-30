@@ -774,13 +774,19 @@ kbd {
 }
 
 /* ============ ROAM TOP BAR ON NARROW / TOUCH SCREENS ============ */
+.roam-top { gap: 8px 10px; }
+.roam-net { flex: 0 0 auto; white-space: nowrap; }
 .roam-tip { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .roam-tip .tip-short { display: none; }
-@media (max-width: 600px) {
+@media (max-width: 860px), (pointer: coarse) {
   .roam-top { gap: 8px; }
   .roam-kicker { display: none; }
-  .roam-net { margin-left: 0; font-size: 8.5px; padding: 3px 6px; }
-  .roam-tip { font-size: 9px; padding: 6px 8px; }
+  .roam-net { margin-left: 0; font-size: 9px; padding: 3px 7px; }
+  .roam-tip { font-size: 9.5px; padding: 6px 9px; }
   .roam-tip .tip-long { display: none; }
   .roam-tip .tip-short { display: inline; }
 }
+.touch-ui .roam-kicker { display: none; }
+.touch-ui .roam-net { margin-left: 0; }
+.touch-ui .roam-tip .tip-long { display: none; }
+.touch-ui .roam-tip .tip-short { display: inline; }
