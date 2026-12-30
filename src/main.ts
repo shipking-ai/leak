@@ -58,6 +58,32 @@ input.setupTouch(uiRoot.querySelector('#touch') as HTMLElement);
 // Hooks filled by the online client module when it attaches at the bottom of this file.
 const onlineHooks: OnlineHooks = {};
 
+// ------- loading screen orchestration (real asset bytes + real scene frames) -------
+const PLAY_TIPS = [
+  'Press S just before a hit lands for a perfect parry.',
+  'Awakening spends the whole meter. Press Q when it is full.',
+  'Shift air-dashes once per jump.',
+  'Heavy hits smash crates and cars.',
+  'In LOCAL 2P, Player 2 moves with the arrow keys.',
+  'In ROAM, press F near another fighter to start a duel.',
+];
+let tipIndex = 0;
+const nextTip = () => PLAY_TIPS[tipIndex++ % PLAY_TIPS.length];
+// Resolve after one rendered frame; the timeout fallback keeps the loader from ever stalling.
+const nextFrame = (): Promise<void> => new Promise((resolve) => {
+  let done = false;
+  const go = () => { if (done) return; done = true; resolve(); };
+  requestAnimationFrame(go);
+  window.setTimeout(go, 150);
+});
+let loadRun = 0;
+let loadingBusy = false;
+function cancelLoading() {
+  loadRun++;
+  loadingBusy = false;
+  ui.hideLoader(true);
+}
+
 let mode: Mode = 'menu';
 let state: Sim.MatchState | null = null;
 let ai = new AIController(1);
@@ -166,7 +192,7 @@ function toggleSound() {
 }
 
 function updateTouchVisibility() {
-  const inFight = mode !== 'menu' && state !== null && state.phase !== 'matchOver';
+  const inFight = !loadingBusy && mode !== 'menu' && state !== null && state.phase !== 'matchOver';
   const show = touchUI && (mode === 'roam' || inFight);
   ui.setTouchMode(mode === 'roam');
   ui.setTouchVisible(show);
@@ -207,10 +233,30 @@ function startMatch(nextMode: 'ai' | 'local' | 'online', p1: CharId = 0, p2: Cha
   defaultOrbitForFight();
   input.clearPressed(); input.releaseTouch();
   ui.resetHudCache(); ui.setHudFighters(p1, p2); ui.showFight(); ui.hideCombos();
+  startMatchLoad(p1, p2);
+}
+
+/** Loader shown at every match start: progress follows the real scene-prep frames, then input opens. */
+async function startMatchLoad(p1: CharId, p2: CharId) {
+  const run = ++loadRun;
+  loadingBusy = true;
+  ui.showLoader(nextTip(), 8, 'ARENA · ' + arenaTag());
+  updateTouchVisibility();
+  await nextFrame(); // frame 1: arena, fighters and fight camera render
+  if (run !== loadRun) return;
+  ui.setLoader(56, `FIGHTERS · ${CHAR_NAMES[p1]} VS ${CHAR_NAMES[p2]}`);
+  await nextFrame(); // frame 2: rigs posed and HUD settled
+  if (run !== loadRun) return;
+  loadingBusy = false;
+  ui.setLoader(100, 'READY');
+  input.clearPressed();
+  acc = 0;
+  ui.hideLoader();
   updateTouchVisibility();
 }
 
 function startRoam(p1: CharId = 0) {
+  if (loadingBusy) cancelLoading();
   if (mode === 'online') onlineHooks.cancel?.();
   mode = 'roam'; roamChar = p1;
   state = null; matchOverShown = false; acc = 0;
@@ -251,6 +297,7 @@ function resumeLobby() {
 }
 
 function leaveMatch() {
+  cancelLoading();
   if (mode === 'online') onlineHooks.cancel?.();
   mode = 'menu'; state = null; matchOverShown = false; acc = 0;
   lobbyDuel = null; playerEmote = null; playerEmoteT = 0;
@@ -284,7 +331,7 @@ function startLobbyDuel(actor: LobbyActor) {
   if (actor.online) {
     // real players: ask the worker referee to open a server-authoritative duel; it starts when the snapshot arrives
     const ok = onlineHooks.lobbyChallenge?.(actor.id.slice(2)) ?? false;
-    if (!ok) { ui.toast('PUBLIC LOBBY NOT READY — TRY AGAIN', 'breaker', 1100); return; }
+    if (!ok) { ui.toast('PUBLIC LOBBY NOT READY · TRY AGAIN', 'breaker', 1100); return; }
     ui.toast(`CHALLENGING ${actor.name}…`, 'breaker', 1000);
     return;
   }
@@ -306,7 +353,7 @@ function lobbyAttack() {
   if (playerEmote) { playerEmote = null; playerEmoteT = 0; }
   const near = lobby.nearest(roam.x, roam.z, CHALLENGE_RANGE);
   if (near) { startLobbyDuel(near.actor); return; }
-  ui.toast('NO ONE IN RANGE — WALK CLOSER', 'breaker', 800);
+  ui.toast('NO ONE IN RANGE · WALK CLOSER', 'breaker', 800);
 }
 
 function playEmote(id: EmoteId) {
@@ -556,12 +603,14 @@ function update(dt: number, now: number) {
   let frozenVisual = false;
   if (mode === 'roam') {
     updateRoam(dt);
+  } else if (loadingBusy) {
+    // Loader is up at match start: frame() keeps rendering the scene, the simulation waits for READY.
   } else if (mode === 'online') {
     if (lobbyDuel?.online && onlineHooks.lobbyInfo?.().status === 'OFFLINE') {
       // lost the lobby mid-duel: leave the online duel locally and settle back into the AI plaza
       onlineHooks.lobbyLeave?.();
       resumeLobby();
-      ui.toast('LOBBY CONNECTION LOST — BACK IN THE PLAZA', 'breaker', 1700);
+      ui.toast('LOBBY CONNECTION LOST · BACK IN THE PLAZA', 'breaker', 1700);
       return;
     }
     // The referee owns the simulation; the online client returns a predictable view + server events.
@@ -910,6 +959,7 @@ declare global {
       look: (yaw: number, pitch: number, dist: number) => void; resetCam: () => void;
       state: () => Sim.MatchState | null; view: () => Sim.MatchState;
       perf: () => { fps: number; ms: number; worstMs: number; frames: number; dpr: number; w: number; h: number };
+      loading: () => boolean;
       setMeter: (p1: number, p2: number) => void;
       setHp: (p1: number, p2: number) => void;
       awaken: (who: 0 | 1) => void;
@@ -943,6 +993,7 @@ window.__LEAK__ = {
   state: () => state,
   view: () => state ?? menuScene,
   perf: () => ({ fps: fpsValue, ms: msValue, worstMs: worstMsValue, frames: framesTotal, dpr, w: renderer.width, h: renderer.height }),
+  loading: () => loadingBusy || (!!document.getElementById('loader') && !document.getElementById('loader')!.classList.contains('done')),
   setMeter: (p1, p2) => { if (state) { state.f[0].meter = p1; state.f[1].meter = p2; } },
   setHp: (p1, p2) => { if (state) { state.f[0].hp = p1; state.f[1].hp = p2; } },
   awaken: (who) => { if (state) { state.f[who].meter = 100; state.f[who].buf |= Sim.IN_AWAKEN; state.f[who].bufTicks = 9; } },
@@ -971,5 +1022,23 @@ resize();
 ui.setArenaLabel(arenaVariant);
 if (arenaVariant === 'plaza') audioFX.lightningTimer = 99999;
 ui.showMenu();
-stage.load(renderer.scene);
 requestAnimationFrame(frame);
+
+// First-load screen: real GLB download bytes, then the first rendered menu frame.
+async function startBootLoad() {
+  const run = ++loadRun;
+  ui.showLoader(nextTip(), 2, 'LOADING ASSETS');
+  const assets = stage.load(renderer.scene, (loaded, total) => {
+    if (run !== loadRun) return;
+    const frac = total > 0 ? Math.max(0, Math.min(1, loaded / total)) : 0;
+    ui.setLoader(4 + frac * 72, 'LOADING ASSETS');
+  });
+  await assets;
+  if (run !== loadRun) return;
+  ui.setLoader(82, 'BUILDING ' + arenaTag());
+  await nextFrame();
+  if (run !== loadRun) return;
+  ui.setLoader(100, 'READY');
+  ui.hideLoader();
+}
+startBootLoad();

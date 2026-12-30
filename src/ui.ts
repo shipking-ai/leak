@@ -48,7 +48,7 @@ const TEMPLATE = `
 <!-- ============ MAIN MENU ============ -->
 <section class="screen menu" id="menu">
   <div class="menu-top">
-    <span class="brand"><i></i>LEAK <b>//</b> RAIN CITY</span>
+    <span class="brand"><img class="brand-icon" src="/leak-icon.svg" alt="" width="20" height="20" />LEAK <b>//</b> RAIN CITY</span>
     <span class="meta">BUILD 0.8 · BLASTFORGE</span>
   </div>
   <div class="menu-main">
@@ -201,6 +201,7 @@ const TEMPLATE = `
 <!-- ============ RESULT ============ -->
 <div class="overlay hidden" id="result">
   <div class="panel result-card" role="dialog" aria-modal="true" aria-labelledby="result-title">
+    <img class="result-seal" src="/leak-mark-mono.svg" alt="" width="40" height="40" />
     <div class="result-kicker" id="result-kicker">MATCH COMPLETE</div>
     <h2 class="result-title" id="result-title">ROOK WINS</h2>
     <p class="result-sub" id="result-sub">2 – 0 · PLAZA 09</p>
@@ -255,12 +256,28 @@ export class UI {
   private selectPick: [number, number] = [0, 1];
   private roomPick: [number, number] = [0, 1];
   private onlinePick = 0;
+  private loaderEl: HTMLElement | null = null;
+  private ldFill: HTMLElement | null = null;
+  private ldBar: HTMLElement | null = null;
+  private ldPct: HTMLElement | null = null;
+  private ldStage: HTMLElement | null = null;
+  private ldTip: HTMLElement | null = null;
+  private loaderTimer = 0;
+  private loaderPct = -1;
+  private loaderStage = '';
   selectOpen = false;
   onlineOpen = false;
 
   constructor(root: HTMLElement, actions: UIActions) {
     this.root = root; this.actions = actions;
     root.innerHTML = TEMPLATE;
+    // The loading screen lives in index.html so it paints before the bundle runs.
+    this.loaderEl = document.getElementById('loader');
+    this.ldFill = document.getElementById('ld-fill');
+    this.ldBar = document.getElementById('ld-bar');
+    this.ldPct = document.getElementById('ld-pct');
+    this.ldStage = document.getElementById('ld-stage');
+    this.ldTip = document.getElementById('ld-tip');
     this.menu = this.$('menu'); this.hud = this.$('hud'); this.fightFx = this.$('fight-fx');
     this.onlinePanel = this.$('online-panel'); this.result = this.$('result'); this.selectPanel = this.$('select-panel');
     this.announceEl = this.$('announce'); this.annMain = this.$('ann-main'); this.annSub = this.$('ann-sub');
@@ -331,7 +348,7 @@ export class UI {
 
   private submitJoin() {
     const code = this.codeInput.value.trim().toUpperCase();
-    if (code.length < 4) { this.setOnlineStatus('Enter a 4–5 character room code.', 'err'); return; }
+    if (code.length < 4) { this.setOnlineStatus('Enter a room code of 4 or 5 characters.', 'err'); return; }
     this.actions.onJoinRoom(code, this.onlinePick);
   }
 
@@ -669,4 +686,41 @@ export class UI {
   }
   sfxButton() { return this.soundMuted; }
   hideResult() { this.result.classList.add('hidden'); }
+
+  /** Show the loading screen with a real play tip. Starts a fresh wipe-in; safe to call at boot and at match start. */
+  showLoader(tip: string, pct = 0, stage = 'LOADING ASSETS') {
+    const el = this.loaderEl; if (!el) return;
+    window.clearTimeout(this.loaderTimer);
+    el.classList.remove('done', 'gone');
+    el.setAttribute('aria-hidden', 'false');
+    if (this.ldTip && tip) this.ldTip.textContent = tip;
+    this.loaderPct = -1; this.loaderStage = '';
+    this.setLoader(pct, stage);
+  }
+  /** Update loading progress in percent (0-100). DOM writes happen only when the value changes. */
+  setLoader(pct: number, stage?: string) {
+    if (!this.loaderEl) return;
+    const p = Math.max(0, Math.min(100, Math.round(pct)));
+    if (p !== this.loaderPct) {
+      this.loaderPct = p;
+      if (this.ldFill) this.ldFill.style.transform = `scaleX(${(p / 100).toFixed(3)})`;
+      if (this.ldPct) this.ldPct.textContent = String(p).padStart(3, '0');
+      if (this.ldBar) this.ldBar.setAttribute('aria-valuenow', String(p));
+    }
+    if (stage && stage !== this.loaderStage) {
+      this.loaderStage = stage;
+      if (this.ldStage) this.ldStage.textContent = stage;
+    }
+  }
+  /** Wipe the loader away. Pointer events are released immediately; the DOM node is removed from paint after the wipe. */
+  hideLoader(immediate = false) {
+    const el = this.loaderEl; if (!el) return;
+    window.clearTimeout(this.loaderTimer);
+    el.classList.add('done');
+    el.setAttribute('aria-hidden', 'true');
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.loaderTimer = window.setTimeout(() => {
+      if (el.classList.contains('done')) el.classList.add('gone');
+    }, immediate || calm ? 0 : 340);
+  }
 }

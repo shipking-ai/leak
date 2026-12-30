@@ -563,15 +563,26 @@ export class FighterStage {
     lab.sprite.position.set(0, actor.char === 0 ? 2.14 : actor.char === 1 ? 2.2 : 2.3, 0);
   }
 
-  async load(scene: THREE.Scene) {
+  async load(scene: THREE.Scene, onProgress?: (loaded: number, total: number) => void) {
     try {
       const loader = new GLTFLoader();
-      const [rookG, cableG, blastG, clipGltf] = await Promise.all([
-        loader.loadAsync('/assets/chars/rook.glb'),
-        loader.loadAsync('/assets/chars/cable.glb'),
-        loader.loadAsync('/assets/chars/blastforge.glb'),
-        loader.loadAsync('/assets/anim/clips.glb'),
-      ]);
+      // Real byte progress across the four GLB downloads (sizes are the shipped file sizes).
+      const files: [string, number][] = [
+        ['/assets/chars/rook.glb', 2190936],
+        ['/assets/chars/cable.glb', 2116612],
+        ['/assets/chars/blastforge.glb', 1970364],
+        ['/assets/anim/clips.glb', 3608832],
+      ];
+      const totalBytes = files.reduce((n, f) => n + f[1], 0);
+      const got = files.map(() => 0);
+      const report = () => onProgress?.(got.reduce((n, v) => n + v, 0), totalBytes);
+      const [rookG, cableG, blastG, clipGltf] = await Promise.all(files.map(([url, size], i) => new Promise<any>((resolve, reject) => {
+        loader.load(url, (gltf) => { got[i] = size; report(); resolve(gltf); }, (ev) => {
+          const loaded = Number((ev as ProgressEvent)?.loaded) || 0;
+          const next = Math.min(size, loaded);
+          if (next > got[i]) { got[i] = next; report(); }
+        }, reject);
+      })));
       this.models = [rookG.scene, cableG.scene, blastG.scene];
       const clips: Record<string, THREE.AnimationClip> = {};
       for (const c of clipGltf.animations) clips[c.name] = c;

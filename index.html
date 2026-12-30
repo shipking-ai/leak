@@ -16,6 +16,30 @@
   <body>
     <canvas id="gl"></canvas>
     <div id="ui"></div>
+    <div class="loader" id="loader" role="status" aria-live="polite" aria-label="Loading LEAK">
+      <div class="ld-rain" aria-hidden="true"></div>
+      <div class="ld-city" aria-hidden="true"></div>
+      <div class="ld-inner">
+        <header class="ld-top">
+          <span class="ld-brand"><img src="/leak-icon.svg" alt="" width="24" height="24" />LEAK <b>//</b> RAIN CITY</span>
+          <span class="ld-meta">BUILD 0.8 · BLASTFORGE</span>
+        </header>
+        <div class="ld-hero">
+          <img class="ld-mark" src="/leak-icon.svg" alt="" width="96" height="96" />
+          <div class="ld-titles">
+            <div class="ld-word" aria-hidden="true">LEAK</div>
+            <div class="ld-stage" id="ld-stage">LOADING ASSETS</div>
+          </div>
+        </div>
+        <footer class="ld-foot">
+          <div class="ld-row">
+            <p class="ld-tip" id="ld-tip">Press S just before a hit lands for a perfect parry.</p>
+            <div class="ld-pct" aria-hidden="true"><span id="ld-pct">0</span></div>
+          </div>
+          <div class="ld-bar" id="ld-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Loading progress"><i id="ld-fill"></i></div>
+        </footer>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
