@@ -45,6 +45,9 @@ async function ensureSchema(env: Env) {
   await env.DB.prepare(
     'CREATE TABLE IF NOT EXISTS rooms (code TEXT PRIMARY KEY, data TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)',
   ).run();
+  await env.DB.prepare(
+    'CREATE TABLE IF NOT EXISTS lobbies (code TEXT PRIMARY KEY, data TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)',
+  ).run();
   schemaReady = true;
 }
 
@@ -234,6 +237,244 @@ async function inputRoom(env: Env, body: Record<string, unknown>): Promise<Respo
   return json({ ok: false, error: 'Referee busy.' }, 503);
 }
 
+// ---------- public free-roam lobby (shared plaza over the same D1 referee) ----------
+// One public row holds every connected player's plaza pose plus at most one live duel.
+// The duel is a normal createMatch/stepMatch simulation stepped on the server, so a lobby
+// duel uses exactly the same rules as 1v1 rooms and keeps room codes untouched.
+const LOBBY_CODE = 'CITY';
+const LOBBY_IDLE_TTL = 20000;
+const LOBBY_DUEL_TTL = 6500;
+const LOBBY_END_LINGER = 4200;
+const LOBBY_NAMES = ['NYX', 'VOLT', 'KESTREL', 'BRIM', 'MOTH', 'RUNE', 'SPARKS', 'DUSK', 'ONYX', 'PIXEL', 'TALON', 'WISP', 'ECHO', 'GALE', 'VEX', 'JINX', 'ASH', 'KITE'];
+const LOBBY_EMOTES = new Set(['wave', 'taunt', 'sit', 'cheer']);
+
+interface LobbyPlayerRec {
+  id: string; token: string; name: string; char: CharId;
+  x: number; z: number; yaw: number;
+  emote: string | null; emoteT: number;
+  lastSeen: number; duelSide: 0 | 1 | null;
+}
+interface LobbyDuelRec {
+  a: string; b: string; sim: MatchState;
+  held: [number, number]; heldUntil: [number, number]; press: [number, number];
+  events: StoredEvent[]; seq: number; lastWall: number; endedAt: number | null;
+}
+interface LobbyData { nextId: number; players: LobbyPlayerRec[]; duel: LobbyDuelRec | null; updated: number; }
+
+const round3 = (v: number) => Math.round(v * 1000) / 1000;
+const cleanNum = (v: unknown, lo: number, hi: number, fallback: number) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fallback; };
+
+async function loadLobby(env: Env): Promise<{ lobby: LobbyData; version: number }> {
+  const row = await env.DB.prepare('SELECT data, version FROM lobbies WHERE code = ?').bind(LOBBY_CODE).first<{ data: string; version: number }>();
+  if (row) { try { return { lobby: JSON.parse(row.data) as LobbyData, version: row.version }; } catch { /* recreate below */ } }
+  const fresh: LobbyData = { nextId: 1, players: [], duel: null, updated: Date.now() };
+  await env.DB.prepare('INSERT OR IGNORE INTO lobbies (code, data, version, updated_at) VALUES (?, ?, 0, ?)').bind(LOBBY_CODE, JSON.stringify(fresh), Date.now()).run();
+  const again = await env.DB.prepare('SELECT data, version FROM lobbies WHERE code = ?').bind(LOBBY_CODE).first<{ data: string; version: number }>();
+  if (again) { try { return { lobby: JSON.parse(again.data) as LobbyData, version: again.version }; } catch { /* fall through */ } }
+  return { lobby: fresh, version: 0 };
+}
+
+async function saveLobby(env: Env, lobby: LobbyData, expectedVersion: number): Promise<boolean> {
+  const res = await env.DB.prepare('UPDATE lobbies SET data = ?, version = version + 1, updated_at = ? WHERE code = ? AND version = ?')
+    .bind(JSON.stringify(lobby), Date.now(), LOBBY_CODE, expectedVersion).run();
+  return (res.meta?.changes ?? 0) > 0;
+}
+
+function lobbyAuth(lobby: LobbyData, idRaw: unknown, tokenRaw: unknown): LobbyPlayerRec | null {
+  const id = String(idRaw ?? '');
+  const token = String(tokenRaw ?? '');
+  if (!id || token.length < 10) return null;
+  const p = lobby.players.find((q) => q.id === id);
+  return p && p.token === token ? p : null;
+}
+
+function forfeitLobbyDuel(lobby: LobbyData, quitterId: string, now: number): boolean {
+  const d = lobby.duel;
+  if (!d || d.sim.phase === 'matchOver') return false;
+  const quitterSide: 0 | 1 | null = d.a === quitterId ? 0 : d.b === quitterId ? 1 : null;
+  if (quitterSide === null) return false;
+  const winner: 0 | 1 = quitterSide === 0 ? 1 : 0;
+  d.sim.phase = 'matchOver'; d.sim.winner = winner; d.sim.hitstop = 0;
+  d.events.push({ t: d.sim.tick, n: ++d.seq, ev: { type: 'round_end', winner, matchWon: true, timeout: false } });
+  d.endedAt = now; d.held = [0, 0]; d.press = [0, 0]; d.lastWall = now;
+  return true;
+}
+
+function pruneLobby(lobby: LobbyData, now: number, keepId: string | null): boolean {
+  let dirty = false;
+  for (let i = lobby.players.length - 1; i >= 0; i--) {
+    const p = lobby.players[i];
+    if (p.id === keepId) continue;
+    // fighters waiting on a finished duel's result are not timed out; the linger cleanup clears them
+    if (lobby.duel && lobby.duel.sim.phase === 'matchOver' && (lobby.duel.a === p.id || lobby.duel.b === p.id)) continue;
+    const ttl = p.duelSide !== null ? LOBBY_DUEL_TTL : LOBBY_IDLE_TTL;
+    if (now - p.lastSeen > ttl) {
+      if (forfeitLobbyDuel(lobby, p.id, now)) dirty = true;
+      lobby.players.splice(i, 1); dirty = true;
+    }
+  }
+  // once a finished duel has lingered long enough for both clients to see the result, clear it
+  const d = lobby.duel;
+  if (d && d.sim.phase === 'matchOver' && d.endedAt !== null && now - d.endedAt > LOBBY_END_LINGER) {
+    const a = lobby.players.find((p) => p.id === d.a), b = lobby.players.find((p) => p.id === d.b);
+    if (a) { a.duelSide = null; a.emote = null; a.emoteT = 0; a.x = -1.8; a.z = 2.4; a.yaw = 0.7; }
+    if (b) { b.duelSide = null; b.emote = null; b.emoteT = 0; b.x = 1.8; b.z = 2.4; b.yaw = -2.4; }
+    lobby.duel = null; dirty = true;
+  }
+  return dirty;
+}
+
+function advanceLobbyDuel(lobby: LobbyData, now: number): number {
+  const d = lobby.duel;
+  if (!d || d.sim.phase === 'matchOver') { if (d) d.lastWall = now; return 0; }
+  for (let i = 0; i < 2; i++) if (d.heldUntil[i] && now > d.heldUntil[i]) { d.held[i] = 0; d.heldUntil[i] = 0; }
+  let steps = Math.floor((now - d.lastWall) / STEP_MS);
+  if (steps <= 0) return 0;
+  if (steps > 24) { d.lastWall = now - 24 * STEP_MS; steps = 24; }
+  d.lastWall += steps * STEP_MS;
+  let done = 0;
+  for (let s = 0; s < steps; s++) {
+    const masks: [number, number] = [d.held[0] | d.press[0], d.held[1] | d.press[1]];
+    const evs = stepMatch(d.sim, masks);
+    d.press[0] = 0; d.press[1] = 0;
+    for (const ev of evs) d.events.push({ t: d.sim.tick, n: ++d.seq, ev });
+    done++;
+    if ((d.sim.phase as string) === 'matchOver') {
+      d.held = [0, 0]; d.press = [0, 0]; d.heldUntil = [0, 0]; d.lastWall = now; d.endedAt = now;
+      break;
+    }
+  }
+  if (d.events.length > 160) d.events.splice(0, d.events.length - 160);
+  return done;
+}
+
+function lobbySnapshot(lobby: LobbyData, youId: string, since: number) {
+  const d = lobby.duel;
+  const mine = !!d && (d.a === youId || d.b === youId);
+  return {
+    ok: true, you: youId, serverTime: Date.now(),
+    players: lobby.players.map((p) => ({
+      id: p.id, name: p.name, char: p.char, x: round3(p.x), z: round3(p.z), yaw: round3(p.yaw),
+      emote: p.duelSide !== null ? null : p.emote, emoteT: p.duelSide !== null ? 0 : Math.round(p.emoteT * 100) / 100,
+      duel: p.duelSide,
+    })),
+    duel: d ? {
+      a: d.a, b: d.b, sim: d.sim, seq: d.seq, endedAt: d.endedAt,
+      events: mine ? d.events.filter((e) => e.n > since).map((e) => ({ n: e.n, ev: e.ev })) : [],
+    } : null,
+  };
+}
+
+async function lobbyJoin(env: Env, body: Record<string, unknown>): Promise<Response> {
+  const now = Date.now();
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const { lobby, version } = await loadLobby(env);
+    pruneLobby(lobby, now, null);
+    // drop long-idle players first so the name pool and cap stay fresh
+    if (lobby.players.length >= 24) return json({ ok: false, error: 'Lobby is full. Try again.' }, 503);
+    const id = 'p' + (lobby.nextId++);
+    const used = new Set(lobby.players.map((p) => p.name));
+    let name = LOBBY_NAMES[Math.floor(Math.random() * LOBBY_NAMES.length)];
+    for (let i = 0; i < 20 && used.has(name); i++) name = LOBBY_NAMES[Math.floor(Math.random() * LOBBY_NAMES.length)];
+    if (used.has(name)) name = name + Math.floor(Math.random() * 90 + 10);
+    const p: LobbyPlayerRec = {
+      id, token: newToken(), name, char: cleanChar(body.char, 0),
+      x: -1.6 + Math.random() * 3.2, z: 8.4 + Math.random() * 2.2, yaw: Math.PI,
+      emote: null, emoteT: 0, lastSeen: now, duelSide: null,
+    };
+    lobby.players.push(p); lobby.updated = now;
+    if (await saveLobby(env, lobby, version)) {
+      return json({ ok: true, id, token: p.token, name, char: p.char, state: lobbySnapshot(lobby, id, 0) });
+    }
+  }
+  return json({ ok: false, error: 'Lobby is busy. Try again.' }, 503);
+}
+
+async function lobbyState(env: Env, body: Record<string, unknown>): Promise<Response> {
+  const now = Date.now();
+  const since = Math.max(0, Math.floor(Number(body.since) || 0));
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const { lobby, version } = await loadLobby(env);
+    const me = lobbyAuth(lobby, body.id, body.token);
+    if (!me) return json({ ok: false, error: 'Not in the lobby.' }, 403);
+    let dirty = pruneLobby(lobby, now, me.id);
+    // heartbeat: only write presence every ~1.2s when nothing else changed
+    if (now - me.lastSeen > 1200) { me.lastSeen = now; dirty = true; }
+    const nx = cleanNum(body.x, -14.7, 14.7, me.x), nz = cleanNum(body.z, -6.0, 16.2, me.z);
+    const ny = cleanNum(body.yaw, -10, 10, me.yaw);
+    if (me.duelSide !== null) {
+      // in a duel: the client sends its fight input mask instead of a plaza pose
+      const d = lobby.duel;
+      if (d && d.sim.phase !== 'matchOver') {
+        const side = me.duelSide;
+        const mask = cleanMask(body.mask);
+        const held = mask & HELD_BITS, press = mask & PRESS_BITS;
+        if (d.held[side] !== held) { d.held[side] = held; dirty = true; }
+        d.heldUntil[side] = held ? now + 320 : 0;
+        if (press) { d.press[side] |= press; dirty = true; }
+        if (advanceLobbyDuel(lobby, now) > 0) dirty = true;
+      }
+      me.lastSeen = now;
+    } else {
+      if (Math.abs(nx - me.x) > 0.012 || Math.abs(nz - me.z) > 0.012 || Math.abs(ny - me.yaw) > 0.04) { me.x = nx; me.z = nz; me.yaw = ny; dirty = true; }
+      const em = body.emote === null ? null : typeof body.emote === 'string' && LOBBY_EMOTES.has(body.emote) ? body.emote : undefined;
+      if (em !== undefined) {
+        const et = em === null ? 0 : cleanNum(body.emoteT, 0, 6, 0);
+        if (me.emote !== em || Math.abs(me.emoteT - et) > 0.2) { me.emote = em; me.emoteT = et; dirty = true; }
+      }
+      // challenge: start a server-authoritative duel with another nearby fighter
+      const targetId = typeof body.challenge === 'string' ? body.challenge : '';
+      if (targetId && !lobby.duel) {
+        const target = lobby.players.find((p) => p.id === targetId && p.id !== me.id && p.duelSide === null);
+        if (target && Math.hypot(target.x - me.x, target.z - me.z) <= 3.6) {
+          const d: LobbyDuelRec = {
+            a: me.id, b: target.id, sim: createMatch(me.char, target.char, (now ^ Math.floor(Math.random() * 0x7fffffff)) | 1),
+            held: [0, 0], heldUntil: [0, 0], press: [0, 0], events: [], seq: 0, lastWall: now, endedAt: null,
+          };
+          me.duelSide = 0; target.duelSide = 1; me.emote = null; target.emote = null; target.emoteT = 0;
+          lobby.duel = d; dirty = true;
+        }
+      }
+      if (advanceLobbyDuel(lobby, now) > 0) dirty = true;
+    }
+    if (dirty) lobby.updated = now;
+    if (dirty && !(await saveLobby(env, lobby, version))) continue;
+    return json(lobbySnapshot(lobby, me.id, since));
+  }
+  return json({ ok: false, error: 'Lobby is busy. Try again.' }, 503);
+}
+
+async function lobbySync(env: Env, request: Request, url: URL): Promise<Response> {
+  const now = Date.now();
+  const since = Math.max(0, Math.floor(Number(url.searchParams.get('since')) || 0));
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const { lobby, version } = await loadLobby(env);
+    const me = lobbyAuth(lobby, url.searchParams.get('id'), url.searchParams.get('token'));
+    if (!me) return json({ ok: false, error: 'Not in the lobby.' }, 403);
+    let dirty = pruneLobby(lobby, now, me.id);
+    if (now - me.lastSeen > 1200) { me.lastSeen = now; dirty = true; }
+    if (advanceLobbyDuel(lobby, now) > 0) dirty = true;
+    if (dirty && !(await saveLobby(env, lobby, version))) continue;
+    return json(lobbySnapshot(lobby, me.id, since));
+  }
+  return json({ ok: false, error: 'Lobby is busy. Try again.' }, 503);
+}
+
+async function lobbyLeave(env: Env, body: Record<string, unknown>): Promise<Response> {
+  const now = Date.now();
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const { lobby, version } = await loadLobby(env);
+    const me = lobbyAuth(lobby, body.id, body.token);
+    if (!me) return json({ ok: true });
+    pruneLobby(lobby, now, me.id);
+    forfeitLobbyDuel(lobby, me.id, now);
+    lobby.players = lobby.players.filter((p) => p.id !== me.id);
+    lobby.updated = now;
+    if (await saveLobby(env, lobby, version)) return json({ ok: true });
+  }
+  return json({ ok: false, error: 'Lobby is busy. Try again.' }, 503);
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -249,6 +490,10 @@ export default {
         if (url.pathname === '/api/rooms/join' && request.method === 'POST') return joinRoom(env, await readJson(request));
         if (url.pathname === '/api/rooms/sync' && request.method === 'GET') return syncRoom(env, request, url);
         if (url.pathname === '/api/rooms/input' && request.method === 'POST') return inputRoom(env, await readJson(request));
+        if (url.pathname === '/api/lobby/join' && request.method === 'POST') return lobbyJoin(env, await readJson(request));
+        if (url.pathname === '/api/lobby/state' && request.method === 'POST') return lobbyState(env, await readJson(request));
+        if (url.pathname === '/api/lobby/leave' && request.method === 'POST') return lobbyLeave(env, await readJson(request));
+        if (url.pathname === '/api/lobby/sync' && request.method === 'GET') return lobbySync(env, request, url);
         if (url.pathname === '/api/health') return json({ ok: true, game: 'LEAK', referee: 'D1', time: Date.now() });
         return json({ ok: false, error: 'Not found.' }, 404);
       } catch (err) {

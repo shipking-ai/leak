@@ -152,4 +152,10 @@ export class InputManager {
   getMove2D(): { x: number; y: number } { return this.stick2D; }
   /** Clears one-frame key presses so they can be used as roam commands. */
   consumeKey(code: string): boolean { if (this.pressedKeys.has(code)) { this.pressedKeys.delete(code); return true; } return false; }
+  /** True once per touch press of LIGHT / HEAVY (used in ROAM as the attack that starts a duel). */
+  consumeRoamAttack(): boolean {
+    const hit = (this.touchPressed & (IN_LIGHT | IN_HEAVY)) !== 0;
+    if (hit) this.touchPressed = 0;
+    return hit;
+  }
 }

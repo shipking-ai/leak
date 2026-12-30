@@ -12,7 +12,8 @@ import { buildArena, resetArena, smashProps, stepArena } from './game/arena';
 import { buildFighterVisual } from './game/fighterVisual';
 import { FighterStage } from './game/characters';
 import { CHAR_NAMES, CharId, MOVES } from './game/moves';
-import { attachOnline, OnlineHooks } from './online';
+import { attachOnline, LobbyInfo, OnlineHooks } from './online';
+import { Lobby, LobbyActor, CHALLENGE_RANGE, ROAM, EMOTE_DUR, isEmote, EmoteId, RemoteActor } from './lobby';
 import * as Sim from './sim';
 
 type Mode = 'menu' | 'ai' | 'local' | 'online' | 'roam';
@@ -33,17 +34,20 @@ const audioFX = new FX();
 const ui = new UI(uiRoot, {
   onStartAI: (p1, p2) => startMatch('ai', p1 as CharId, p2 as CharId),
   onStartRoam: (p1) => startRoam(p1 as CharId),
-  onRoamFight: () => { if (mode === 'roam') startMatch('ai', roamChar, roamOppChar()); },
+  onRoamFight: () => { if (mode === 'roam') quickChallenge(); },
   onStartLocal: (p1, p2) => startMatch('local', p1 as CharId, p2 as CharId),
   onOpenOnline: () => { ui.openOnlinePanel(); onlineHooks.open?.(); },
   onCreateRoom: (char) => onlineHooks.create?.(char),
   onJoinRoom: (code, char) => onlineHooks.join?.(code, char),
   onCancelRoom: () => { onlineHooks.cancel?.(); ui.closeOnlinePanel(); ui.resetOnlineForm(); },
   onRematch: () => {
+    if (lobbyDuel) { resumeLobby(); return; }
     if (mode === 'online') return;
     const pair = mode === 'local' ? localChars : aiChars;
     startMatch(mode === 'local' ? 'local' : 'ai', pair[0], pair[1]);
   },
+  onRoamEmote: (id) => { if (mode === 'roam' && isEmote(id)) { playerEmote = id; playerEmoteT = 0; ui.closeEmotes(); } },
+  onRoamCam: () => resetCamera(),
   onMenu: () => leaveMatch(),
   onToggleSound: () => toggleSound(),
   onToggleArena: () => toggleArena(),
@@ -63,7 +67,6 @@ let soundMuted = false;
 let aiChars: [CharId, CharId] = [0, 1];
 let localChars: [CharId, CharId] = [0, 1];
 let roamChar: CharId = 0;
-const roamOppChar = (): CharId => (roamChar === 1 ? 0 : 1);
 
 // ------- render/visual state -------
 const menuScene = Sim.createMatch(0, 1, 0x51ee7);
@@ -99,10 +102,15 @@ let arenaVariant: 'plaza' | 'roof' = 'plaza';
 let dispDt = 0;
 
 // ------- roam (free walk) state -------
-const ROAM = { minX: -14.7, maxX: 14.7, minZ: -6.0, maxZ: 16.2 };
-const FIGHT_ZONE = { x: 0, z: 0.9, r: 5.6 };
+interface LobbyDuelState { id: string; name: string; char: CharId; online: boolean; actorId: string | null; }
 const roam = { x: 0, z: 10.6, yaw: Math.PI, vx: 0, vz: 0, speed: 0, moving: false };
-let roamGrace = 0;
+const lobby = new Lobby();
+let lobbyDuel: LobbyDuelState | null = null;
+let playerEmote: EmoteId | null = null;
+let playerEmoteT = 0;
+let lobbyJoinPending = false;
+let roamFirstPerson = false;
+const minOthers = (): number => (touchUI ? 2 : 4);
 
 // ------- performance -------
 let lastTime = 0;
@@ -174,11 +182,22 @@ function resetVisuals() {
 
 function defaultOrbitForFight() {
   const portrait = window.innerWidth / Math.max(1, window.innerHeight) < 0.92;
+  orbit.setLimits(2.1, 11.0, 0.02, 1.12);
   orbit.reset(0, portrait ? 0.24 : 0.17, portrait ? 6.4 : 4.9);
 }
+function roamOrbitLimits() { orbit.setLimits(0.05, 10.5, -0.5, 1.12); }
+function resetCamera() {
+  if (mode === 'roam') {
+    roamOrbitLimits();
+    const portrait = window.innerWidth / Math.max(1, window.innerHeight) < 0.92;
+    orbit.reset(Math.PI / 2 - roam.yaw, 0.22, portrait ? 5.6 : 4.9);
+  } else if (mode !== 'menu') defaultOrbitForFight();
+}
 
-function startMatch(nextMode: 'ai' | 'local' | 'online', p1: CharId = 0, p2: CharId = 1) {
+function startMatch(nextMode: 'ai' | 'local' | 'online', p1: CharId = 0, p2: CharId = 1, lobbyOpp?: LobbyDuelState) {
   mode = nextMode;
+  lobbyDuel = lobbyOpp ?? null;
+  if (!lobbyOpp) lobby.clear();
   if (nextMode === 'ai') aiChars = [p1, p2];
   if (nextMode === 'local') localChars = [p1, p2];
   state = Sim.createMatch(p1, p2, (Date.now() & 0xfffffff) | 1);
@@ -195,15 +214,38 @@ function startRoam(p1: CharId = 0) {
   if (mode === 'online') onlineHooks.cancel?.();
   mode = 'roam'; roamChar = p1;
   state = null; matchOverShown = false; acc = 0;
+  lobbyDuel = null; playerEmote = null; playerEmoteT = 0;
   resetVisuals();
   roam.x = 0; roam.z = 10.6; roam.yaw = Math.PI; roam.vx = 0; roam.vz = 0; roam.speed = 0; roam.moving = false;
-  roamGrace = 0.6;
-  orbit.reset(-Math.PI / 2, 0.22, 4.9);
+  lobby.clear();
+  lobby.reset(p1, minOthers());
+  roamOrbitLimits();
+  orbit.reset(-Math.PI / 2, 0.22, touchUI ? 5.4 : 4.9);
   const cp = Math.cos(orbit.pitch), sp = Math.sin(orbit.pitch);
   camPos = [roam.x, 1.55 + orbit.dist * sp + 0.35, roam.z + orbit.dist * cp];
   camTarget = [roam.x, 1.45, roam.z - 0.9];
   input.clearPressed(); input.releaseTouch();
   ui.showRoam(); ui.setTouchMode(true);
+  ui.setRoamNet('AI WALKERS');
+  audio.setIntensity(0); lastIntensity = 0;
+  updateTouchVisibility();
+  lobbyJoinPending = true;
+  onlineHooks.lobbyJoin?.(p1).then((ok) => {
+    lobbyJoinPending = false;
+    if (ok && mode === 'roam') ui.toast('PUBLIC LOBBY · WALK UP AND FIGHT', 'breaker', 1500);
+  }).catch(() => { lobbyJoinPending = false; });
+}
+
+/** Back to free roam from a plaza / lobby duel (keeps the online lobby session alive). */
+function resumeLobby() {
+  mode = 'roam'; state = null; matchOverShown = false; acc = 0;
+  lobbyDuel = null; playerEmote = null; playerEmoteT = 0;
+  resetVisuals();
+  roam.x = 0; roam.z = 10.6; roam.yaw = Math.PI; roam.vx = 0; roam.vz = 0; roam.speed = 0; roam.moving = false;
+  roamOrbitLimits();
+  orbit.reset(-Math.PI / 2, 0.22, touchUI ? 5.4 : 4.9);
+  input.clearPressed(); input.releaseTouch();
+  ui.showRoam(); ui.closeEmotes(); ui.hideResult(); ui.setTouchMode(true);
   audio.setIntensity(0); lastIntensity = 0;
   updateTouchVisibility();
 }
@@ -211,17 +253,69 @@ function startRoam(p1: CharId = 0) {
 function leaveMatch() {
   if (mode === 'online') onlineHooks.cancel?.();
   mode = 'menu'; state = null; matchOverShown = false; acc = 0;
+  lobbyDuel = null; playerEmote = null; playerEmoteT = 0;
+  lobby.clear(); lobbyJoinPending = false;
   input.clearPressed(); input.releaseTouch();
   ui.showMenu(); ui.hideResult(); ui.closeOnlinePanel(); ui.resetOnlineForm();
   setMenuPreview(0, 1);
   audio.setIntensity(0); lastIntensity = 0;
   resetVisuals();
+  orbit.setLimits(2.1, 11.0, 0.02, 1.12);
   orbit.reset(0, 0.22, 5.6);
+}
+
+// ------- roam lobby (walkers, emotes, duels) -------
+function refreshLobbyFromNet(): LobbyInfo | null {
+  const info = onlineHooks.lobbyInfo?.() ?? null;
+  if (info) {
+    if (info.online && info.status === 'OFFLINE') onlineHooks.lobbyLeave?.();
+    const remotes: RemoteActor[] = info.players.map((p) => ({
+      id: p.id, name: p.name, char: p.char, x: p.x, z: p.z, yaw: p.yaw,
+      emote: isEmote(p.emote) ? p.emote : null, emoteT: p.emoteT, duel: p.duel !== null,
+    }));
+    lobby.syncRemotes(remotes, minOthers(), roamChar, null);
+  }
+  return info;
+}
+
+function startLobbyDuel(actor: LobbyActor) {
+  if (mode !== 'roam' || lobbyDuel) return;
+  playerEmote = null; playerEmoteT = 0; ui.closeEmotes();
+  if (actor.online) {
+    // real players: ask the worker referee to open a server-authoritative duel; it starts when the snapshot arrives
+    const ok = onlineHooks.lobbyChallenge?.(actor.id.slice(2)) ?? false;
+    if (!ok) { ui.toast('PUBLIC LOBBY NOT READY — TRY AGAIN', 'breaker', 1100); return; }
+    ui.toast(`CHALLENGING ${actor.name}…`, 'breaker', 1000);
+    return;
+  }
+  startMatch('ai', roamChar, actor.char, { id: actor.id, name: actor.name, char: actor.char, online: false, actorId: actor.id });
+  ui.toast(`DUEL · ${actor.name}`, 'breaker', 900);
+}
+
+/** F / Enter / FIGHT NOW: fight the nearest fighter in range. */
+function quickChallenge() {
+  if (mode !== 'roam' || lobbyDuel) return;
+  const near = lobby.nearest(roam.x, roam.z, CHALLENGE_RANGE);
+  if (near) { startLobbyDuel(near.actor); return; }
+  ui.toast('WALK UP TO SOMEONE TO FIGHT', 'breaker', 1000);
+}
+
+/** Attack in the plaza: throws hands with whoever is in range. */
+function lobbyAttack() {
+  if (mode !== 'roam' || lobbyDuel) return;
+  if (playerEmote) { playerEmote = null; playerEmoteT = 0; }
+  const near = lobby.nearest(roam.x, roam.z, CHALLENGE_RANGE);
+  if (near) { startLobbyDuel(near.actor); return; }
+  ui.toast('NO ONE IN RANGE — WALK CLOSER', 'breaker', 800);
+}
+
+function playEmote(id: EmoteId) {
+  if (mode !== 'roam' || lobbyDuel) return;
+  playerEmote = id; playerEmoteT = 0;
 }
 
 // ------- roam input / movement -------
 function updateRoam(dt: number) {
-  roamGrace = Math.max(0, roamGrace - dt);
   let ix = 0, iy = 0;
   if (input.anyDown('KeyA', 'ArrowLeft')) ix -= 1;
   if (input.anyDown('KeyD', 'ArrowRight')) ix += 1;
@@ -253,10 +347,32 @@ function updateRoam(dt: number) {
     while (d < -Math.PI) d += Math.PI * 2;
     roam.yaw += d * (1 - Math.exp(-dt * 13));
   }
-  const wantFight = input.consumeKey('KeyF') || input.consumeKey('Enter');
-  const dzx = roam.x - FIGHT_ZONE.x, dzz = roam.z - FIGHT_ZONE.z;
-  const inRing = Math.hypot(dzx, dzz) < FIGHT_ZONE.r && roamGrace <= 0;
-  if (wantFight || inRing) startMatch('ai', roamChar, roamOppChar());
+  // emotes: play in place, cancel as soon as the player walks or attacks
+  if (playerEmote) {
+    if (mag > 0.1) { playerEmote = null; playerEmoteT = 0; }
+    else { playerEmoteT += dt; if (playerEmoteT >= EMOTE_DUR[playerEmote]) { playerEmote = null; playerEmoteT = 0; } }
+  }
+  // emote panel / camera reset / challenge keys
+  if (input.consumeKey('KeyB')) ui.toggleEmotes();
+  if (input.consumeKey('Digit1')) { playEmote('wave'); ui.closeEmotes(); }
+  if (input.consumeKey('Digit2')) { playEmote('taunt'); ui.closeEmotes(); }
+  if (input.consumeKey('Digit3')) { playEmote('sit'); ui.closeEmotes(); }
+  if (input.consumeKey('Digit4')) { playEmote('cheer'); ui.closeEmotes(); }
+  if (input.consumeKey('KeyR')) resetCamera();
+  if (input.consumeKey('KeyF') || input.consumeKey('Enter')) quickChallenge();
+  const atk = input.consumeKey('KeyJ') || input.consumeKey('KeyK') || input.consumeRoamAttack();
+  if (atk) lobbyAttack();
+  if (mode !== 'roam') return;
+  // online lobby: real players join the plaza, and a server duel pulls us into the fight
+  const info = refreshLobbyFromNet();
+  if (info && info.duel && info.duel.mine && !info.duel.ended && !lobbyDuel) {
+    startMatch('online', info.duel.youChar, info.duel.oppChar, { id: info.duel.oppId, name: info.duel.oppName, char: info.duel.oppChar, online: true, actorId: null });
+    return;
+  }
+  lobby.step(dt, { playerX: roam.x, playerZ: roam.z, avoid: null, frozenId: null });
+  const near = lobby.nearest(roam.x, roam.z, CHALLENGE_RANGE);
+  ui.setRoamTarget(near ? `${near.actor.name} · ATTACK [J/K] OR F TO FIGHT` : null);
+  ui.setRoamNet(lobbyJoinPending ? 'JOINING PUBLIC LOBBY…' : (info && info.online && info.status !== 'OFFLINE') ? `PUBLIC LOBBY · ${info.players.length + 1} ONLINE` : 'AI WALKERS');
 }
 
 // ------- event handling -------
@@ -427,12 +543,25 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
 
 function update(dt: number, now: number) {
   const time = now / 1000;
+  // lobby walkers keep roaming behind a duel that started in the plaza
+  if (lobbyDuel && mode !== 'menu') {
+    refreshLobbyFromNet();
+    const mx = state ? (state.f[0].x + state.f[1].x) / 2 : 0;
+    lobby.step(dt, { playerX: state ? state.f[0].x : roam.x, playerZ: state ? 0 : roam.z, avoid: { x: mx, z: 0, r: 4.1 }, frozenId: lobbyDuel.actorId });
+  }
   // ---- fixed step simulation ----
   const st = state;
   let frozenVisual = false;
   if (mode === 'roam') {
     updateRoam(dt);
   } else if (mode === 'online') {
+    if (lobbyDuel?.online && onlineHooks.lobbyInfo?.().status === 'OFFLINE') {
+      // lost the lobby mid-duel: leave the online duel locally and settle back into the AI plaza
+      onlineHooks.lobbyLeave?.();
+      resumeLobby();
+      ui.toast('LOBBY CONNECTION LOST — BACK IN THE PLAZA', 'breaker', 1700);
+      return;
+    }
     // The referee owns the simulation; the online client returns a predictable view + server events.
     const res = onlineHooks.step?.(dt, now) ?? null;
     if (res) {
@@ -442,7 +571,8 @@ function update(dt: number, now: number) {
       if (state.phase === 'matchOver' && !matchOverShown) {
         matchOverShown = true;
         const score = `${state.f[0].roundsWon} – ${state.f[1].roundsWon}`;
-        ui.showResult(state.winner, [CHAR_NAMES[state.f[0].char], CHAR_NAMES[state.f[1].char]], true, `${score} · ${arenaTag()} · ONLINE · ${onlineHooks.info?.().ping ?? 0} MS`);
+        const tag = lobbyDuel?.online ? ` · LOBBY DUEL VS ${lobbyDuel.name}` : '';
+        ui.showResult(state.winner, [CHAR_NAMES[state.f[0].char], CHAR_NAMES[state.f[1].char]], true, `${score} · ${arenaTag()} · ONLINE · ${onlineHooks.info?.().ping ?? 0} MS${tag}`, !!lobbyDuel);
       }
       if (state.phase !== 'matchOver') updateTouchVisibility();
     }
@@ -465,8 +595,9 @@ function update(dt: number, now: number) {
       matchOverShown = true;
       const w = st.winner;
       const score = `${st.f[0].roundsWon} – ${st.f[1].roundsWon}`;
-      const detail = `${score} · ${arenaTag()} · ${mode === 'local' ? 'LOCAL 2P' : 'VS AI'}`;
-      ui.showResult(w, [CHAR_NAMES[st.f[0].char], CHAR_NAMES[st.f[1].char]], false, detail);
+      const detail = lobbyDuel ? `${score} · ${arenaTag()} · PLAZA DUEL VS ${lobbyDuel.name}` : `${score} · ${arenaTag()} · ${mode === 'local' ? 'LOCAL 2P' : 'VS AI'}`;
+      ui.showResult(w, [CHAR_NAMES[st.f[0].char], CHAR_NAMES[st.f[1].char]], false, detail, !!lobbyDuel);
+      if (lobbyDuel && !lobbyDuel.online) lobby.finishDuel(lobbyDuel.actorId, w === 0 ? 'sit' : 'taunt');
     }
     if (st.phase !== 'matchOver') updateTouchVisibility();
   } else {
@@ -520,7 +651,8 @@ function update(dt: number, now: number) {
     finalBlow = lerp(finalBlow, 0, 1 - Math.exp(-dt * 3));
   }
 
-  // camera
+  // camera (roam zooms smoothly into first person when the orbit distance gets very small)
+  roamFirstPerson = mode === 'roam' && orbit.dist < 0.4;
   updateCamera(view, dt, time);
 
   // audio tension
@@ -548,18 +680,25 @@ function updateCamera(view: Sim.MatchState, dt: number, time: number) {
   const portrait = aspect < 0.92;
   let desPos: Vec3, desTar: Vec3, desRoll = 0, desFov = 42, speed = 8.5;
   if (mode === 'roam') {
-    // free-look third person camera around the roaming fighter
+    // free-look orbit camera: third person zoomed out, blending smoothly into first person when zoomed all the way in
+    const fp = clamp01((1.15 - orbit.dist) / 0.9);
     const cp = Math.cos(orbit.pitch), sp = Math.sin(orbit.pitch);
     const fx = Math.cos(orbit.yaw), fz = Math.sin(orbit.yaw);
     const hx = Math.sin(roam.yaw), hz = Math.cos(roam.yaw);
-    desTar = [roam.x + hx * 1.1 + fx * 0.4, 1.4 + orbit.pitch * 0.2, roam.z + hz * 1.1 + fz * 0.4];
-    desPos = [
+    const tpPos: Vec3 = [
       clamp(roam.x - fx * orbit.dist * cp, -15.2, 15.2),
       Math.max(0.75, 1.55 + orbit.dist * sp + 0.35),
       clamp(roam.z - fz * orbit.dist * cp, -6.05, 16.6),
     ];
-    desFov = portrait ? 58 : 48;
-    speed = orbit.dragging ? 18 : 11;
+    const tpTar: Vec3 = [roam.x + hx * 1.1 + fx * 0.4, 1.4 + orbit.pitch * 0.2, roam.z + hz * 1.1 + fz * 0.4];
+    const lp = clamp(orbit.pitch * 0.85, -0.55, 0.95);
+    const cl = Math.cos(lp), sl = Math.sin(lp);
+    const fpPos: Vec3 = [roam.x, 1.6, roam.z];
+    const fpTar: Vec3 = [roam.x + fx * cl * 3.0, 1.6 - sl * 3.0, roam.z + fz * cl * 3.0];
+    desPos = [lerp(tpPos[0], fpPos[0], fp), lerp(tpPos[1], fpPos[1], fp), lerp(tpPos[2], fpPos[2], fp)];
+    desTar = [lerp(tpTar[0], fpTar[0], fp), lerp(tpTar[1], fpTar[1], fp), lerp(tpTar[2], fpTar[2], fp)];
+    desFov = lerp(portrait ? 58 : 48, 70, fp);
+    speed = fp > 0.6 ? (orbit.dragging ? 24 : 18) : (orbit.dragging ? 18 : 11);
   } else if (mode === 'menu' || !state) {
     const sw = Math.sin(time * 0.11), sw2 = Math.sin(time * 0.07 + 1.0);
     if (portrait) {
@@ -689,22 +828,16 @@ function render(now: number) {
     for (let i = 0; i < 2; i++) {
       buildFighterVisual(renderer, { f: view.f[i], st: view, time, flash: hitFlash[i], awakenBurst: awakenBurst[i] });
     }
-  } else {
-    // glowing fight ring + orbiting beacons mark where the fight starts
-    const pulse = 0.72 + 0.28 * Math.sin(time * 3.2);
-    for (let i = 0; i < 56; i++) {
-      const a = (i / 56) * Math.PI * 2;
-      renderer.sphere([FIGHT_ZONE.x + Math.cos(a) * FIGHT_ZONE.r, 0.07, FIGHT_ZONE.z + Math.sin(a) * FIGHT_ZONE.r], 0.085 + 0.025 * Math.sin(a * 3 + time * 4), { color: [0.22, 0.78, 1.65], matId: 1, intensity: 1.25 * pulse });
-    }
-    for (let k = 0; k < 3; k++) {
-      const a = time * 0.7 + k * 2.094;
-      renderer.sphere([FIGHT_ZONE.x + Math.cos(a) * 1.1, 1.15 + 0.14 * Math.sin(time * 2.6 + k), FIGHT_ZONE.z + Math.sin(a) * 0.85], 0.16, { color: [0.75, 0.42, 1.8], matId: 1, intensity: 1.7 });
-    }
   }
+  // lobby walkers render in ROAM and keep walking behind a plaza duel
+  const lobbyActive = lobby.actors.length > 0 && (mode === 'roam' || !!(lobbyDuel && state));
   stage.update({
-    dt: dispDt, time, view, mode,
-    roam: mode === 'roam' ? { x: roam.x, z: roam.z, yaw: roam.yaw, speed: roam.speed, moving: roam.moving } : null,
-    roamChar,
+    dt: dispDt, time, view, mode, roamChar,
+    lobby: lobbyActive ? {
+      playerX: roam.x, playerZ: roam.z, playerYaw: roam.yaw, playerSpeed: roam.speed, playerMoving: roam.moving,
+      playerEmote, playerEmoteT, playerFirstPerson: roamFirstPerson,
+      actors: lobby.actors, duelActive: !!lobbyDuel, hiddenId: lobbyDuel?.actorId ?? null,
+    } : null,
   });
   const pcount = audioFX.render(renderer, particleBuf, time);
   renderer.render(env, particleBuf, pcount);
@@ -741,7 +874,8 @@ input.onGesture = () => {
 };
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (ui.selectOpen) ui.closeSelect();
+    if (ui.emoteOpen) ui.closeEmotes();
+    else if (ui.selectOpen) ui.closeSelect();
     else if (ui.onlineOpen) { onlineHooks.cancel?.(); ui.closeOnlinePanel(); ui.resetOnlineForm(); }
     else if (mode !== 'menu') leaveMatch();
   }
@@ -759,6 +893,9 @@ declare global {
     __LEAK__: {
       start: (m: 'ai' | 'local', p1?: number, p2?: number) => void; menu: () => void;
       startRoam: (p1?: number) => void; startFight: () => void; roamState: () => typeof roam;
+      lobby: () => Lobby; lobbyDuel: () => LobbyDuelState | null; lobbyInfo: () => LobbyInfo | null; lobbyDebug: () => unknown;
+      emote: (id: EmoteId) => void; challenge: (id?: string) => void; resumeLobby: () => void;
+      look: (yaw: number, pitch: number, dist: number) => void; resetCam: () => void;
       state: () => Sim.MatchState | null; view: () => Sim.MatchState;
       perf: () => { fps: number; ms: number; worstMs: number; frames: number; dpr: number; w: number; h: number };
       setMeter: (p1: number, p2: number) => void;
@@ -775,8 +912,22 @@ window.__LEAK__ = {
   start: (m, p1, p2) => startMatch(m, (p1 ?? 0) as CharId, (p2 ?? (m === 'ai' || m === 'local' ? 1 : 0)) as CharId),
   menu: () => leaveMatch(),
   startRoam: (p1) => startRoam((p1 ?? 0) as CharId),
-  startFight: () => { if (mode === 'roam') startMatch('ai', roamChar, roamOppChar()); },
+  startFight: () => { if (mode === 'roam') quickChallenge(); },
   roamState: () => roam,
+  lobby: () => lobby,
+  lobbyDuel: () => lobbyDuel,
+  lobbyInfo: () => onlineHooks.lobbyInfo?.() ?? null,
+  lobbyDebug: () => onlineHooks.lobbyDebug?.() ?? null,
+  emote: (id) => playEmote(id),
+  challenge: (id) => {
+    if (mode !== 'roam' || lobbyDuel) return;
+    if (id) { const a = lobby.actor(id); if (a) { startLobbyDuel(a); return; } }
+    const near = lobby.nearest(roam.x, roam.z, 99);
+    if (near) startLobbyDuel(near.actor);
+  },
+  resumeLobby: () => resumeLobby(),
+  look: (yaw, pitch, dist) => { orbit.yaw = yaw; orbit.pitch = Math.max(orbit.minPitch, Math.min(orbit.maxPitch, pitch)); orbit.setDist(dist); },
+  resetCam: () => resetCamera(),
   state: () => state,
   view: () => state ?? menuScene,
   perf: () => ({ fps: fpsValue, ms: msValue, worstMs: worstMsValue, frames: framesTotal, dpr, w: renderer.width, h: renderer.height }),
@@ -799,7 +950,10 @@ window.__LEAK__ = {
 (window as any).__leakUI = ui;
 (window as any).__leakAudioFX = audioFX;
 
-attachOnline(onlineHooks, { ui, input, onEnterMatch: () => { startMatch('online'); } });
+attachOnline(onlineHooks, {
+  ui, input, onEnterMatch: () => { startMatch('online'); },
+  lobbyLocal: () => ({ x: roam.x, z: roam.z, yaw: roam.yaw, emote: playerEmote, emoteT: playerEmoteT }),
+});
 
 resize();
 ui.setArenaLabel(arenaVariant);

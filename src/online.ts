@@ -5,6 +5,7 @@ import {
   IN_LEFT, IN_RIGHT, IN_BLOCK, IN_LIGHT, IN_HEAVY, IN_DASH, IN_AWAKEN, IN_BREAK, IN_JUMP, IN_AIR_DASH,
 } from './sim';
 import { CHAR_NAMES } from './game/moves';
+import type { CharId } from './game/moves';
 import type { InputManager } from './input';
 import type { UI } from './ui';
 
@@ -21,8 +22,28 @@ export interface OnlineHooks {
   info?: () => { ping: number; status: string };
   side?: () => number;
   step?: (dt: number, now: number) => { state: MatchState; events: SimEvent[] } | null;
+  lobbyJoin?: (char: number) => Promise<boolean>;
+  lobbyLeave?: () => void;
+  lobbyLocal?: () => { x: number; z: number; yaw: number; emote: string | null; emoteT: number };
+  lobbyInfo?: () => LobbyInfo;
+  lobbyChallenge?: (targetId: string) => boolean;
+  lobbyDuelStep?: (dt: number) => { state: MatchState; events: SimEvent[] } | null;
+  lobbyDebug?: () => unknown;
 }
-export interface OnlineDeps { ui: UI; input: InputManager; onEnterMatch: () => void; }
+export interface OnlineDeps {
+  ui: UI; input: InputManager; onEnterMatch: () => void;
+  lobbyLocal?: () => { x: number; z: number; yaw: number; emote: string | null; emoteT: number };
+}
+
+export interface LobbyPlayerInfo { id: string; name: string; char: CharId; x: number; z: number; yaw: number; emote: string | null; emoteT: number; duel: 0 | 1 | null; }
+export interface LobbyDuelInfo {
+  mine: boolean; ended: boolean; youAre: 0 | 1; oppId: string; oppName: string; oppChar: CharId; youChar: CharId;
+  youSideChar: CharId;
+}
+export interface LobbyInfo {
+  online: boolean; status: 'OFFLINE' | 'LOBBY' | 'DUEL' | 'CONNECTING'; ping: number;
+  you: string | null; name: string | null; char: CharId; players: LobbyPlayerInfo[]; duel: LobbyDuelInfo | null;
+}
 
 interface RoomRef { code: string; side: 0 | 1; token: string; }
 interface SnapRes {
@@ -58,6 +79,258 @@ let sendInFlight = false;
 let reportedOver = false;
 
 const nowMs = () => performance.now();
+
+// ---------- public lobby session (free-roam plaza; the same worker referee steps lobby duels) ----------
+interface LobbySession { id: string; token: string; name: string; char: CharId; }
+interface LobbySnap {
+  ok: boolean; error?: string; you?: string;
+  players?: LobbyPlayerInfo[];
+  duel?: { a: string; b: string; sim: MatchState; seq: number; endedAt: number | null; events?: { n: number; ev: SimEvent }[] } | null;
+}
+interface LobbyDuelPred {
+  side: 0 | 1; latest: MatchState | null; pred: MatchState | null; predAcc: number; snapDirty: boolean;
+  lastSeq: number; localHeld: number; localPress: number; sendPress: number; pendingPress: number; hist: Map<number, number>;
+  oppId: string; oppName: string; oppChar: CharId; youChar: CharId; ended: boolean; reported: boolean; events: SimEvent[];
+  sent: number; sentCount: number;
+}
+let lobGen = 0;
+let lobSess: LobbySession | null = null;
+let lobPlayers: LobbyPlayerInfo[] = [];
+let lobDuelRaw: LobbySnap['duel'] = null;
+let lobStatus: LobbyInfo['status'] = 'OFFLINE';
+let lobOffline = false;
+let lobPing = 40;
+let lobBusy = false;
+let lobTimer = 0;
+let lobFails = 0;
+let lobPendingChallenge = '';
+let ld: LobbyDuelPred | null = null;
+
+function clearLobbyTimers() { if (lobTimer) { clearTimeout(lobTimer); lobTimer = 0; } }
+
+function resetLobbyLocal() {
+  lobGen++;
+  clearLobbyTimers();
+  lobBusy = false; lobDuelRaw = null; ld = null; lobPendingChallenge = '';
+}
+
+function lobbyLocalSnapshot(): LobbyInfo {
+  let duel: LobbyDuelInfo | null = null;
+  const d = lobDuelRaw;
+  if (d && lobSess) {
+    const youAre: 0 | 1 = d.a === lobSess.id ? 0 : d.b === lobSess.id ? 1 : 0;
+    const mine = d.a === lobSess.id || d.b === lobSess.id;
+    const oppId = youAre === 0 ? d.b : d.a;
+    const opp = lobPlayers.find((p) => p.id === oppId);
+    duel = {
+      mine, ended: d.sim.phase === 'matchOver', youAre, oppId,
+      oppName: opp?.name ?? 'RIVAL', oppChar: d.sim.f[1 - youAre].char,
+      youChar: d.sim.f[youAre].char, youSideChar: d.sim.f[youAre].char,
+    };
+  }
+  return {
+    online: !!lobSess, status: lobOffline ? 'OFFLINE' : lobStatus, ping: Math.round(lobPing),
+    you: lobSess?.id ?? null, name: lobSess?.name ?? null, char: lobSess?.char ?? 0,
+    players: lobPlayers.filter((p) => p.id !== lobSess?.id), duel,
+  };
+}
+
+function scheduleLobby(delay: number) {
+  clearLobbyTimers();
+  const g = lobGen;
+  lobTimer = window.setTimeout(() => { void lobbyTick(g); }, delay);
+}
+
+function lobbyKick() { if (lobSess && !lobBusy) scheduleLobby(0); }
+
+function applyLobbySnapshot(snap: LobbySnap) {
+  lobPlayers = Array.isArray(snap.players) ? snap.players : [];
+  const prev = lobDuelRaw;
+  const next = snap.duel ?? null;
+  lobDuelRaw = next;
+  if (!next || !lobSess || (next.a !== lobSess.id && next.b !== lobSess.id)) {
+    ld = null;
+    return;
+  }
+  const side: 0 | 1 = next.a === lobSess.id ? 0 : 1;
+  const oppId = side === 0 ? next.b : next.a;
+  const opp = lobPlayers.find((p) => p.id === oppId);
+  const isNew = !ld || ld.oppId !== oppId || (!prev && !ld);
+  if (isNew) {
+    ld = {
+      side, latest: null, pred: null, predAcc: 0, snapDirty: false, lastSeq: 0,
+      localHeld: 0, localPress: 0, sendPress: 0, pendingPress: 0, hist: new Map(),
+      oppId, oppName: opp?.name ?? 'RIVAL', oppChar: next.sim.f[1 - side].char, youChar: next.sim.f[side].char,
+      ended: false, reported: false, events: [], sent: 0, sentCount: 0,
+    };
+  }
+  const p = ld!;
+  p.oppName = opp?.name ?? p.oppName;
+  if (next.events && next.events.length) {
+    for (const e of next.events) if (e.n > p.lastSeq) { p.lastSeq = e.n; p.events.push(e.ev); }
+  }
+  // A finished duel is always adopted, even when our prediction ran a few ticks ahead of the referee.
+  const over = next.sim.phase === 'matchOver';
+  if (!p.latest || next.sim.tick >= p.latest.tick || over) {
+    if (p.latest && (next.sim.tick > p.latest.tick || (over && p.pred?.phase !== 'matchOver'))) p.snapDirty = true;
+    if (!p.latest || next.sim.tick >= p.latest.tick) p.latest = next.sim;
+    else p.latest = { ...next.sim };
+    if (p.pred === null) { p.pred = cloneState(next.sim); p.predAcc = 0; p.snapDirty = false; }
+  }
+  if (over) p.ended = true;
+}
+
+async function lobbyTick(g: number): Promise<void> {
+  if (g !== lobGen || !lobSess) return;
+  if (lobBusy) { scheduleLobby(30); return; }
+  lobBusy = true;
+  const sess = lobSess;
+  const t0 = nowMs();
+  const inDuel = !!(ld && ld.latest && ld.latest.phase !== 'matchOver' && lobDuelRaw && (lobDuelRaw.a === sess.id || lobDuelRaw.b === sess.id));
+  let body: Record<string, unknown>;
+  let sentPress = 0;
+  if (inDuel && ld) {
+    sentPress = ld.pendingPress | ld.sendPress;
+    ld.pendingPress = 0; ld.sendPress = 0;
+    body = { id: sess.id, token: sess.token, mask: ld.localHeld | sentPress, since: ld.lastSeq };
+    ld.sent = ld.localHeld | sentPress; ld.sentCount++;
+  } else {
+    const loc = deps?.lobbyLocal?.() ?? { x: 0, z: 10.6, yaw: Math.PI, emote: null, emoteT: 0 };
+    body = { id: sess.id, token: sess.token, x: loc.x, z: loc.z, yaw: loc.yaw, emote: loc.emote, emoteT: loc.emoteT, since: 0 };
+    if (lobPendingChallenge) { body.challenge = lobPendingChallenge; lobPendingChallenge = ''; }
+  }
+  let ok = false;
+  let lastErr = '';
+  let delay = inDuel ? 70 : 210;
+  try {
+    const data = await postJson('/api/lobby/state', body) as unknown as LobbySnap;
+    if (g !== lobGen) return;
+    if (data.ok) {
+      ok = true; lobFails = 0; lobOffline = false;
+      lobPing = lobPing * 0.75 + Math.min(600, nowMs() - t0) * 0.25;
+      applyLobbySnapshot(data);
+      lobStatus = (ld && lobDuelRaw && !ld.ended) ? 'DUEL' : 'LOBBY';
+      delay = (ld && ld.latest && ld.latest.phase !== 'matchOver') ? 70 : 210;
+    } else {
+      lastErr = data.error || 'Connection lost.';
+      // A busy referee is transient (two duelists writing the same lobby row): keep our seat and retry.
+      const authLost = /not in the lobby/i.test(lastErr);
+      if (ld && sentPress) ld.pendingPress |= sentPress;
+      lobFails++;
+      if (authLost || lobFails >= 8) {
+        lobOffline = true; lobStatus = 'OFFLINE'; lobFails = 0;
+        deps?.ui.toast('LOBBY: ' + lastErr.toUpperCase(), 'breaker', 1800);
+        return;
+      }
+      delay = Math.min(900, 140 + lobFails * 110);
+    }
+  } catch {
+    if (g !== lobGen) return;
+    if (ld && sentPress) ld.pendingPress |= sentPress;
+    lobFails++;
+    if (lobFails >= 8) {
+      lobOffline = true; lobStatus = 'OFFLINE';
+      deps?.ui.toast('LOBBY: CONNECTION LOST', 'breaker', 1800);
+      return;
+    }
+    delay = Math.min(900, 120 + lobFails * 110);
+  } finally {
+    lobBusy = false;
+  }
+  if (g === lobGen && lobSess) scheduleLobby(delay);
+}
+
+async function lobbyJoinSession(char: number): Promise<boolean> {
+  const prev = lobSess;
+  if (prev) { void fetch('/api/lobby/leave', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: prev.id, token: prev.token }), keepalive: true }).catch(() => {}); }
+  resetLobbyLocal();
+  lobOffline = false; lobStatus = 'CONNECTING'; lobFails = 0;
+  lobPlayers = []; lobDuelRaw = null; ld = null; lobSess = null;
+  const g = lobGen;
+  try {
+    const data = await postJson('/api/lobby/join', { char }) as unknown as LobbySnap & { id?: string; token?: string; name?: string; char?: CharId };
+    if (g !== lobGen) {
+      if (data.ok && data.id && data.token) void fetch('/api/lobby/leave', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: data.id, token: data.token }), keepalive: true }).catch(() => {});
+      return false;
+    }
+    if (!data.ok || !data.id || !data.token) { lobOffline = true; lobStatus = 'OFFLINE'; return false; }
+    lobSess = { id: data.id, token: data.token, name: data.name ?? 'FIGHTER', char: data.char ?? (char as CharId) };
+    lobStatus = 'LOBBY';
+    applyLobbySnapshot(data);
+    scheduleLobby(40);
+    return true;
+  } catch {
+    if (g === lobGen) { lobOffline = true; lobStatus = 'OFFLINE'; }
+    return false;
+  }
+}
+
+function lobbyLeaveSession() {
+  const prev = lobSess;
+  resetLobbyLocal();
+  lobSess = null; lobPlayers = []; lobDuelRaw = null; ld = null; lobStatus = 'OFFLINE'; lobOffline = false; lobFails = 0; lobPendingChallenge = '';
+  if (prev && prev.token) {
+    void fetch('/api/lobby/leave', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: prev.id, token: prev.token }), keepalive: true }).catch(() => {});
+  }
+}
+
+function lobbyChallengeTarget(targetId: string): boolean {
+  if (!lobSess || lobOffline || lobDuelRaw) return false;
+  lobPendingChallenge = targetId;
+  lobbyKick();
+  return true;
+}
+
+/** Advance the lobby duel using the same prediction/replay scheme as 1v1 rooms. */
+function stepLobbyDuel(dt: number): { state: MatchState; events: SimEvent[] } | null {
+  if (!ld || !deps || !lobSess) return null;
+  const p = ld;
+  const side = p.side, opp = 1 - side;
+  const raw = deps.input.getMask(0, true);
+  const held = raw & HELD_BITS, press = raw & PRESS_BITS;
+  p.localHeld = held;
+  if (press) { p.localPress |= press; p.sendPress |= press; }
+  if (!p.latest || !p.pred) return null;
+  if (p.snapDirty) {
+    p.snapDirty = false;
+    const oldTick = p.pred.tick;
+    const next = cloneState(p.latest);
+    if (oldTick > next.tick && oldTick - next.tick <= 16 && next.phase !== 'matchOver') {
+      for (let tk = next.tick + 1; tk <= oldTick; tk++) {
+        const m = p.hist.get(tk) ?? 0;
+        const masks: [number, number] = [0, 0];
+        masks[side] = m; masks[opp] = 0;
+        stepMatch(next, masks);
+      }
+    }
+    p.pred = next;
+    pruneHistoryMap(p.hist, p.latest.tick);
+    p.predAcc = Math.min(p.predAcc, TICK);
+  }
+  if (p.pred.phase === 'matchOver') { p.ended = true; }
+  else {
+    p.predAcc += dt;
+    let steps = 0;
+    while (p.predAcc >= TICK && steps < 3) {
+      if (p.pred.tick - p.latest.tick >= MAX_LEAD) { p.predAcc = TICK * 0.5; break; }
+      const usePress = p.localPress;
+      const masks: [number, number] = [0, 0];
+      masks[side] = p.localHeld | usePress; masks[opp] = 0;
+      p.hist.set(p.pred.tick + 1, masks[side]);
+      stepMatch(p.pred, masks);
+      if (usePress) p.localPress &= ~usePress;
+      p.predAcc -= TICK; steps++;
+      if ((p.pred.phase as string) === 'matchOver') { p.ended = true; break; }
+    }
+  }
+  const evs = p.events; p.events = [];
+  return { state: p.pred, events: evs };
+}
+
+function pruneHistoryMap(h: Map<number, number>, baseTick: number) {
+  if (h.size < 40) return;
+  for (const key of h.keys()) if (key < baseTick - 24) h.delete(key);
+}
 
 function clearTimers() {
   if (pollTimer) { clearTimeout(pollTimer); pollTimer = 0; }
@@ -155,6 +428,7 @@ function beginMatch(g: number) {
 }
 
 async function apiCreate(char = 0) {
+  if (lobSess) lobbyLeaveSession();
   resetState();
   const g = gen;
   deps?.ui.setOnlineStatus('OPENING ROOM…', '');
@@ -173,6 +447,7 @@ async function apiCreate(char = 0) {
 }
 
 async function apiJoin(code: string, char = 1) {
+  if (lobSess) lobbyLeaveSession();
   resetState();
   const g = gen;
   deps?.ui.setOnlineStatus(`JOINING ${code}…`, '');
@@ -275,9 +550,27 @@ export function attachOnline(hooks: OnlineHooks, d: OnlineDeps): void {
   hooks.open = () => { /* panel opened; nothing to do */ };
   hooks.create = (char?: number) => { void apiCreate(char ?? 0); };
   hooks.join = (code: string, char?: number) => { void apiJoin(code, char ?? 1); };
-  hooks.cancel = () => { resetState(); };
+  hooks.cancel = () => { resetState(); lobbyLeaveSession(); };
   hooks.masks = () => [0, 0];
-  hooks.info = () => ({ ping: Math.round(ping), status: inMatch ? (latest?.phase === 'matchOver' ? 'DONE' : 'LIVE') : 'WAITING' });
-  hooks.side = () => room?.side ?? 0;
-  hooks.step = (dt) => stepOnline(dt);
+  hooks.info = () => {
+    if (ld) return { ping: Math.round(lobPing), status: ld.ended ? 'DONE' : 'LIVE' };
+    return { ping: Math.round(ping), status: inMatch ? (latest?.phase === 'matchOver' ? 'DONE' : 'LIVE') : (lobSess ? 'LOBBY' : 'WAITING') };
+  };
+  hooks.side = () => ld?.side ?? room?.side ?? 0;
+  hooks.step = (dt) => (ld ? stepLobbyDuel(dt) : stepOnline(dt));
+  hooks.lobbyJoin = (char: number) => lobbyJoinSession(char);
+  hooks.lobbyLeave = () => lobbyLeaveSession();
+  hooks.lobbyLocal = () => {
+    const loc = d.lobbyLocal ? d.lobbyLocal() : { x: 0, z: 10.6, yaw: Math.PI, emote: null, emoteT: 0 };
+    // in a duel our plaza pose is frozen at the arena side; out of a duel report what the player sees
+    return loc;
+  };
+  hooks.lobbyInfo = () => lobbyLocalSnapshot();
+  hooks.lobbyChallenge = (targetId: string) => lobbyChallengeTarget(targetId);
+  hooks.lobbyDuelStep = (dt: number) => stepLobbyDuel(dt);
+  hooks.lobbyDebug = () => ({
+    status: lobStatus, offline: lobOffline, fails: lobFails, busy: lobBusy, pendingChallenge: lobPendingChallenge, players: lobPlayers.length,
+    duelRaw: lobDuelRaw ? { a: lobDuelRaw.a, b: lobDuelRaw.b, phase: lobDuelRaw.sim.phase, tick: lobDuelRaw.sim.tick, endedAt: lobDuelRaw.endedAt } : null,
+    ld: ld ? { side: ld.side, latest: ld.latest?.tick, latestPhase: ld.latest?.phase, pred: ld.pred?.tick, predPhase: ld.pred?.phase, held: ld.localHeld, localPress: ld.localPress, sendPress: ld.sendPress, pendingPress: ld.pendingPress, sent: ld.sent, sentCount: ld.sentCount, ended: ld.ended, snapDirty: ld.snapDirty, hist: ld.hist.size } : null,
+  });
 }

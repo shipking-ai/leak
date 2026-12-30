@@ -16,6 +16,8 @@ export interface UIActions {
   onToggleArena(): void;
   onStartRoam(p1: number): void;
   onRoamFight(): void;
+  onRoamEmote(id: string): void;
+  onRoamCam(): void;
   onPreview(p1: number, p2: number): void;
 }
 
@@ -169,13 +171,25 @@ const TEMPLATE = `
 <div class="roam-hud hidden" id="roam-hud">
   <div class="roam-top">
     <span class="roam-kicker">ROAM · PLAZA 09 · <b id="roam-fighter">ROOK</b></span>
-    <span class="roam-tip">Walk into the ring or press <kbd>F</kbd> to start a fight</span>
+    <i class="roam-net" id="roam-net">AI WALKERS</i>
+    <span class="roam-tip"><span class="tip-long">Walk up + attack (<kbd>J</kbd> / <kbd>K</kbd>) to fight</span><span class="tip-short">Attack up close to fight</span></span>
   </div>
+  <div class="roam-target hidden" id="roam-target"></div>
   <div class="roam-btns">
     <button class="btn primary" id="btn-roam-fight" data-sfx="confirm">FIGHT NOW <kbd>F</kbd></button>
+    <button class="btn-small" id="btn-roam-emote" data-sfx="confirm">EMOTE <kbd>B</kbd></button>
+    <button class="btn-small" id="btn-roam-cam">RESET CAM <kbd>R</kbd></button>
     <button class="btn-small" id="btn-roam-menu">MENU <kbd>ESC</kbd></button>
   </div>
-  <div class="roam-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> MOVE · DRAG TO LOOK · WHEEL TO ZOOM · <kbd>SHIFT</kbd> SPRINT</div>
+  <div class="emote-panel hidden" id="emote-panel" role="group" aria-label="Emotes">
+    <span class="emote-title">EMOTE</span>
+    <button class="emote-btn" data-emote="wave" data-sfx="confirm"><b>1</b>WAVE</button>
+    <button class="emote-btn" data-emote="taunt" data-sfx="confirm"><b>2</b>TAUNT</button>
+    <button class="emote-btn" data-emote="sit" data-sfx="confirm"><b>3</b>SIT</button>
+    <button class="emote-btn" data-emote="cheer" data-sfx="confirm"><b>4</b>CHEER</button>
+    <button class="emote-close" id="emote-close">CLOSE <kbd>B</kbd></button>
+  </div>
+  <div class="roam-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> MOVE · DRAG TO LOOK · WHEEL / PINCH TO ZOOM (IN = FIRST PERSON) · <kbd>SHIFT</kbd> SPRINT · <kbd>R</kbd> RESET CAM</div>
 </div>
 
 <div class="combo p1" id="combo-p1"><span class="combo-hits" id="combo-hits-p1">2 HITS</span><span class="combo-dmg" id="combo-dmg-p1">0 DMG</span></div>
@@ -201,6 +215,8 @@ const TEMPLATE = `
 <div class="touch-layer" id="touch">
   <div class="stick" id="stick" aria-label="Move joystick"><div class="stick-ring"></div><div class="stick-knob" id="stick-knob"></div><span class="stick-label">MOVE</span></div>
   <button class="roam-fight" id="tbtn-fight" aria-label="Start fight">FIGHT</button>
+  <button class="roam-emote-btn" id="tbtn-emote" aria-label="Emotes">EMOTE</button>
+  <button class="roam-cam" id="tbtn-cam" aria-label="Reset camera">CAM</button>
   <div class="pad">
     <button class="tbtn t-awaken" data-t="awaken" aria-label="Awakening">AWAKEN</button>
     <button class="tbtn t-dash" data-t="dash" aria-label="Dash">DASH</button>
@@ -230,6 +246,10 @@ export class UI {
   private soundMuted = false;
   private hots: Record<string, { el: HTMLElement; key: string }> = {};
   private roamHud!: HTMLElement;
+  private emotePanel!: HTMLElement;
+  private roamTargetEl!: HTMLElement;
+  private roamNetEl!: HTMLElement;
+  emoteOpen = false;
   private selectPanel!: HTMLElement;
   private selectMode: 'ai' | 'local' | 'roam' | null = null;
   private selectPick: [number, number] = [0, 1];
@@ -245,6 +265,7 @@ export class UI {
     this.onlinePanel = this.$('online-panel'); this.result = this.$('result'); this.selectPanel = this.$('select-panel');
     this.announceEl = this.$('announce'); this.annMain = this.$('ann-main'); this.annSub = this.$('ann-sub');
     this.toastEl = this.$('toast'); this.netPill = this.$('net-pill'); this.touch = this.$('touch'); this.roamHud = this.$('roam-hud');
+    this.emotePanel = this.$('emote-panel'); this.roamTargetEl = this.$('roam-target'); this.roamNetEl = this.$('roam-net');
     this.onlineStatus = this.$('online-status'); this.waitBox = this.$('wait-box'); this.roomCodeBig = this.$('room-code-big');
     this.waitText = this.$('wait-text'); this.btnCreate = this.$('btn-create-room') as HTMLButtonElement; this.btnJoin = this.$('btn-join-room') as HTMLButtonElement;
     this.codeInput = this.$('room-code-input') as HTMLInputElement;
@@ -259,6 +280,14 @@ export class UI {
     this.$('btn-roam-fight').addEventListener('click', () => this.actions.onRoamFight());
     this.$('btn-roam-menu').addEventListener('click', () => this.actions.onMenu());
     this.$('tbtn-fight').addEventListener('click', () => this.actions.onRoamFight());
+    this.$('btn-roam-emote').addEventListener('click', () => this.toggleEmotes());
+    this.$('tbtn-emote').addEventListener('click', () => this.toggleEmotes());
+    this.$('btn-roam-cam').addEventListener('click', () => this.actions.onRoamCam());
+    this.$('tbtn-cam').addEventListener('click', () => this.actions.onRoamCam());
+    this.$('emote-close').addEventListener('click', () => this.closeEmotes());
+    this.root.querySelectorAll<HTMLElement>('.emote-btn').forEach((b) => {
+      b.addEventListener('click', () => { this.actions.onRoamEmote(b.dataset.emote ?? 'wave'); this.closeEmotes(); });
+    });
     this.$('btn-local').addEventListener('click', () => this.openSelect('local'));
     this.$('btn-online').addEventListener('click', () => this.actions.onOpenOnline());
     this.$('online-close').addEventListener('click', () => this.actions.onCancelRoom());
@@ -370,6 +399,7 @@ export class UI {
     this.selectPanel.classList.add('hidden'); this.selectOpen = false; this.selectMode = null;
     this.hud.classList.add('hidden');
     this.roamHud.classList.add('hidden');
+    this.closeEmotes(); this.setRoamTarget(null);
     this.$('hotbar').classList.add('hidden');
     this.fightFx.classList.remove('on');
     this.result.classList.add('hidden');
@@ -377,6 +407,7 @@ export class UI {
     this.hideAnnounce(); this.hideCombos();
   }
   showFight() {
+    this.closeEmotes(); this.setRoamTarget(null);
     this.menu.classList.add('hidden');
     this.selectPanel.classList.add('hidden'); this.selectOpen = false;
     this.onlinePanel.classList.add('hidden'); this.onlineOpen = false;
@@ -396,9 +427,21 @@ export class UI {
     this.$('hotbar').classList.add('hidden');
     this.fightFx.classList.add('on');
     this.roamHud.classList.remove('hidden');
+    this.closeEmotes(); this.setRoamTarget(null);
     this.hideAnnounce(); this.hideCombos();
   }
   setTouchMode(roam: boolean) { this.touch.classList.toggle('roam', roam); }
+  toggleEmotes() { if (this.emoteOpen) this.closeEmotes(); else this.openEmotes(); }
+  openEmotes() { if (!this.roamHud.classList.contains('hidden')) { this.emoteOpen = true; this.emotePanel.classList.remove('hidden'); } }
+  closeEmotes() { this.emoteOpen = false; this.emotePanel.classList.add('hidden'); }
+  /** Top-bar lobby status, e.g. "PUBLIC LOBBY · 3 ONLINE" or "AI WALKERS". */
+  setRoamNet(text: string) { if (this.roamNetEl.textContent !== text) this.roamNetEl.textContent = text; }
+  /** Small hint shown when another fighter is in challenge range. */
+  setRoamTarget(text: string | null) {
+    if (!text) { this.roamTargetEl.classList.add('hidden'); return; }
+    if (this.roamTargetEl.textContent !== text) this.roamTargetEl.textContent = text;
+    this.roamTargetEl.classList.remove('hidden');
+  }
   openOnlinePanel() {
     this.onlineOpen = true;
     this.onlinePanel.classList.remove('hidden');
@@ -464,15 +507,17 @@ export class UI {
   hideCombos() {
     this.$('combo-p1').classList.remove('show'); this.$('combo-p2').classList.remove('show');
   }
-  showResult(winner: number, names: [string, string], online: boolean, detail: string) {
+  showResult(winner: number, names: [string, string], online: boolean, detail: string, lobbyBack = false) {
     const title = this.$('result-title');
     title.textContent = winner === 0 ? names[0] + ' WINS' : names[1] + ' WINS';
     const wName = winner === 0 ? names[0] : names[1];
     title.className = 'result-title' + (wName === 'CABLE' ? ' cable-win' : wName === 'BLASTFORGE' ? ' forge-win' : '');
-    this.$('result-kicker').textContent = online ? 'ONLINE MATCH COMPLETE' : 'MATCH COMPLETE';
+    this.$('result-kicker').textContent = lobbyBack ? (online ? 'ONLINE LOBBY DUEL COMPLETE' : 'PLAZA DUEL COMPLETE') : online ? 'ONLINE MATCH COMPLETE' : 'MATCH COMPLETE';
     this.$('result-sub').textContent = detail;
     const rematch = this.$('btn-rematch') as HTMLButtonElement;
-    rematch.style.display = online ? 'none' : '';
+    rematch.textContent = lobbyBack ? 'BACK TO PLAZA' : 'REMATCH';
+    rematch.style.display = (online && !lobbyBack) ? 'none' : '';
+    this.closeEmotes(); this.setRoamTarget(null);
     this.hideAnnounce();
     this.result.classList.remove('hidden');
     this.touch.classList.remove('on');

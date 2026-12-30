@@ -6,6 +6,8 @@ export class OrbitLook {
   dist = 5.0;
   minDist = 2.1;
   maxDist = 11.0;
+  minPitch = 0.02;
+  maxPitch = 1.12;
   dragging = false;
   private pointers = new Map<number, { x: number; y: number }>();
   private pinchDist = 0;
@@ -32,7 +34,7 @@ export class OrbitLook {
         return;
       }
       this.yaw -= dx * 0.0058;
-      this.pitch = Math.max(0.02, Math.min(1.12, this.pitch + dy * 0.0042));
+      this.pitch = Math.max(this.minPitch, Math.min(this.maxPitch, this.pitch + dy * 0.0042));
     });
     const up = (e: PointerEvent) => {
       this.pointers.delete(e.pointerId);
@@ -53,5 +55,11 @@ export class OrbitLook {
     return a.length < 2 ? 0 : Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
   }
   setDist(d: number) { this.dist = Math.max(this.minDist, Math.min(this.maxDist, d)); }
-  reset(yaw: number, pitch: number, dist: number) { this.yaw = yaw; this.pitch = pitch; this.dist = dist; }
+  /** Clamp the zoom / pitch range for a mode (roam allows zooming all the way into first person). */
+  setLimits(minDist: number, maxDist: number, minPitch: number, maxPitch: number) {
+    this.minDist = minDist; this.maxDist = maxDist; this.minPitch = minPitch; this.maxPitch = maxPitch;
+    this.dist = Math.max(minDist, Math.min(maxDist, this.dist));
+    this.pitch = Math.max(minPitch, Math.min(maxPitch, this.pitch));
+  }
+  reset(yaw: number, pitch: number, dist: number) { this.yaw = yaw; this.pitch = Math.max(this.minPitch, Math.min(this.maxPitch, pitch)); this.dist = Math.max(this.minDist, Math.min(this.maxDist, dist)); }
 }

@@ -7,6 +7,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { MatchState, FighterState } from '../sim';
 import { CharId, MOVES, moveTotal, MoveId } from './moves';
 import { dressRook, dressCable, dressBlastforge } from './gear';
+import { EMOTE_DUR, EmoteId, LobbyActor } from '../lobby';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -205,6 +206,11 @@ class FighterRig {
   specialT = 0;
   dashTicks = 0;
   hitGlow = 0;
+  // lobby emote layer (procedural bone poses played on top of the relaxed idle)
+  emote: EmoteId | null = null; emoteT = 0; emoteLift = 0;
+  baseScale = 1;
+  private meshes: THREE.Mesh[] = [];
+  private shadowsOn = true;
   private mats: { m: THREE.MeshStandardMaterial; col: THREE.Color; inten: number }[] = [];
   private bones = new Map<string, THREE.Object3D>();
   private _pq = new THREE.Quaternion(); private _pm = new THREE.Quaternion(); private _pmi = new THREE.Quaternion();
@@ -216,6 +222,7 @@ class FighterRig {
     this.root.add(model);
     this.root.scale.setScalar(char === 0 ? 0.94 : char === 1 ? 1.12 : 1.07);
     this.root.scale.y = char === 0 ? 1.0 : char === 1 ? 1.04 : 1.07;
+    this.baseScale = this.root.scale.y;
     this.hair = model.getObjectByName('blastHair') ?? null;
     if (this.hair) this.hairBase = this.hair.rotation.clone();
     this.cloth = (model.userData?.clothGroups ?? []) as { node: THREE.Object3D; rx: number; rz: number; phase: number }[];
@@ -231,6 +238,7 @@ class FighterRig {
     const seen = new Set<THREE.Material>();
     model.traverse((o) => {
       const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) this.meshes.push(mesh);
       const m = mesh.material as THREE.MeshStandardMaterial | undefined;
       if (!m || !m.isMeshStandardMaterial || seen.has(m)) return;
       seen.add(m);
@@ -241,11 +249,19 @@ class FighterRig {
 
   faceYaw(target: number) { this.yawTarget = target; }
 
+  /** Toggle shadow casting for cheap lobby walkers (only nearby walkers cast). */
+  setShadows(on: boolean) {
+    if (this.shadowsOn === on) return;
+    this.shadowsOn = on;
+    for (const mesh of this.meshes) mesh.castShadow = on;
+  }
+
   /** Clear animation memory when this rig goes off screen, so it starts fresh when picked again. */
   resetDisplay() {
     this.currentKey = ''; this.currentName = ''; this.current = null;
     this.atk = null; this.hitAnim = null; this.special = null; this.specialT = 0; this.dashTicks = 0; this.hitGlow = 0;
     this.ragdoll = false; this.sway = 0; this.swayTarget = 0; this.prevState = ''; this.prevTicks = 0;
+    this.emote = null; this.emoteT = 0; this.emoteLift = 0;
     for (const a of Object.values(this.actions)) a.stop();
   }
 
@@ -362,7 +378,57 @@ class FighterRig {
     } else if (this.dashTicks > 0) {
       const k = Math.min(1, this.dashTicks / 3) * (1 - clamp((this.dashTicks - 8) / 8, 0, 1));
       this.applyMix(EMPTY_POSE, DASH_POSES[c], k);
+    } else if (this.emote) {
+      this.applyEmotePose();
+    } else {
+      this.emoteLift = 0;
     }
+  }
+
+  // Lobby emotes: hand-keyed bone animation layered over the relaxed idle clip.
+  // Angles are degrees in character space: +X = left, +Y = up, +Z = forward.
+  private applyEmotePose() {
+    const id = this.emote;
+    if (!id) { this.emoteLift = 0; return; }
+    const t = this.emoteT, dur = EMOTE_DUR[id];
+    const env = clamp(Math.min(t / 0.28, (dur - t) / 0.34), 0, 1);
+    const s = env * env * (3 - 2 * env);
+    const pose: Pose = {};
+    if (id === 'wave') {
+      const w = Math.sin(t * 8.5);
+      // one arm straight overhead, forearm sweeping side to side
+      pose.upperarm_r = [-160, 0, -26]; pose.lowerarm_r = [-12 + 24 * w, 0, 8 * w]; pose.hand_r = [0, 0, 16 * w];
+      pose.upperarm_l = [10, 0, 14]; pose.lowerarm_l = [-22, 0, 0];
+      pose.spine_01 = [-3, 0, -3]; pose.spine_02 = [-3, 3 * Math.sin(t * 2.1), -4]; pose.spine_03 = [-2, 5 * Math.sin(t * 2.1), -3];
+      pose.Head = [-4, -5 + 4 * Math.sin(t * 2.1), 5];
+      pose.thigh_l = [-4, 0, 0]; pose.thigh_r = [4, 0, 0];
+      this.emoteLift = 0;
+    } else if (id === 'taunt') {
+      const w = Math.sin(t * 7.5);
+      pose.spine_01 = [7 + 2 * w, 0, 0]; pose.spine_02 = [5, 6 * Math.sin(t * 3.7), 0];
+      pose.Head = [5, 0, 7 * Math.sin(t * 3.7)];
+      pose.upperarm_l = [-58, 0, 22]; pose.lowerarm_l = [-92 + 30 * w, 0, 0];
+      pose.upperarm_r = [-58, 0, -22]; pose.lowerarm_r = [-92 - 30 * w, 0, 0];
+      pose.thigh_l = [-8, 0, 0]; pose.calf_l = [12, 0, 0]; pose.thigh_r = [-8, 0, 0]; pose.calf_r = [12, 0, 0];
+      this.emoteLift = 0;
+    } else if (id === 'sit') {
+      pose.thigh_l = [-86, 0, 7]; pose.calf_l = [84, 0, 0]; pose.foot_l = [-6, 0, 0];
+      pose.thigh_r = [-86, 0, -7]; pose.calf_r = [84, 0, 0]; pose.foot_r = [-6, 0, 0];
+      pose.spine_01 = [7, 0, 0]; pose.spine_02 = [5, 0, 0];
+      pose.Head = [2 + 4 * Math.sin(t * 1.5), 0, 0];
+      pose.upperarm_l = [6, 0, 12]; pose.lowerarm_l = [-55, 0, 0];
+      pose.upperarm_r = [6, 0, -12]; pose.lowerarm_r = [-55, 0, 0];
+      this.emoteLift = -0.46 * this.baseScale * s;
+    } else {
+      // cheer: both arms pumped overhead with a little hop
+      const w = Math.sin(t * 10);
+      pose.spine_01 = [-5, 0, 0]; pose.spine_02 = [-4, 4 * Math.sin(t * 5), 0]; pose.Head = [-8, 0, 0];
+      pose.upperarm_l = [-150 + 10 * w, 0, 28]; pose.lowerarm_l = [-18 - 10 * w, 0, 0];
+      pose.upperarm_r = [-150 - 10 * w, 0, -28]; pose.lowerarm_r = [-18 + 10 * w, 0, 0];
+      pose.thigh_l = [-8, 0, 0]; pose.calf_l = [14, 0, 0]; pose.thigh_r = [-8, 0, 0]; pose.calf_r = [14, 0, 0];
+      this.emoteLift = Math.abs(Math.sin(t * 9)) * 0.11 * this.baseScale * s;
+    }
+    this.applyMix(EMPTY_POSE, pose, s);
   }
 
   tick(dt: number) {
@@ -371,6 +437,7 @@ class FighterRig {
     if (dt > 0) {
       this.clock += dt;
       if (this.special) this.specialT += dt; else this.specialT = 0;
+      if (this.emote) this.emoteT += dt;
       this.mixer.update(dt);
       if (this.hair) {
         // flame hair grows while the core is out and flickers with the heat
@@ -413,13 +480,22 @@ class FighterRig {
   }
 }
 
-export interface RoamView { x: number; z: number; yaw: number; speed: number; moving: boolean; }
+export interface LobbyCtx {
+  playerX: number; playerZ: number; playerYaw: number; playerSpeed: number; playerMoving: boolean;
+  playerEmote: EmoteId | null; playerEmoteT: number; playerFirstPerson: boolean;
+  actors: LobbyActor[];
+  duelActive: boolean;
+  hiddenId: string | null;
+}
 export interface StageCtx {
   dt: number; time: number;
   view: MatchState; mode: 'menu' | 'ai' | 'local' | 'online' | 'roam';
-  roam?: RoamView | null;
+  lobby?: LobbyCtx | null;
   roamChar?: CharId;
 }
+
+interface WalkerLabel { sprite: THREE.Sprite; tex: THREE.CanvasTexture; key: string; }
+const CHAR_ACCENT = ['#b48cff', '#ffb066', '#ff8a4a'];
 
 export class FighterStage {
   private rigs: FighterRig[] = [];
@@ -431,6 +507,61 @@ export class FighterStage {
 
   private models: THREE.Object3D[] = [];
   private maxAniso = 8;
+  private scene: THREE.Scene | null = null;
+  private builder: ((char: CharId, side: 0 | 1, lite: boolean) => FighterRig) | null = null;
+  // Lobby walkers: lightweight clones (shared geometry, no per-walker material clones, shadows off by default).
+  // Each actor keeps its own rig so two walkers with the same fighter never share a body.
+  private walkers = new Map<string, FighterRig>();
+  private labels = new Map<FighterRig, WalkerLabel>();
+
+  private walkerFor(actor: LobbyActor): FighterRig {
+    const key = actor.id + '|' + actor.char + '|' + actor.side;
+    let rig = this.walkers.get(key);
+    if (!rig && this.builder) {
+      rig = this.builder(actor.char, actor.side, true);
+      rig.root.visible = false;
+      rig.faceYaw(actor.dyaw); rig.yaw = actor.dyaw;
+      this.scene?.add(rig.root);
+      this.walkers.set(key, rig);
+    }
+    return rig as FighterRig;
+  }
+
+  private syncLabel(rig: FighterRig, actor: LobbyActor) {
+    const key = actor.name + '|' + (actor.online ? 'o' : 'a') + '|' + actor.char;
+    let lab = this.labels.get(rig);
+    if (lab && lab.key === key) { lab.sprite.visible = true; return; }
+    if (!lab) {
+      const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 64;
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(1.55, 0.39, 1);
+      sprite.renderOrder = 4;
+      rig.root.add(sprite);
+      lab = { sprite, tex, key: '' };
+      this.labels.set(rig, lab);
+    } else if (lab.key) {
+      const mat = lab.sprite.material as THREE.SpriteMaterial;
+      if (mat.map && mat.map !== lab.tex) mat.map.dispose();
+    }
+    const canvas = lab.tex.image as HTMLCanvasElement;
+    const g = canvas.getContext('2d')!;
+    g.clearRect(0, 0, 256, 64);
+    g.font = '700 26px ui-monospace, Menlo, Consolas, monospace';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 6; g.strokeStyle = 'rgba(4,8,18,0.88)'; g.strokeText(actor.name, 128, 27);
+    g.fillStyle = actor.online ? '#e6f8ff' : '#ecebf5'; g.fillText(actor.name, 128, 27);
+    g.fillStyle = actor.online ? '#7fe6ff' : (CHAR_ACCENT[actor.char] ?? '#ffffff');
+    const w = Math.min(120, 20 + actor.name.length * 12);
+    g.fillRect(128 - w / 2, 46, w, 4);
+    if (actor.online) { g.beginPath(); g.arc(128 - w / 2 - 12, 48, 4.5, 0, Math.PI * 2); g.fill(); }
+    lab.tex.needsUpdate = true;
+    lab.key = key;
+    lab.sprite.visible = true;
+    lab.sprite.position.set(0, actor.char === 0 ? 2.14 : actor.char === 1 ? 2.2 : 2.3, 0);
+  }
 
   async load(scene: THREE.Scene) {
     try {
@@ -444,12 +575,13 @@ export class FighterStage {
       this.models = [rookG.scene, cableG.scene, blastG.scene];
       const clips: Record<string, THREE.AnimationClip> = {};
       for (const c of clipGltf.animations) clips[c.name] = c;
-      const make = (char: CharId, side: 0 | 1): FighterRig => {
+      const make = (char: CharId, side: 0 | 1, lite: boolean): FighterRig => {
         const model = cloneSkinned(this.models[char]);
         model.traverse((o) => {
           const mesh = o as THREE.Mesh;
           if (!mesh.isMesh) return;
-          mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+          mesh.castShadow = !lite; mesh.receiveShadow = !lite; mesh.frustumCulled = false;
+          if (lite) return;
           const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
           mesh.material = mat;
           const n = (mat.name || '').toLowerCase();
@@ -476,16 +608,21 @@ export class FighterStage {
         model.traverse((o) => {
           const mesh = o as THREE.Mesh;
           if (!mesh.isMesh) return;
-          mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+          mesh.castShadow = !lite; mesh.receiveShadow = !lite; mesh.frustumCulled = false;
+          if (lite) return;
           const m = mesh.material as THREE.MeshStandardMaterial;
           if (m && m.normalMap) m.normalMap.anisotropy = this.maxAniso;
         });
-        return new FighterRig(char, side, model, clips);
+        const rig = new FighterRig(char, side, model, clips);
+        if (lite) rig.setShadows(false);
+        return rig;
       };
+      this.builder = make;
+      this.scene = scene;
       this.rigs = [];
       for (const char of [0, 1, 2] as CharId[]) {
         for (const side of [0, 1] as (0 | 1)[]) {
-          const rig = make(char, side);
+          const rig = make(char, side, false);
           rig.root.visible = false;
           scene.add(rig.root);
           this.rigs.push(rig);
@@ -517,6 +654,7 @@ export class FighterStage {
   private fightState(rig: FighterRig, f: FighterState) {
     const clips = rig.clips;
     rig.atk = null; rig.hitAnim = null; rig.special = null; rig.dashTicks = 0; rig.hitGlow = 0;
+    rig.emote = null; rig.emoteT = 0; rig.emoteLift = 0;
     // ragdoll: follow the sim ragdoll's pelvis and torso so launches and KOs read like real throws
     if (f.rag) {
       const pel = f.rag.joints.pelvis, ch = f.rag.joints.chest;
@@ -617,39 +755,100 @@ export class FighterStage {
     rig.prevState = st; rig.prevTicks = f.stateTicks;
   }
 
+  private charScale(c: CharId): number { return c === 0 ? 0.94 : c === 1 ? 1.12 : 1.07; }
+
+  // Place and animate one lobby walker (AI or remote player) on a lightweight rig.
+  private placeWalker(rig: FighterRig, actor: LobbyActor, focusX: number, focusZ: number) {
+    rig.root.visible = true;
+    rig.ragdoll = false;
+    const jumped = Math.abs(rig.root.position.x - actor.dx) + Math.abs(rig.root.position.z - actor.dz) > 3;
+    if (jumped) rig.yaw = actor.dyaw;
+    rig.yaw = actor.dyaw; rig.yawTarget = actor.dyaw;
+    rig.root.position.set(actor.dx, 0, actor.dz);
+    rig.root.quaternion.setFromAxisAngle(UP, actor.dyaw);
+    if (actor.emote) { rig.emote = actor.emote; rig.emoteT = actor.emoteT; }
+    else if (rig.emote) { rig.emote = null; rig.emoteT = 0; } 
+    if (actor.emote) {
+      if (rig.currentKey !== 'idle') rig.play('idle', { fade: 0.25, timeScale: 1.0 });
+      rig.swayTarget = 0.35;
+    } else if (actor.dmoving) {
+      this.gait(rig, Math.max(0.85, actor.dspeed), this.charScale(rig.char));
+      rig.swayTarget = 0;
+    } else {
+      if (rig.currentKey !== 'idle') rig.play('idle', { fade: 0.32, timeScale: 1.0 });
+      rig.swayTarget = 1;
+    }
+    rig.root.position.y = rig.emoteLift;
+    // only walkers close to the action cast a shadow; distant ones stay cheap
+    rig.setShadows(Math.hypot(actor.dx - focusX, actor.dz - focusZ) < 4.6);
+    this.syncLabel(rig, actor);
+  }
+
   update(ctx: StageCtx) {
     if (!this.rigs.length) return;
     const dt = Math.min(0.05, Math.max(0, ctx.dt));
+    const lobby = ctx.lobby ?? null;
     let a: FighterRig, b: FighterRig;
     if (ctx.mode === 'roam') {
-      const pc: CharId = ctx.roamChar ?? 0;
-      const oc: CharId = pc === 1 ? 0 : 1;
-      a = this.rigFor(pc, 0); b = this.rigFor(oc, 1);
+      a = this.rigFor(ctx.roamChar ?? 0, 0);
+      b = a;
     } else {
       a = this.rigFor(ctx.view.f[0].char, 0); b = this.rigFor(ctx.view.f[1].char, 1);
+    }
+    // lobby walkers: live in ROAM and keep walking behind a duel that started in the lobby
+    const usedWalkers = new Set<FighterRig>();
+    const focusX = lobby ? lobby.playerX : 0, focusZ = lobby ? lobby.playerZ : 0;
+    if (lobby) {
+      for (const actor of lobby.actors) {
+        if (actor.id === lobby.hiddenId) continue;
+        const wr = this.walkerFor(actor);
+        if (!wr) continue;
+        usedWalkers.add(wr);
+        this.placeWalker(wr, actor, focusX, focusZ);
+      }
     }
     for (const rig of this.rigs) {
       if (rig === a || rig === b) rig.root.visible = true;
       else if (rig.root.visible) { rig.root.visible = false; rig.resetDisplay(); }
     }
-    if (ctx.mode === 'roam' && ctx.roam) {
-      const r = ctx.roam;
-      const psc = a.char === 0 ? 0.94 : a.char === 1 ? 1.12 : 1.07;
-      this.place(a, r.x, 0, r.z, r.yaw);
-      if (r.speed > 0.45) {
-        this.gait(a, r.speed, psc);
+    for (const wr of this.walkers.values()) {
+      if (!usedWalkers.has(wr) && wr.root.visible) { wr.root.visible = false; wr.resetDisplay(); }
+    }
+    // keep the walker pool bounded when remote players come and go
+    if (this.walkers.size > 10) {
+      for (const [key, wr] of this.walkers) {
+        if (this.walkers.size <= 8) break;
+        if (usedWalkers.has(wr)) continue;
+        this.scene?.remove(wr.root);
+        const lab = this.labels.get(wr);
+        if (lab) { this.labels.delete(wr); lab.tex.dispose(); }
+        this.walkers.delete(key);
+      }
+    }
+    if (ctx.mode === 'roam' && lobby) {
+      // the player's own fighter
+      if (lobby.playerFirstPerson) {
+        a.root.visible = false; a.emote = null; a.emoteLift = 0;
+        for (const wr of usedWalkers) wr.tick(dt);
+        return;
+      }
+      a.root.visible = true;
+      this.place(a, lobby.playerX, 0, lobby.playerZ, lobby.playerYaw);
+      if (lobby.playerEmote) { a.emote = lobby.playerEmote; a.emoteT = lobby.playerEmoteT; }
+      else { a.emote = null; a.emoteT = 0; }
+      if (a.emote) {
+        if (a.currentKey !== 'idle') a.play('idle', { fade: 0.25, timeScale: 1.0 });
+        a.swayTarget = 0.35;
+      } else if (lobby.playerSpeed > 0.45) {
+        this.gait(a, lobby.playerSpeed, this.charScale(a.char));
         a.swayTarget = 0;
       } else {
-        a.play('idle_ready', { fade: 0.22, timeScale: 1.0 });
+        if (a.currentKey !== 'idle') a.play('idle', { fade: 0.25, timeScale: 1.0 });
         a.swayTarget = 1;
       }
-      // the next opponent waits inside the arena ring as the fighter you walk up to
-      const cx = 3.2, cz = 0.9;
-      const yaw = Math.atan2(r.x - cx, r.z - cz);
-      this.place(b, cx, 0, cz, yaw);
-      b.play('idle', { fade: 0.25, timeScale: 1.0 });
-      b.swayTarget = 1;
-      a.tick(dt); b.tick(dt);
+      a.root.position.y = a.emoteLift;
+      a.tick(dt);
+      for (const wr of usedWalkers) wr.tick(dt);
       return;
     }
     if (ctx.mode === 'menu') {
@@ -661,6 +860,8 @@ export class FighterStage {
       a.tick(dt); b.tick(dt);
       return;
     }
+    // duel: the fighters are driven by the sim; lobby walkers keep roaming behind them
+    for (const wr of usedWalkers) wr.tick(dt);
     for (const rig of [a, b]) {
       const f = ctx.view.f[rig.side];
       this.fightState(rig, f);
