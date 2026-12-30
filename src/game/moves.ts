@@ -49,9 +49,10 @@ export const MOVES: Record<CharId, Record<MoveId, MoveDef>> = {
     heavy: move('heavy', 36, 7, 32, 22, 3.0, 34, 5.8, true, 5.2, 8.2, true, 2.3, 0.018),
   },
   3: {
-    // CIPHER: fastest, lightest chain. light3 launches only on counter-hit (launchVx/launchVy used then).
-    light1: move('light1', 8, 3, 12, 4, 2.05, 13, 1.0, false, 0, 0, false, 1.45, 0.036),
-    light2: move('light2', 10, 3, 14, 5, 2.1, 15, 1.3, false, 0, 0, false, 1.55, 0.048),
+    // CIPHER: fastest, lightest chain. Hitstun 15/17 lets light1 > light2 > light3 link as a true combo
+    // (gaps are active + next startup = 13 and 15 ticks); light3 launches only on counter-hit.
+    light1: move('light1', 8, 3, 12, 4, 2.05, 15, 1.0, false, 0, 0, false, 1.45, 0.036),
+    light2: move('light2', 10, 3, 14, 5, 2.1, 17, 1.3, false, 0, 0, false, 1.55, 0.048),
     light3: move('light3', 12, 4, 26, 8, 2.25, 22, 5.0, false, 4.6, 6.0, false, 1.8, 0.060),
     // Rewrite Step: 12-tick glitch telegraph, teleports behind at tick 11, long recovery, big block lock.
     heavy: move('heavy', 12, 4, 34, 13, 2.35, 26, 3.6, false, 0, 0, true, 1.75, 0.015),

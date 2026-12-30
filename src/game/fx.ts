@@ -25,8 +25,17 @@ const INK: Vec3[] = [[0.06, 0.02, 0.13], [0.035, 0.012, 0.08], [0.10, 0.04, 0.20
 const FORGE_ROCK: Vec3[] = [[0.16, 0.1, 0.08], [0.3, 0.16, 0.1], [0.45, 0.2, 0.08], [0.85, 0.36, 0.1]];
 const FORGE_ORANGE: Vec3 = [1.35, 0.55, 0.14];
 const FORGE_HOT: Vec3 = [1.75, 1.0, 0.3];
-const palOf = (char: number): Vec3 => char === 0 ? [0.78, 0.36, 1.65] : char === 1 ? [0.66, 1.0, 1.95] : FORGE_ORANGE;
+// CIPHER: P1 green code glass, P2 magenta mirror.
+const CIPHER_G: Vec3 = [0.36, 1.7, 0.78];
+const CIPHER_GH: Vec3 = [0.86, 2.2, 1.3];
+const CIPHER_M: Vec3 = [1.8, 0.36, 1.45];
+const CIPHER_MH: Vec3 = [2.2, 0.82, 1.95];
+const cipherCols = (side = 0): { pal: Vec3; hot: Vec3 } => side === 1 ? { pal: CIPHER_M, hot: CIPHER_MH } : { pal: CIPHER_G, hot: CIPHER_GH };
+const CIPHER_DEBRIS: Vec3[] = [[0.04, 0.14, 0.09], [0.1, 0.36, 0.2], [0.4, 1.15, 0.62], [0.75, 1.8, 1.05]];
+const CIPHER_DEBRIS_M: Vec3[] = [[0.13, 0.03, 0.11], [0.36, 0.09, 0.3], [1.15, 0.35, 0.9], [1.8, 0.72, 1.55]];
+const palOf = (char: number, side = 0): Vec3 => char === 0 ? [0.78, 0.36, 1.65] : char === 1 ? [0.66, 1.0, 1.95] : char === 2 ? FORGE_ORANGE : cipherCols(side).hot;
 interface PatchView { x: number; r: number; ticks: number; max: number; hot: boolean; }
+interface ShardFly { x0: number; x1: number; y1: number; side: 0 | 1; life: number; max: number; }
 
 export class FX {
   particles: Particle[] = [];
@@ -36,6 +45,7 @@ export class FX {
   pillars: Pillar[] = [];
   cracks: Crack[] = [];
   patches: PatchView[] = [];
+  shards: ShardFly[] = [];
   skyFlash = 0;
   lightningTimer = 3.2;
   skyBolts: SkyBolt[] = [];
@@ -50,7 +60,7 @@ export class FX {
 
   reset() {
     this.particles.length = 0; this.arcs.length = 0; this.rings.length = 0; this.skyBolts.length = 0;
-    this.beams.length = 0; this.pillars.length = 0; this.cracks.length = 0; this.patches.length = 0;
+    this.beams.length = 0; this.pillars.length = 0; this.cracks.length = 0; this.patches.length = 0; this.shards.length = 0;
   }
 
   addP(p: Partial<Particle> & { x: number; y: number; z: number }) {
@@ -119,8 +129,8 @@ export class FX {
   // ---------- high level effects ----------
   // Wind-up tell: a ring closes on the attacker and motes gather at the striking point, so players can
   // read the move that is coming (small for jabs, bright for the finisher and heavy).
-  windup(x: number, z: number, dir: number, char: number, move: MoveId, awakened: boolean, startupSec: number) {
-    const pal: Vec3 = char === 0 ? [0.72, 0.32, 1.55] : char === 1 ? [0.5, 0.86, 1.75] : [1.15, 0.42, 0.1];
+  windup(x: number, z: number, dir: number, char: number, move: MoveId, awakened: boolean, startupSec: number, side = 0) {
+    const pal: Vec3 = char === 0 ? [0.72, 0.32, 1.55] : char === 1 ? [0.5, 0.86, 1.75] : char === 2 ? [1.15, 0.42, 0.1] : cipherCols(side).hot;
     const enh = awakened ? 1.18 : 1;
     const heavy = move === 'heavy';
     const fin = move === 'light3';
@@ -130,7 +140,7 @@ export class FX {
       x, z, y: 0.04, r0: (heavy ? 1.6 : fin ? 1.15 : 0.8) * enh, r1: heavy ? 0.42 : fin ? 0.5 : 0.34,
       w: heavy ? 0.13 : fin ? 0.09 : 0.055, life, max: life, col: pal, alpha: lite ? 0.18 : heavy ? 0.34 : 0.26, tall: heavy ? 0.8 : fin ? 0.45 : 0.12,
     });
-    const count = heavy ? (char === 1 ? 22 : char === 2 ? 18 : 16) : fin ? 12 : move === 'light2' ? 8 : 4;
+    const count = heavy ? (char === 1 ? 22 : char === 2 ? 18 : 22) : fin ? 12 : move === 'light2' ? 8 : 4;
     const gx = x + dir * (heavy ? 0.85 : fin ? 0.7 : 0.5), gy = char === 0 ? 1.3 : char === 1 ? 1.12 : 1.2;
     for (let i = 0; i < count; i++) {
       const ang = this.rr(0, TAU), rad = this.rr(0.5, heavy ? 1.5 : 0.95);
@@ -144,9 +154,14 @@ export class FX {
   }
 
   // Release swing: the visible strike trail (fires on the active frame even when the move whiffs).
-  strike(x: number, y: number, z: number, dir: number, char: number, move: MoveId, awakened: boolean) {
-    const pal: Vec3 = palOf(char);
+  strike(x: number, y: number, z: number, dir: number, char: number, move: MoveId, awakened: boolean, side = 0) {
+    const pal: Vec3 = palOf(char, side);
     const enh = awakened ? 1.18 : 1;
+    if (char === 3 && move === 'heavy') {
+      // CIPHER Rewrite Step release: three glass shard cuts and stacked glitch bars at the arrival point.
+      this.cipherSlash(x, y, z, dir, side as 0 | 1, awakened);
+      return;
+    }
     if (move === 'light1') {
       this.addBeam(x - dir * 0.8, y, z + 0.12, dir, 1.05 * enh, 0.09, 0.12, pal);
       this.arcs.push({ x: x - dir * 0.5, y, z: z + 0.14, dir, tilt: dir * 0.12, radius: 0.62 * enh, r0: 0.5, width: 0.07, life: 0.13, max: 0.13, col: pal });
@@ -198,12 +213,13 @@ export class FX {
     }
   }
 
-  hit(x: number, y: number, z: number, dir: number, heavy: boolean, char: number, awakened: boolean, combo: number, move: MoveId = 'light1', targetChar = 1) {
+  hit(x: number, y: number, z: number, dir: number, heavy: boolean, char: number, awakened: boolean, combo: number, move: MoveId = 'light1', targetChar = 1, side = 0) {
     const enh = awakened ? 1.25 : 1;
-    const core: Vec3 = char === 0 ? [1.9, 0.95, 3.4] : char === 1 ? [1.5, 2.2, 3.3] : [2.4, 1.0, 0.28];
-    const sparkCol: Vec3 = char === 0 ? [0.78, 0.36, 1.65] : char === 1 ? [0.66, 1.0, 1.95] : FORGE_ORANGE;
-    const inkCol: Vec3 = char === 0 ? [0.035, 0.01, 0.085] : char === 1 ? [0.11, 0.035, 0.02] : [0.12, 0.045, 0.015];
-    const targetDebris = targetChar === 0 ? INK : targetChar === 2 ? FORGE_ROCK : STONE;
+    const cpal = cipherCols(side);
+    const core: Vec3 = char === 0 ? [1.9, 0.95, 3.4] : char === 1 ? [1.5, 2.2, 3.3] : char === 2 ? [2.4, 1.0, 0.28] : [0.8, 2.4, 1.3];
+    const sparkCol: Vec3 = char === 0 ? [0.78, 0.36, 1.65] : char === 1 ? [0.66, 1.0, 1.95] : char === 2 ? FORGE_ORANGE : cpal.hot;
+    const inkCol: Vec3 = char === 0 ? [0.035, 0.01, 0.085] : char === 1 ? [0.11, 0.035, 0.02] : char === 2 ? [0.12, 0.045, 0.015] : [0.03, 0.1, 0.065];
+    const targetDebris = targetChar === 0 ? INK : targetChar === 2 ? FORGE_ROCK : targetChar === 3 ? (side === 1 ? CIPHER_DEBRIS_M : CIPHER_DEBRIS) : STONE;
     const isHeavy = move === 'heavy' || heavy;
     const isFin = move === 'light3';
     const isMid = move === 'light2';
@@ -211,13 +227,13 @@ export class FX {
     this.burst(x, y, z, [core[0] * 0.42, core[1] * 0.42, core[2] * 0.42], (isHeavy ? 0.56 : isFin ? 0.5 : isMid ? 0.5 : 0.42) * enh, isHeavy ? 0.16 : isFin ? 0.14 : 0.12);
     this.addP({ x, y, z: z + 0.12, life: 0.08, s0: (isHeavy ? 0.34 : isFin ? 0.3 : isMid ? 0.24 : 0.18) * enh, s1: 0.08, r: 1.15, g: 1.15, b: 1.45, a: 0, add: true, drag: 0.8 });
     // ink / stone chips with a glow rim
-    const inkN = char === 0 ? (isHeavy ? 15 : isFin ? 11 : isMid ? 7 : 4) : char === 2 ? (isHeavy ? 13 : isFin ? 9 : isMid ? 6 : 3) : (isHeavy ? 7 : isFin ? 6 : isMid ? 4 : 2);
+    const inkN = char === 0 ? (isHeavy ? 15 : isFin ? 11 : isMid ? 7 : 4) : char === 2 ? (isHeavy ? 13 : isFin ? 9 : isMid ? 6 : 3) : char === 3 ? (isHeavy ? 12 : isFin ? 9 : isMid ? 6 : 3) : (isHeavy ? 7 : isFin ? 6 : isMid ? 4 : 2);
     for (let i = 0; i < inkN; i++) {
       const ang = this.rr(0, TAU), sp = this.rr(1.6, isHeavy ? 12 : isFin ? 9 : 6.5);
       const vx = Math.cos(ang) * sp * 0.65 + dir * this.rr(1, isHeavy ? 9 : isFin ? 7 : 5);
       const vy = this.rr(0.5, isHeavy ? 10 : isFin ? 8 : 5.6);
       const life = this.rr(0.4, isHeavy ? 1.05 : isFin ? 0.9 : 0.72);
-      const size = this.rr(0.16, isHeavy ? 0.72 : isFin ? 0.52 : 0.36) * (char === 0 ? 1 : char === 2 ? 0.84 : 0.72);
+      const size = this.rr(0.16, isHeavy ? 0.72 : isFin ? 0.52 : 0.36) * (char === 0 ? 1 : char === 2 ? 0.84 : char === 3 ? 0.8 : 0.72);
       this.addP({ x: x + this.rr(-0.3, 0.3), y: y + this.rr(-0.3, 0.3), z: z + this.rr(-0.1, 0.3), vx, vy, vz: this.rr(-1.5, 2.4), life, s0: size, s1: size * 1.8, r: inkCol[0], g: inkCol[1], b: inkCol[2], a: 0.9, grav: -12, drag: 0.975, add: false });
       if (char === 0) this.addP({ x, y, z: z + 0.12, vx: vx * 0.8, vy: vy * 0.8, vz: 0, life: life * 0.6, s0: size * 0.8, s1: size * 0.15, r: sparkCol[0] * 0.5, g: sparkCol[1] * 0.5, b: sparkCol[2] * 0.62, a: 0, grav: -7, drag: 0.96, add: true });
     }
@@ -247,11 +263,16 @@ export class FX {
         for (let i = 0; i < 4; i++) this.rings.push({ x, z: 0.3, y: 0.03 + i * 0.015, r0: 0.5, r1: (2.0 + i * 0.5) * enh, w: 0.17 - i * 0.03, life: 0.45 + i * 0.12, max: 0.45 + i * 0.12, col: sparkCol, alpha: 0.18 - i * 0.04, tall: 0.9 });
         this.addPillar(x, 0.3, 0.16 * enh, 2.8 * enh, 0.3, sparkCol);
         this.addCrack(x, 0.5, sparkCol, 1.1);
-      } else {
+      } else if (char === 2) {
         // Blastforge molten ground slam: molten floor rings, a hot vent and a wide cracked patch
         for (let i = 0; i < 4; i++) this.rings.push({ x, z: 0.3, y: 0.03 + i * 0.015, r0: 0.5, r1: (2.1 + i * 0.45) * enh, w: 0.17 - i * 0.03, life: 0.48 + i * 0.12, max: 0.48 + i * 0.12, col: i % 2 ? FORGE_HOT : sparkCol, alpha: 0.2 - i * 0.04, tall: 0.85 });
         this.addPillar(x, 0.3, 0.14 * enh, 2.0 * enh, 0.26, sparkCol);
         this.addCrack(x, 0.5, sparkCol, 1.2);
+      } else {
+        // CIPHER Rewrite Step / shard dive: stacked glass rings, a thin code pillar and a cracked floor
+        for (let i = 0; i < 3; i++) this.rings.push({ x, z: 0.3, y: 0.03 + i * 0.015, r0: 0.4, r1: (1.9 + i * 0.5) * enh, w: 0.16 - i * 0.035, life: 0.4 + i * 0.11, max: 0.4 + i * 0.11, col: i % 2 ? cpal.hot : sparkCol, alpha: 0.22 - i * 0.04, tall: 0.85 });
+        this.addPillar(x, 0.3, 0.11 * enh, 2.6 * enh, 0.24, cpal.hot);
+        this.addCrack(x, 0.5, sparkCol, 1.0);
       }
       this.burst(x, y + 0.2, z + 0.4, [sparkCol[0] * 0.3, sparkCol[1] * 0.3, sparkCol[2] * 0.34], 0.34 * enh, 0.16);
       this.dust(x, 0.4, 0.85, char === 0 ? DUST_LIGHT : DUST_WARM, 5);
@@ -297,8 +318,9 @@ export class FX {
     this.skyFlash = Math.max(this.skyFlash, 0.3);
   }
 
-  parry(x: number, y: number, z: number, char = 0) {
+  parry(x: number, y: number, z: number, char = 0, side = 0) {
     if (char === 2) { this.coreFlare(x, y, z); return; }
+    if (char === 3) { this.cipherParry(x, y, z, side as 0 | 1); return; }
     this.burst(x, y, z + 0.2, [1.2, 1.05, 1.6], 0.9, 0.2);
     for (let i = 0; i < 48; i++) {
       const ang = this.rr(0, TAU), sp = this.rr(5, 20);
@@ -310,8 +332,9 @@ export class FX {
     this.skyFlash = Math.max(this.skyFlash, 0.45);
   }
 
-  dash(x: number, y: number, z: number, dir: number, char: number) {
-    const col: Vec3 = char === 0 ? [0.62, 0.28, 1.4] : char === 1 ? [0.38, 0.72, 1.5] : [1.15, 0.45, 0.1];
+  dash(x: number, y: number, z: number, dir: number, char: number, side = 0) {
+    const cpal = cipherCols(side);
+    const col: Vec3 = char === 0 ? [0.62, 0.28, 1.4] : char === 1 ? [0.38, 0.72, 1.5] : char === 2 ? [1.15, 0.45, 0.1] : cpal.pal;
     const n = char === 2 ? 26 : 22;
     for (let i = 0; i < n; i++) {
       const hot = char === 2 && i % 3 === 0;
@@ -392,8 +415,9 @@ export class FX {
     for (let i = 0; i < 6; i++) this.addP({ x: x + this.rr(-0.25, 0.25), y: 0.1 + this.rr(0, 0.4), z: 0.25 + this.rr(-0.15, 0.2), vx: this.rr(-1.2, 1.2), vy: this.rr(2, 5.5), vz: this.rr(-0.5, 0.5), life: this.rr(0.25, 0.55), s0: this.rr(0.05, 0.12), s1: 0.012, r: 1.6, g: 0.7 + this.rr(0, 0.25), b: 0.16, a: 0, grav: -2, drag: 0.96, add: true });
   }
 
-  awaken(x: number, y: number, char: number, dir = 0) {
-    const pal: Vec3 = char === 0 ? [0.78, 0.34, 1.75] : char === 1 ? [0.58, 0.94, 1.85] : [1.4, 0.55, 0.12];
+  awaken(x: number, y: number, char: number, dir = 0, side = 0) {
+    const cpal = cipherCols(side);
+    const pal: Vec3 = char === 0 ? [0.78, 0.34, 1.75] : char === 1 ? [0.58, 0.94, 1.85] : char === 2 ? [1.4, 0.55, 0.12] : cpal.hot;
     // towering light pillar (set behind the fighter's back so the body stays readable) + ground shock rings
     const px = x - dir * 0.72;
     this.addPillar(px, -0.45, 0.17, 7.2, 0.8, pal);
@@ -408,16 +432,23 @@ export class FX {
       // rising embers around the removed core
       for (let i = 0; i < 26; i++) this.addP({ x: x + this.rr(-1.2, 1.2), y: this.rr(0.1, 0.5), z: this.rr(0.05, 0.6), vx: this.rr(-0.6, 0.6), vy: this.rr(3, 9), vz: this.rr(-0.4, 0.5), life: this.rr(0.7, 1.6), s0: this.rr(0.05, 0.13), s1: 0.014, r: 1.7, g: 0.85, b: 0.22, a: 0, grav: 0.6, drag: 0.975, add: true });
     }
+    if (char === 3) {
+      // SHATTERED CODE: glass shards and square data bits burst outward from the coat
+      this.sparks(x, 1.3, 0.35, cpal.hot, 38, 5, 20, 1.05, -9, 1.0);
+      for (let i = 0; i < 3; i++) this.rings.push({ x, z: 0.2, y: 0.05 + i * 0.02, r0: 0.2, r1: 1.5 + i * 0.4, w: 0.1, life: 0.3 + i * 0.08, max: 0.3 + i * 0.08, col: i === 1 ? cpal.hot : pal, alpha: 0.34, tall: 1.0 });
+      for (let i = 0; i < 16; i++) this.addP({ x: x + this.rr(-0.8, 0.8), y: this.rr(0.1, 2.0), z: this.rr(0.1, 0.5), vx: this.rr(-0.8, 0.8), vy: this.rr(2.5, 7), vz: this.rr(-0.3, 0.4), life: this.rr(0.5, 1.1), s0: this.rr(0.05, 0.12), s1: 0.012, r: cpal.hot[0], g: cpal.hot[1], b: cpal.hot[2], a: 0, grav: 0.4, drag: 0.975, add: true });
+    }
     for (let i = 0; i < 5; i++) this.arcs.push({ x, y: 1.2, z: 0.35, dir: i % 2 ? 1 : -1, tilt: this.rr(-1.3, 1.3), radius: this.rr(1.2, 2.1), r0: 0.6, width: 0.15, life: 0.62, max: 0.62, col: pal });
     this.dust(x, 0.35, 0.9, DUST_LIGHT, 5, 2.6);
-    this.chunks(x + (char === 0 ? -0.35 : 0.35), 0.35, 1.0, 6, char === 0 ? INK : char === 2 ? FORGE_ROCK : STONE, 0.9, 0);
+    this.chunks(x + (char === 0 ? -0.35 : 0.35), 0.35, 1.0, 6, char === 0 ? INK : char === 2 ? FORGE_ROCK : char === 3 ? (side === 1 ? CIPHER_DEBRIS_M : CIPHER_DEBRIS) : STONE, 0.9, 0);
     this.addCrack(x, 0.3, pal, 1.1);
     this.skyFlash = Math.max(this.skyFlash, char === 1 ? 0.45 : 0.25);
   }
 
-  breaker(x: number, y: number, z: number, char = 0, awakened = false) {
-    const pal: Vec3 = char === 0 ? [1.05, 0.72, 2.0] : char === 1 ? [1.25, 0.9, 1.85] : [1.6, 0.75, 0.2];
-    const ink: Vec3[] = char === 0 ? INK : char === 1 ? STONE : FORGE_ROCK;
+  breaker(x: number, y: number, z: number, char = 0, awakened = false, side = 0) {
+    const cpal = cipherCols(side);
+    const pal: Vec3 = char === 0 ? [1.05, 0.72, 2.0] : char === 1 ? [1.25, 0.9, 1.85] : char === 2 ? [1.6, 0.75, 0.2] : cpal.hot;
+    const ink: Vec3[] = char === 0 ? INK : char === 1 ? STONE : char === 2 ? FORGE_ROCK : side === 1 ? CIPHER_DEBRIS_M : CIPHER_DEBRIS;
     const enh = awakened ? 1.2 : 1;
     this.rings.push({ x, z: 0.2, y: 0.04, r0: 0.2, r1: 2.8 * enh, w: 0.22, life: 0.4, max: 0.4, col: pal, alpha: 0.42, tall: 1.15 });
     this.rings.push({ x, z: 0.2, y: 0.02, r0: 0.35, r1: 1.7 * enh, w: 0.14, life: 0.3, max: 0.3, col: pal, alpha: 0.32, tall: 0.5 });
@@ -434,8 +465,8 @@ export class FX {
     this.addCrack(x, 0.3, pal, 0.65);
   }
 
-  ko(x: number, y: number, z: number, attackerChar: number) {
-    const pal: Vec3 = attackerChar === 0 ? [0.78, 0.34, 1.75] : attackerChar === 1 ? [0.62, 0.95, 1.85] : [1.45, 0.58, 0.14];
+  ko(x: number, y: number, z: number, attackerChar: number, side = 0) {
+    const pal: Vec3 = attackerChar === 0 ? [0.78, 0.34, 1.75] : attackerChar === 1 ? [0.62, 0.95, 1.85] : attackerChar === 2 ? [1.45, 0.58, 0.14] : cipherCols(side).hot;
     this.burst(x, y, z + 0.2, [pal[0] * 0.45, pal[1] * 0.45, pal[2] * 0.5], 1.1, 0.32);
     this.addP({ x, y, z: z + 0.3, life: 0.16, s0: 0.5, s1: 0.12, r: 1.2, g: 1.2, b: 1.5, a: 0, add: true, drag: 0.82 });
     for (let i = 0; i < 4; i++) this.rings.push({ x, z: 0.3, y: 0.04 + i * 0.02, r0: 0.5, r1: 3.4 + i * 0.7, w: 0.24 - i * 0.04, life: 0.55 + i * 0.14, max: 0.55 + i * 0.14, col: pal, alpha: 0.34 - i * 0.06, tall: 1.5 });
@@ -445,7 +476,7 @@ export class FX {
     }
     for (let i = 0; i < 8; i++) this.arcs.push({ x, y, z: 0.35, dir: i % 2 ? 1 : -1, tilt: this.rr(-1.2, 1.2), radius: this.rr(1.8, 3.2), r0: 0.6, width: 0.34, life: 0.75, max: 0.75, col: pal });
     this.dust(x, 0.4, 1.1, DUST_LIGHT, 10, 3.4);
-    this.chunks(x, 0.4, 1.5, 12, attackerChar === 0 ? INK : attackerChar === 2 ? FORGE_ROCK : STONE, 1.15, 0);
+    this.chunks(x, 0.4, 1.5, 12, attackerChar === 0 ? INK : attackerChar === 2 ? FORGE_ROCK : attackerChar === 3 ? (side === 1 ? CIPHER_DEBRIS_M : CIPHER_DEBRIS) : STONE, 1.15, 0);
     this.addCrack(x, 0.45, pal, 1.3);
   }
 
@@ -466,6 +497,83 @@ export class FX {
     this.dust(x + dir * 1.2, 0.35, 0.7, DUST_LIGHT, 3);
     this.chunks(x + dir * 1.0, 0.35, 1.0, 5, INK, 0.95, dir);
     this.addCrack(x + dir * 1.0, 0.4, pal, 0.75);
+  }
+
+  // CIPHER Rewrite Step: clean teleport pop at the old spot and the arrival spot, joined by a data streak.
+  cipherRewrite(fromX: number, toX: number, side: 0 | 1 = 0) {
+    const c = cipherCols(side);
+    const d = toX - fromX;
+    if (Math.abs(d) > 0.2) this.addBeam(Math.min(fromX, toX), 1.12, 0.32, d >= 0 ? 1 : -1, Math.abs(d), 0.2, 0.24, c.hot);
+    for (const [x, s] of [[fromX, 1], [toX, 1.28]] as [number, number][]) {
+      this.addPillar(x, 0.28, 0.16 * s, 4.6 * s, 0.3, c.pal);
+      this.addPillar(x, 0.28, 0.05 * s, 4.8 * s, 0.26, c.hot);
+      this.rings.push({ x, z: 0.28, y: 0.04, r0: 0.2, r1: 1.7 * s, w: 0.13, life: 0.34, max: 0.34, col: c.hot, alpha: 0.42, tall: 1.5 });
+      this.rings.push({ x, z: 0.28, y: 0.03, r0: 0.15, r1: 0.95 * s, w: 0.1, life: 0.26, max: 0.26, col: c.pal, alpha: 0.36, tall: 0.35 });
+      // glitch bars: short horizontal strips stacked up the body
+      for (let k = 0; k < 5; k++) {
+        const y = 0.55 + k * 0.36 + this.rr(-0.05, 0.05);
+        const dir = (k % 2 === 0 ? 1 : -1) * (d >= 0 ? 1 : -1);
+        this.addBeam(x - dir * 0.1, y, 0.34 + k * 0.012, dir, this.rr(0.45, 1.05), 0.085, 0.16 + k * 0.015, k % 2 ? c.hot : c.pal);
+      }
+      this.sparks(x, 1.15, 0.34, c.hot, 22, 4, 15, 1, -6, 0.85);
+      this.burst(x, 1.2, 0.34, [c.hot[0] * 0.34, c.hot[1] * 0.34, c.hot[2] * 0.38], 0.55, 0.16);
+    }
+    this.skyFlash = Math.max(this.skyFlash, 0.2);
+  }
+
+  // CIPHER Rewrite Step release / light chain cut: three glass shard slashes and glitch bars.
+  cipherSlash(x: number, y: number, z: number, dir: number, side: 0 | 1 = 0, awakened = false) {
+    const c = cipherCols(side);
+    const enh = awakened ? 1.22 : 1;
+    this.addBeam(x - dir * 1.15 * enh, y, z + 0.16, dir, 1.9 * enh, 0.2 * enh, 0.2, c.hot);
+    for (let i = 0; i < 3; i++) this.arcs.push({ x: x - dir * 0.35, y: y + (i - 1) * 0.2, z: z + 0.16 + i * 0.02, dir, tilt: dir * (0.15 + (i - 1) * 0.62), radius: (1.0 + i * 0.12) * enh, r0: 0.55, width: 0.14, life: 0.2, max: 0.2, col: i === 1 ? c.hot : c.pal });
+    this.rings.push({ x: x - dir * 0.2, z: 0.3, y: 0.04, r0: 0.3, r1: 2.1 * enh, w: 0.13, life: 0.3, max: 0.3, col: c.pal, alpha: 0.34, tall: 0.9 });
+    this.burst(x, y, z + 0.18, [c.hot[0] * 0.36, c.hot[1] * 0.36, c.hot[2] * 0.4], 0.42 * enh, 0.14);
+    this.sparks(x - dir * 0.3, y, z + 0.2, c.hot, 24, 5, 17, enh, -8, 0.85);
+    for (let k = 0; k < 4; k++) this.addBeam(x - dir * (0.9 + k * 0.3), y + (k - 1.5) * 0.26, z + 0.1, dir, 0.35 + (k % 2) * 0.3, 0.06, 0.12 + k * 0.02, c.pal);
+  }
+
+  // CIPHER echo shard: queued on the echo event; flies from the attacker to the victim, then bursts.
+  cipherEcho(x0: number, x1: number, y: number, side: 0 | 1 = 0) {
+    this.shards.push({ x0, x1, y1: y, side, life: 0.2, max: 0.2 });
+  }
+  private cipherEchoImpact(x: number, y: number, side: 0 | 1) {
+    const c = cipherCols(side);
+    this.burst(x, y, 0.36, [c.hot[0] * 0.4, c.hot[1] * 0.4, c.hot[2] * 0.44], 0.44, 0.16);
+    this.sparks(x, y, 0.34, c.hot, 16, 4, 13, 1, -9, 0.7);
+    this.arcs.push({ x, y, z: 0.36, dir: 1, tilt: 0.6, radius: 0.75, r0: 0.6, width: 0.11, life: 0.16, max: 0.16, col: c.hot });
+    this.arcs.push({ x, y, z: 0.36, dir: -1, tilt: -0.6, radius: 0.62, r0: 0.6, width: 0.09, life: 0.14, max: 0.14, col: c.pal });
+    this.rings.push({ x, z: 0.34, y: 0.03, r0: 0.2, r1: 1.15, w: 0.08, life: 0.22, max: 0.22, col: c.pal, alpha: 0.26, tall: 0.35 });
+  }
+
+  // CIPHER shard dive landing: glass shock rings, scattered shards, slashes and a small floor crack.
+  cipherDive(x: number, dir: number, side: 0 | 1 = 0, awakened = false) {
+    const c = cipherCols(side);
+    const enh = awakened ? 1.2 : 1;
+    this.rings.push({ x, z: 0.3, y: 0.03, r0: 0.25, r1: 2.0 * enh, w: 0.16, life: 0.34, max: 0.34, col: c.pal, alpha: 0.42, tall: 0.65 });
+    this.rings.push({ x, z: 0.3, y: 0.03, r0: 0.15, r1: 1.15 * enh, w: 0.1, life: 0.26, max: 0.26, col: c.hot, alpha: 0.36, tall: 0.3 });
+    this.burst(x, 0.55, 0.3, [c.hot[0] * 0.36, c.hot[1] * 0.36, c.hot[2] * 0.4], 0.46 * enh, 0.16);
+    this.sparks(x, 0.4, 0.3, c.hot, 22, 4, 14, 1, -14, 0.85);
+    for (let i = 0; i < 4; i++) this.arcs.push({ x, y: 0.6 + i * 0.1, z: 0.35, dir: dir * (i % 2 ? -1 : 1), tilt: this.rr(-1.0, 1.0), radius: 0.7 + i * 0.17, r0: 0.6, width: 0.12, life: 0.22, max: 0.22, col: i % 2 ? c.hot : c.pal });
+    this.dust(x, 0.35, 0.5, DUST_LIGHT, 3);
+    this.chunks(x, 0.35, 0.6, 4, side === 1 ? CIPHER_DEBRIS_M : CIPHER_DEBRIS, 0.8, dir);
+    this.addCrack(x, 0.4, c.pal, 0.55);
+  }
+
+  // CIPHER perfect parry: NULL POINTER swaps places. Glass-bright ring, shard burst and a short pillar.
+  cipherParry(x: number, y: number, z: number, side: 0 | 1 = 0) {
+    const c = cipherCols(side);
+    this.burst(x, y, z + 0.2, [c.hot[0] * 0.45, c.hot[1] * 0.45, c.hot[2] * 0.5], 0.95, 0.2);
+    for (let i = 0; i < 44; i++) {
+      const ang = this.rr(0, TAU), sp = this.rr(5, 19);
+      const col = i % 3 === 0 ? c.hot : c.pal;
+      this.addP({ x, y, z: z + 0.25, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, vz: this.rr(-2, 3), life: this.rr(0.2, 0.55), s0: this.rr(0.06, 0.18), s1: 0.012, r: col[0] * 1.1, g: col[1] * 1.1, b: col[2] * 1.15, a: 0, grav: -5, drag: 0.955, add: true });
+    }
+    for (let i = 0; i < 4; i++) this.arcs.push({ x, y, z: z + 0.2, dir: i % 2 ? -1 : 1, tilt: this.rr(-0.9, 0.9), radius: this.rr(1.0, 1.9), r0: 0.9, width: 0.18, life: 0.34, max: 0.34, col: i === 0 ? c.hot : c.pal });
+    this.rings.push({ x, z: 0.25, y: 0.03, r0: 0.25, r1: 2.7, w: 0.2, life: 0.4, max: 0.4, col: c.hot, alpha: 0.58, tall: 1.5 });
+    this.rings.push({ x, z: 0.25, y: 0.03, r0: 0.2, r1: 1.5, w: 0.12, life: 0.3, max: 0.3, col: c.pal, alpha: 0.42, tall: 0.4 });
+    this.addPillar(x, 0.25, 0.1, 4.2, 0.28, c.hot);
+    this.skyFlash = Math.max(this.skyFlash, 0.32);
   }
 
   triggerLightning(small = false) {
@@ -530,6 +638,11 @@ export class FX {
     for (let i = this.beams.length - 1; i >= 0; i--) { this.beams[i].life -= dt; if (this.beams[i].life <= 0) this.beams.splice(i, 1); }
     for (let i = this.pillars.length - 1; i >= 0; i--) { this.pillars[i].life -= dt; if (this.pillars[i].life <= 0) this.pillars.splice(i, 1); }
     for (let i = this.cracks.length - 1; i >= 0; i--) { this.cracks[i].life -= dt; if (this.cracks[i].life <= 0) this.cracks.splice(i, 1); }
+    for (let i = this.shards.length - 1; i >= 0; i--) {
+      const sh = this.shards[i];
+      sh.life -= dt;
+      if (sh.life <= 0) { this.cipherEchoImpact(sh.x1, sh.y1, sh.side); this.shards.splice(i, 1); }
+    }
     if (dt <= 0.0001) return;
 
     // ambient city specks drifting through the plaza
@@ -558,7 +671,11 @@ export class FX {
         continue;
       }
       const awakened = f.awakenTicks > 0;
-      const pal: Vec3 = f.char === 0 ? [0.72, 0.32, 1.55] : f.char === 1 ? [0.5, 0.86, 1.75] : [1.15, 0.5, 0.14];
+      const pal: Vec3 = f.char === 0 ? [0.72, 0.32, 1.55] : f.char === 1 ? [0.5, 0.86, 1.75] : f.char === 2 ? [1.15, 0.5, 0.14] : cipherCols(i).pal;
+      if (f.char === 3 && awakened && this.rnd() < dt * 46) {
+        // SHATTERED CODE: square data bits and glass motes drift up around CIPHER
+        this.addP({ x: f.x + this.rr(-0.9, 0.9), y: this.rr(0.05, 1.9), z: this.rr(-0.1, 0.5), vx: this.rr(-0.2, 0.2), vy: this.rr(0.8, 2.6), vz: this.rr(-0.1, 0.2), life: this.rr(0.4, 1.0), s0: this.rr(0.035, 0.085), s1: 0.01, r: pal[0] * 2.0, g: pal[1] * 2.0, b: pal[2] * 2.0, a: 0, grav: 0.3, drag: 0.985, add: true });
+      }
       if (f.char === 2 && awakened && this.rnd() < dt * 30) {
         // CORE REMOVED: embers rise from the floor around the fighter
         this.addP({ x: f.x + this.rr(-1.1, 1.1), y: 0.08, z: this.rr(0.0, 0.55), vx: this.rr(-0.25, 0.25), vy: this.rr(1.4, 3.6), vz: this.rr(-0.15, 0.2), life: this.rr(0.6, 1.25), s0: this.rr(0.045, 0.11), s1: 0.012, r: 1.6, g: 0.68 + this.rr(0, 0.3), b: 0.16, a: 0, grav: 0.5, drag: 0.975, add: true });
@@ -785,6 +902,25 @@ export class FX {
       };
       drawPts(b.pts, 0.42);
       for (const br of b.branches) drawPts(br, 0.22);
+    }
+    // CIPHER echo shards: a glass blade flying from the attacker back to the victim with a tapering streak
+    for (const sh of this.shards) {
+      const u = clamp01(1 - sh.life / sh.max);
+      const c = cipherCols(sh.side);
+      const N = 9; const pts: Vec3[] = [], widths: number[] = [], cols: Vec4[] = [], gpts: Vec3[] = [], gw: number[] = [], gc: Vec4[] = [];
+      for (let i = 0; i < N; i++) {
+        const k = clamp01(u - (1 - i / (N - 1)) * 0.42);
+        const x = sh.x0 + (sh.x1 - sh.x0) * k;
+        const y = 1.25 + (sh.y1 - 1.25) * k + Math.sin(k * Math.PI) * 0.42;
+        const z = 0.34 + Math.sin(k * Math.PI) * 0.2;
+        const tip = i / (N - 1);
+        pts.push([x, y, z]); widths.push(0.02 + 0.12 * tip * (0.35 + 0.65 * Math.sin(Math.min(1, u) * Math.PI)));
+        cols.push([c.hot[0] * (0.4 + tip * 0.6), c.hot[1] * (0.4 + tip * 0.6), c.hot[2] * (0.45 + tip * 0.55), 0.95]);
+        gpts.push([x, y, z + 0.01]); gw.push(0.2 + 0.24 * tip); gc.push([c.pal[0] * 0.3, c.pal[1] * 0.3, c.pal[2] * 0.34, 0.35]);
+      }
+      R.ribbon({ pts: gpts, widths: gw, colors: gc, additive: true });
+      R.ribbon({ pts, widths, colors: cols, additive: true });
+      R.sphere(pts[N - 1], [0.055, 0.17, 0.07], { color: c.hot, matId: 1, intensity: 2.1 });
     }
     // particles -> buffer
     let n = 0;

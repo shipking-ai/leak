@@ -715,7 +715,10 @@ function resolveAttack(st: MatchState, i: number, ev: SimEvent[]) {
   // ---- Clean hit ----
   const comboBefore = t.combo;
   const scaling = Math.max(0.42, Math.pow(0.86, comboBefore));
-  const dmg = Math.max(2, Math.round(mv.damage * (awakened ? 1.3 : 1) * scaling * vulnT));
+  // CIPHER's three-hit light chain is tuned to total 17 (4 + 5 + 8) even as a true combo,
+  // so its own light hits skip the combo damage decay; everything else scales as before.
+  const cipherLight = f.char === 3 && !jumpSlam && (mv.id === 'light1' || mv.id === 'light2' || mv.id === 'light3');
+  const dmg = Math.max(2, Math.round(mv.damage * (awakened ? 1.3 : 1) * (cipherLight ? 1 : scaling) * vulnT));
   t.hp = Math.max(0, t.hp - dmg);
   t.combo = comboBefore + 1; t.comboDmg += dmg;
   const stunAdd = awakened ? 3 : 0;

@@ -19,12 +19,14 @@ export function buildFighterVisual(R: RenderAPI, ctx: FighterVisualCtx) {
   const side: 0 | 1 = st.f[1] === f ? 1 : 0;
   if (f.char === 0) rookFX(R, f, J, time, flash, awakenBurst);
   else if (f.char === 1) cableFX(R, f, J, time, flash, awakenBurst);
-  else blastFX(R, f, J, time, flash, awakenBurst, side);
+  else if (f.char === 2) blastFX(R, f, J, time, flash, awakenBurst, side);
+  else cipherFX(R, f, J, time, flash, awakenBurst, side);
 
   // Guard / parry barrier flash in front of a blocking fighter
   if (f.state === 'block' && !f.rag) {
     const parry = f.parryTicks > 0 ? 1 : 0;
     if (f.char === 2) { blastGuard(R, f, time, parry, side); return; }
+    if (f.char === 3) { cipherGuard(R, f, time, parry, side); return; }
     const bx = f.x + face * 0.62;
     const cols: Vec4[] = [];
     const pts: Vec3[] = [];
@@ -367,4 +369,217 @@ function blastFX(R: RenderAPI, f: FighterState, J: Joints, time: number, flash: 
     }
   }
   void heat;
+}
+
+// =====================================================================================
+// CIPHER FX — slit/X eye glow, glitch afterimages on dash and Rewrite Step, the Rewrite
+// wind-up scan telegraph, the shard dive trail, glass cut arcs and (Awakened) shard wings,
+// crown and rotating floor glyph ring. Side 1 swaps green for magenta.
+// =====================================================================================
+function cipherPal(side: 0 | 1): { main: Vec3; hot: Vec3; deep: Vec3; white: Vec3 } {
+  return side === 1
+    ? { main: [1.8, 0.36, 1.45], hot: [2.2, 0.82, 1.95], deep: [0.5, 0.05, 0.4], white: [2.2, 1.5, 2.1] }
+    : { main: [0.36, 1.7, 0.78], hot: [0.86, 2.2, 1.3], deep: [0.03, 0.42, 0.18], white: [1.7, 2.2, 1.9] };
+}
+
+function cipherGuard(R: RenderAPI, f: FighterState, time: number, parry: number, side: 0 | 1) {
+  const face = f.facing;
+  const p = cipherPal(side);
+  const bx = f.x + face * 0.62;
+  const boost = parry ? 1 : 0;
+  // floating glass plates hanging in a shield wall
+  for (let i = 0; i < 6; i++) {
+    const u = i / 5;
+    const y = 0.5 + u * 1.25;
+    const arc = Math.sin(u * Math.PI);
+    const wob = parry ? 0.14 : 0.03 * Math.sin(time * 4.5 + i * 1.3);
+    const x = bx + face * (0.03 + arc * 0.1 + wob);
+    const z = (i % 2 === 0 ? 1 : -1) * (0.1 + arc * 0.08);
+    const spin = time * (parry ? 5 : 1.6) + i * 1.1;
+    R.sphere([x, y, 0.3 + z], [0.055, 0.27 + arc * 0.08, 0.17], { color: [p.deep[0] * 0.5, p.deep[1] * 0.5, p.deep[2] * 0.55], emissive: p.main, intensity: 0.5 + boost * 1.1 + 0.15 * Math.sin(time * 9 + i), matId: 0, gloss: 0.85, rim: 0.7, rimColor: p.hot, rot: [0.2, spin, 0.5 * (i % 2 ? 1 : -1)], seed: i + 3 });
+  }
+  // glowing seams across the wall
+  for (let k = 0; k < 3; k++) {
+    const pts: Vec3[] = [], widths: number[] = [], cols: Vec4[] = [];
+    for (let i = 0; i <= 10; i++) {
+      const u = i / 10, y = 0.38 + u * 1.5;
+      pts.push([bx + face * (0.13 + Math.sin(u * Math.PI) * 0.09 + k * 0.03), y, 0.3 + Math.sin(u * 5 + k * 2.1 + time * 2.5) * 0.06]);
+      widths.push(0.04 + 0.055 * Math.sin(u * Math.PI));
+      const a = (parry ? 0.95 : 0.36 + 0.14 * Math.sin(time * 11 + u * 6 + k)) * (0.6 + 0.4 * Math.sin(u * Math.PI));
+      const c = k === 1 ? p.hot : p.main;
+      cols.push([c[0] * a, c[1] * a, c[2] * a, 0.95]);
+    }
+    R.ribbon({ pts, widths, colors: cols, additive: true });
+  }
+  // glitch scan bars flickering across the barrier
+  for (let k = 0; k < (parry ? 6 : 3); k++) {
+    const s = Math.floor(time * 14 + k * 5.3);
+    const h1 = hash1(s * 3.1 + k * 7.7), h2 = hash1(s * 5.3 + k * 2.9);
+    const y = 0.55 + h1 * 1.1;
+    const w = 0.18 + h2 * 0.34;
+    R.cube([bx + face * (0.2 + h1 * 0.05), y, 0.3 - 0.18 + h2 * 0.36], [0.02, 0.035 + h2 * 0.03, w], { color: [p.hot[0] * (parry ? 1.3 : 0.9), p.hot[1] * (parry ? 1.3 : 0.9), p.hot[2] * (parry ? 1.3 : 0.9)], matId: 1, intensity: 1.2 + boost });
+  }
+}
+
+function cipherFX(R: RenderAPI, f: FighterState, J: Joints, time: number, flash: number, burst: number, side: 0 | 1) {
+  const face = f.facing;
+  const p = cipherPal(side);
+  const awakened = f.awakenTicks > 0;
+  const aw = awakened ? 1 : 0;
+  const hd = J.head, ch = J.chest, pel = J.pelvis;
+  // eyes burning through the smooth mask: slit eye on his left, cracked X eye on his right
+  // (the character's left is world z = -face, his right is world z = +face)
+  const eyeI = (awakened ? 2.0 : 1.35) + flash * 1.0 + burst * 1.1;
+  R.sphere([hd[0] + face * 0.185, hd[1] + 0.07, hd[2] - face * 0.058], [0.014, 0.022, 0.066], { color: p.hot, matId: 1, intensity: eyeI });
+  for (const a of [0.72, -0.72]) R.sphere([hd[0] + face * 0.185, hd[1] + 0.074, hd[2] + face * 0.056], [0.014, 0.024, 0.084], { color: p.white, matId: 1, intensity: eyeI, rot: [a * face, 0, 0] });
+  R.sphere([hd[0] + face * 0.19, hd[1] + 0.066, hd[2] + face * 0.052], 0.024, { color: p.hot, matId: 1, intensity: eyeI * 1.1 });
+
+  // occasional tiny glitch slivers peeling off the cracked side while Awakened (kept subtle so the
+  // silhouette stays clean in idle)
+  if (awakened) {
+    for (let k = 0; k < 2; k++) {
+      const tb = Math.floor(time * 8 + k * 3.7);
+      const h1 = hash1(tb * 1.31 + k * 7.1 + side * 3.3);
+      const h2 = hash1(tb * 2.17 + k * 3.9 + 1.7);
+      if (h2 < 0.45) continue;
+      const y = 0.6 + h1 * 1.15;
+      R.cube([f.x - face * 0.12 + face * (h1 - 0.5) * 0.24, y, 0.14 + face * 0.1 + (h2 - 0.5) * 0.16], [0.12 + h2 * 0.16, 0.014 + h1 * 0.012, 0.02], { color: h1 > 0.5 ? p.hot : p.main, matId: 1, intensity: 0.7 });
+    }
+  }
+
+  const atkMv = f.state === 'attack' && f.attack ? MOVES[f.char][f.attack] : null;
+
+  // dash: glitch afterimages (fading ghost silhouettes trailing behind) + hard slice bars
+  if (f.state === 'dash' && !f.rag) {
+    for (let k = 1; k <= 4; k++) {
+      const ph = (time * 9 + k * 0.37) % 1;
+      const gx = f.x - face * (0.35 + k * 0.42 + ph * 0.25);
+      const a = (0.8 - k * 0.16) * (1 - ph * 0.4);
+      const c: Vec3 = k % 2 ? p.main : p.hot;
+      R.sphere([gx, 1.48, 0.02], [0.2 * a, 0.6 * a, 0.42 * a], { color: [p.deep[0] * a, p.deep[1] * a, p.deep[2] * a], emissive: c, intensity: 0.35 * a, matId: 0, gloss: 0.8, rim: 0.8, rimColor: c });
+      R.sphere([gx + face * 0.02, 2.06, 0.02], [0.22 * a, 0.24 * a, 0.22 * a], { color: [p.deep[0] * a, p.deep[1] * a, p.deep[2] * a], emissive: c, intensity: 0.4 * a, matId: 0, gloss: 0.8, rim: 0.8, rimColor: c });
+    }
+    for (let k = 0; k < 5; k++) {
+      const tb = Math.floor(time * 22 + k * 2.3);
+      const h1 = hash1(tb * 3.3 + k * 9.1);
+      const h2 = hash1(tb * 1.9 + k * 4.3);
+      const gx = f.x - face * (0.25 + h1 * 1.5);
+      R.cube([gx, 0.5 + h2 * 1.5, 0.05 + (h1 - 0.5) * 0.3], [0.3 + h2 * 0.3, 0.035, 0.22 + h1 * 0.2], { color: [p.hot[0] * 1.2, p.hot[1] * 1.2, p.hot[2] * 1.2], matId: 2, intensity: 1.6 });
+    }
+  }
+
+  // Rewrite Step: readable 12-tick wind-up (closing rings, locator beam, rising glitch scan bars,
+  // converging shards) then a brief arrival afterimage left at the new spot.
+  if (atkMv && atkMv.id === 'heavy' && !f.airAttack) {
+    const su = atkMv.startup;
+    if (f.attackTicks <= su) {
+      const u = clamp01(f.attackTicks / Math.max(1, su));
+      for (let k = 0; k < 2; k++) {
+        const pts: Vec3[] = [], widths: number[] = [], cols: Vec4[] = [];
+        const rad = (1.35 - k * 0.45) * (1 - u * 0.72);
+        for (let i = 0; i <= 24; i++) {
+          const a = (i / 24) * Math.PI * 2;
+          pts.push([f.x + Math.cos(a) * rad, 0.03 + k * 0.01, 0.05 + Math.sin(a) * rad * 0.62]);
+          widths.push(0.07 + u * 0.06);
+          const c = k === 0 ? p.main : p.hot;
+          cols.push([c[0] * (0.5 + u * 0.9), c[1] * (0.5 + u * 0.9), c[2] * (0.5 + u * 0.9), 0.85]);
+        }
+        R.ribbon({ pts, widths, colors: cols, additive: true });
+      }
+      const bh = 0.9 + u * 1.25;
+      R.sphere([f.x, bh * 0.5 + 0.3, 0.04], [0.03 + u * 0.03, bh, 0.03 + u * 0.03], { color: p.hot, matId: 1, intensity: 0.9 + u * 1.2 });
+      R.sphere([f.x, 0.12, 0.05], [0.22 * (1 - u * 0.4), 0.03, 0.16 * (1 - u * 0.4)], { color: p.main, matId: 1, intensity: 0.6 + u });
+      for (let k = 0; k < 6; k++) {
+        const bu = (u * 1.6 + k / 6) % 1;
+        const h = hash1(k * 5.3 + 2.1 + side);
+        R.cube([f.x + face * (0.1 + (h - 0.5) * 0.5), 0.35 + bu * 1.8, 0.06 + (k % 3 - 1) * 0.16], [0.5 - k * 0.05, 0.028, 0.03], { color: k % 2 ? p.hot : p.main, matId: 1, intensity: 1.0 + u * 1.4 });
+      }
+      for (let k = 0; k < 5; k++) {
+        const ang = time * 3.4 + k * 1.2566;
+        const rr2 = 0.95 - u * 0.55;
+        R.sphere([f.x + Math.cos(ang) * rr2 * 0.35, 1.15 + Math.sin(ang * 1.4) * 0.5, 0.08 + Math.sin(ang) * rr2 * 0.28], [0.04, 0.2, 0.09], { color: p.hot, matId: 1, intensity: 1.1 + u, rot: [0.5, ang, 0.6] });
+      }
+    } else {
+      const dt2 = (f.attackTicks - su) / Math.max(1, atkMv.active + atkMv.recovery);
+      const a = (1 - clamp01(dt2)) * 0.8;
+      if (a > 0.05) R.sphere([f.x - face * 0.35, 1.45, 0.03], [0.18 * a, 0.55 * a, 0.4 * a], { color: [p.deep[0] * a, p.deep[1] * a, p.deep[2] * a], emissive: p.hot, intensity: 0.4 * a, matId: 0, gloss: 0.8, rim: 0.8, rimColor: p.hot });
+    }
+  }
+
+  // shard dive: glass light streak above the falling body, trailing rings and blade fan
+  if ((f.state === 'airslam' || f.airAttack) && f.y > 0.04) {
+    const pts: Vec3[] = [], widths: number[] = [], cols: Vec4[] = [];
+    for (let i = 0; i <= 8; i++) {
+      const u = i / 8;
+      pts.push([f.x - face * 0.12 * u + Math.sin(i * 1.7 + time * 20) * 0.04, f.y + 1.4 + u * (1.2 + f.y * 0.8), 0.04 + Math.cos(i * 1.3) * 0.05]);
+      widths.push(0.16 * (1 - u * 0.75));
+      cols.push([p.hot[0] * (1 - u * 0.6), p.hot[1] * (1 - u * 0.6), p.hot[2] * (1 - u * 0.6), 0.8 * (1 - u * 0.5)]);
+    }
+    R.ribbon({ pts, widths, colors: cols, additive: true });
+    for (let k = 0; k < 3; k++) {
+      const ry = 0.1 + ((time * 2.4 + k * 0.33) % 1) * Math.max(0.3, f.y);
+      R.sphere([f.x - face * 0.05, ry, 0.04], [0.42 - k * 0.06, 0.035, 0.3 - k * 0.04], { color: p.main, matId: 1, intensity: 0.7 });
+    }
+    for (const s of [1, -1] as const) {
+      const ha = s > 0 ? J.handL : J.handR;
+      R.sphere([ha[0] + face * 0.12, ha[1] - 0.2, ha[2]], [0.05, 0.62, 0.11], { color: p.hot, matId: 1, intensity: 1.2 + flash, rot: [0.2, 0, face * s * 0.32] });
+    }
+  }
+
+  // light chain: glass cut arcs sweeping off the striking hand on the active frames
+  const lightMv = atkMv && atkMv.id !== 'heavy' ? atkMv : null;
+  if (lightMv && f.attackTicks >= lightMv.startup - 1 && f.attackTicks <= lightMv.startup + lightMv.active + 3) {
+    const u = clamp01((f.attackTicks - (lightMv.startup - 1)) / (lightMv.active + 4));
+    const a = 1 - u;
+    const ha = lightMv.id === 'light2' ? J.handL : J.handR;
+    for (let k = 0; k < 2; k++) {
+      const pts: Vec3[] = [], widths: number[] = [], cols: Vec4[] = [];
+      const rad = (lightMv.id === 'light3' ? 0.86 : 0.62) + k * 0.12;
+      const tilt = (lightMv.id === 'light1' ? -0.35 : lightMv.id === 'light2' ? 0.6 : 0.1) + k * 0.5;
+      for (let i = 0; i <= 9; i++) {
+        const w = (i / 9 - 0.5) * 2.1;
+        pts.push([ha[0] + face * (0.32 + Math.cos(w) * rad * 0.6), ha[1] + 0.12 + Math.sin(w) * rad * Math.sin(tilt) * 0.8, ha[2] + Math.sin(w) * rad * 0.5 * Math.cos(tilt) + 0.12]);
+        widths.push((0.2 - Math.abs(w) * 0.06) * a * (k ? 0.6 : 1));
+        const c = k === 0 ? p.hot : p.main;
+        cols.push([c[0] * a * 1.2, c[1] * a * 1.2, c[2] * a * 1.2, 0.9 * a]);
+      }
+      R.ribbon({ pts, widths, colors: cols, additive: true });
+    }
+  }
+
+  // Awakening: giant shard wings fanning behind the shoulders, a crown of orbiting shards and a
+  // rotating ring of broken code glyphs on the floor.
+  if (awakened) {
+    const wk = 1 + burst * 1.6 + flash * 0.7;
+    for (const s of [1, -1] as const) {
+      for (let k = 0; k < 3; k++) {
+        const base: Vec3 = [ch[0] - face * 0.2, ch[1] + 0.18 + k * 0.06, ch[2] + s * (0.2 + k * 0.12)];
+        const ang = 0.55 + k * 0.3 + Math.sin(time * 2.4 + k * 0.8 + (s > 0 ? 0 : 1.4)) * 0.12;
+        const len = (1.15 + k * 0.4) * (0.9 + burst * 0.3);
+        const tip: Vec3 = [base[0] - face * Math.cos(ang) * len * 0.55, base[1] + Math.sin(ang) * len, base[2] + s * (0.35 + Math.cos(ang) * 0.4) * len * 0.55];
+        const mid: Vec3 = [(base[0] + tip[0]) / 2, (base[1] + tip[1]) / 2, (base[2] + tip[2]) / 2 + 0.01];
+        const pts: Vec3[] = [base, mid, tip];
+        const widths = [0.1 + k * 0.02, 0.24 + k * 0.03, 0.02];
+        const cols: Vec4[] = [[p.main[0] * wk * 0.7, p.main[1] * wk * 0.7, p.main[2] * wk * 0.7, 0.55], [p.hot[0] * wk * 0.8, p.hot[1] * wk * 0.8, p.hot[2] * wk * 0.8, 0.8], [p.white[0] * wk, p.white[1] * wk, p.white[2] * wk, 0.95]];
+        R.ribbon({ pts, widths, colors: cols, additive: true });
+        R.sphere(tip, [0.05, 0.26, 0.08], { color: p.hot, matId: 1, intensity: 1.6 + burst });
+      }
+    }
+    for (let k = 0; k < 6; k++) {
+      const a = time * 1.6 + k * 1.047;
+      R.sphere([hd[0] + Math.cos(a) * 0.42, hd[1] + 0.36 + Math.sin(a * 2 + k) * 0.06, hd[2] + Math.sin(a) * 0.34], [0.055, 0.24, 0.09], { color: p.hot, matId: 1, intensity: 1.5 + 0.5 * Math.sin(time * 6 + k), rot: [0.4, -a, 0.5] });
+    }
+    for (let k = 0; k < 2; k++) {
+      const pts: Vec3[] = [], widths: number[] = [], cols: Vec4[] = [];
+      const rad = 0.95 + k * 0.3;
+      for (let i = 0; i <= 28; i++) {
+        const a = (i / 28) * Math.PI * 2;
+        pts.push([pel[0] + Math.cos(a) * rad, 0.04 + k * 0.02, 0.04 + Math.sin(a) * rad * 0.6]);
+        const seg = 0.35 + 0.65 * Math.max(0, Math.sin(a * 7 + time * (k ? -3 : 3)));
+        widths.push(0.12 * seg + 0.02);
+        cols.push([p.main[0] * 1.1 * seg, p.main[1] * 1.1 * seg, p.main[2] * 1.1 * seg, 0.85]);
+      }
+      R.ribbon({ pts, widths, colors: cols, additive: true });
+    }
+  }
 }

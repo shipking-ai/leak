@@ -20,8 +20,8 @@ export const DIMS: Record<CharId, CharDims> = [
   { hipY: 0.86, torso: 0.56, neck: 0.14, headOff: 0.28, headR: 0.16, upperArm: 0.40, foreArm: 0.38, thigh: 0.42, shin: 0.42, shoulderZ: 0.36, hipZ: 0.215, shoulderDrop: 0.07, bodyR: 0.19 },
   // BLASTFORGE: tall, broad armored middleweight
   { hipY: 0.97, torso: 0.58, neck: 0.11, headOff: 0.20, headR: 0.16, upperArm: 0.46, foreArm: 0.44, thigh: 0.49, shin: 0.49, shoulderZ: 0.275, hipZ: 0.145, shoulderDrop: 0.065, bodyR: 0.165 },
-  // CIPHER: lean build placeholder (piece 3 owns the levitation pose, coat and silhouette)
-  { hipY: 1.01, torso: 0.57, neck: 0.10, headOff: 0.20, headR: 0.15, upperArm: 0.46, foreArm: 0.45, thigh: 0.50, shin: 0.50, shoulderZ: 0.22, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.14 },
+  // CIPHER: tall, lean levitating swordsman (long split coat tails, floating shard blades, glass halo)
+  { hipY: 1.035, torso: 0.58, neck: 0.105, headOff: 0.20, headR: 0.152, upperArm: 0.47, foreArm: 0.46, thigh: 0.515, shin: 0.515, shoulderZ: 0.225, hipZ: 0.122, shoulderDrop: 0.06, bodyR: 0.14 },
 ];
 
 // 11 pose parameters + root vertical offset. Angles are absolute, measured from straight down, positive forward.
@@ -56,6 +56,10 @@ export function idlePose(char: CharId, t: number): Pose {
     // BLASTFORGE: braced heavy stance, armored fists forward and low
     return P(0.97 + s * 0.022, 0, 0.09 + s2 * 0.018, 0.52 + s * 0.04, 1.06 + s * 0.05, 0.26 - s * 0.035, 0.92 - s * 0.04, 0.42, 0.12, -0.46, -0.08);
   }
+  if (char === 3) {
+    // CIPHER: levitating on pointed toes, arms loose and slightly out, calm sway
+    return P(1.03 + s * 0.02, 0.085 + s2 * 0.028, 0.035 + s2 * 0.014, 0.16 + s * 0.035, 0.5 + s * 0.05, 0.1 - s * 0.035, 0.4 - s * 0.04, 0.06 + s * 0.02, 0.16, -0.05 - s * 0.02, 0.1);
+  }
   // CABLE: wide heavy stance, fists low, face clear
   return P(0.86 + s * 0.024, 0, 0.10 + s2 * 0.02, 0.45 + s * 0.045, 1.02 + s * 0.05, 0.28 - s * 0.04, 0.92 - s * 0.04, 0.56, 0.12, -0.57, -0.10);
 }
@@ -79,6 +83,15 @@ function runPose(char: CharId, t: number): Pose {
       lL1: thL, lL2: thL - 0.25 - Math.max(0, -s) * 0.78, lR1: thR, lR2: thR - 0.25 - Math.max(0, s) * 0.78,
     };
   }
+  if (char === 3) {
+    // CIPHER: gliding stride, feet skimming and toes down, coat streaming
+    const thL = s * 0.42 + 0.14, thR = -s * 0.42 + 0.1;
+    return {
+      hipY: 1.02 + Math.abs(c) * 0.025, rootY: 0.05, lean: 0.24,
+      aL1: -s * 0.4 + 0.1, aL2: 0.75 - s * 0.3, aR1: s * 0.4 + 0.08, aR2: 0.7 + s * 0.3,
+      lL1: thL, lL2: thL - 0.12 - Math.max(0, -s) * 0.35, lR1: thR, lR2: thR - 0.1 - Math.max(0, s) * 0.35,
+    };
+  }
   const thL = s * 0.62 + 0.12, thR = -s * 0.62 + 0.12;
   return {
     hipY: 0.82 + Math.abs(c) * 0.04, rootY: 0.012, lean: 0.32,
@@ -90,24 +103,28 @@ function runPose(char: CharId, t: number): Pose {
 function dashPose(char: CharId): Pose {
   if (char === 0) return P(0.98, 0.03, 0.62, -0.85, -0.25, -1.05, -0.5, 1.05, 0.85, -0.85, -1.25);
   if (char === 2) return P(0.9, 0.03, 0.68, -0.9, -0.3, -1.1, -0.55, 0.95, 0.7, -0.9, -1.15);
+  if (char === 3) return P(1.0, 0.07, 0.52, -0.7, 0.35, -0.95, -0.2, 0.75, 0.55, -0.7, -0.9);
   return P(0.8, 0.03, 0.55, -0.75, 0.1, -0.95, -0.3, 0.85, 0.35, -0.85, -0.75);
 }
 
 function blockPose(char: CharId): Pose {
   if (char === 0) return P(0.985, 0, 0.05, 0.92, 2.58, 0.80, 2.48, 0.48, 0.22, -0.48, -0.22);
   if (char === 2) return P(0.9, 0, 0.10, 0.95, 2.56, 0.84, 2.46, 0.58, 0.16, -0.6, -0.2);
+  if (char === 3) return P(1.0, 0.06, 0.07, 0.95, 2.62, 0.82, 2.5, 0.32, 0.42, -0.38, 0.3);
   return P(0.765, 0, 0.12, 0.98, 2.58, 0.86, 2.46, 0.68, 0.16, -0.66, -0.2);
 }
 
 function hitPose(char: CharId): Pose {
   if (char === 0) return P(0.99, 0, -0.36, 0.95, 1.35, -0.55, 0.7, 0.45, 0.25, -0.3, -0.25);
   if (char === 2) return P(0.89, 0, -0.3, 1.03, 1.4, -0.45, 0.8, 0.52, 0.2, -0.46, -0.2);
+  if (char === 3) return P(1.0, 0.06, -0.34, 1.0, 1.4, -0.5, 0.75, 0.42, 0.35, -0.3, 0.2);
   return P(0.79, 0, -0.3, 1.05, 1.45, -0.4, 0.85, 0.55, 0.18, -0.42, -0.2);
 }
 
 function awakenPose(char: CharId): Pose {
   if (char === 0) return P(1.10, 0.02, -0.12, 1.95, 2.55, 1.25, 1.95, 0.42, 0.16, -0.44, -0.12);
   if (char === 2) return P(0.98, 0.02, -0.14, 1.75, 2.3, 1.25, 2.05, 0.5, 0.16, -0.52, -0.14);
+  if (char === 3) return P(1.06, 0.2, -0.16, 1.8, 2.25, 1.4, 2.0, 0.3, 0.55, -0.34, 0.45);
   return P(0.87, 0.015, -0.08, 1.7, 2.35, 1.15, 2.0, 0.6, 0.14, -0.6, -0.14);
 }
 

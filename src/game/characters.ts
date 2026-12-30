@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MatchState, FighterState } from '../sim';
 import { CharId, MOVES, moveTotal, MoveId } from './moves';
-import { dressRook, dressCable, dressBlastforge } from './gear';
+import { dressRook, dressCable, dressBlastforge, dressCipher } from './gear';
 import { EMOTE_DUR, EmoteId, LobbyActor } from '../lobby';
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -108,7 +108,30 @@ const BLASTFORGE_MOVES: Record<MoveId, MovePoseSet> = {
     follow: { spine_01: [16, 0, 0], spine_02: [15, 0, 0], spine_03: [10, 0, 0], Head: [-10, 0, 0], upperarm_l: [5, 0, -6], lowerarm_l: [-10, 0, 0], upperarm_r: [5, 0, 6], lowerarm_r: [-10, 0, 0], thigh_l: [-20, 0, 0], calf_l: [30, 0, 0], thigh_r: [-20, 0, 0], calf_r: [30, 0, 0] },
   },
 };
-const MOVE_POSES: Record<MoveId, MovePoseSet>[] = [ROOK_MOVES, CABLE_MOVES, BLASTFORGE_MOVES];
+// ---- CIPHER: blade-led glass cuts — right slash, rising left slash, crossing double cut, Rewrite Step ----
+const CIPHER_MOVES: Record<MoveId, MovePoseSet> = {
+  light1: {
+    wind: { spine_01: [0, 12, 0], spine_02: [0, 14, 0], spine_03: [0, 12, 0], Head: [0, -14, 0], upperarm_r: [24, 0, -18], lowerarm_r: [-72, 0, 0], upperarm_l: [-12, 0, 16], lowerarm_l: [-58, 0, 0] },
+    hit: { spine_01: [4, -12, 0], spine_02: [4, -16, 0], spine_03: [3, -14, 0], Head: [-2, 10, 0], upperarm_r: [-66, 0, 28], lowerarm_r: [-8, 0, 0], upperarm_l: [12, 0, 18], lowerarm_l: [-46, 0, 0] },
+    follow: { spine_01: [2, -6, 0], spine_02: [2, -8, 0], spine_03: [2, -7, 0], Head: [-1, 5, 0], upperarm_r: [-34, 0, 14], lowerarm_r: [-26, 0, 0], upperarm_l: [6, 0, 12], lowerarm_l: [-52, 0, 0] },
+  },
+  light2: {
+    wind: { spine_01: [4, -12, 0], spine_02: [4, -15, 0], spine_03: [3, -15, 0], Head: [0, 18, 0], upperarm_l: [22, 0, 20], lowerarm_l: [-74, 0, 0], upperarm_r: [-14, 0, -16], lowerarm_r: [-58, 0, 0] },
+    hit: { spine_01: [-2, 14, 0], spine_02: [-2, 18, 0], spine_03: [-2, 16, 0], Head: [-4, -12, 0], upperarm_l: [-74, 0, -30], lowerarm_l: [-6, 0, 0], upperarm_r: [12, 0, -18], lowerarm_r: [-46, 0, 0] },
+    follow: { spine_01: [-1, 7, 0], spine_02: [-1, 9, 0], spine_03: [-1, 8, 0], Head: [-2, -6, 0], upperarm_l: [-40, 0, -16], lowerarm_l: [-24, 0, 0], upperarm_r: [6, 0, -12], lowerarm_r: [-52, 0, 0] },
+  },
+  light3: {
+    wind: { spine_01: [-8, 0, 0], spine_02: [-8, 0, 0], spine_03: [-6, 0, 0], Head: [6, 0, 0], upperarm_l: [30, 0, 26], lowerarm_l: [-88, 0, 0], upperarm_r: [30, 0, -26], lowerarm_r: [-88, 0, 0], thigh_l: [-14, 0, 0], calf_l: [22, 0, 0], thigh_r: [-14, 0, 0], calf_r: [22, 0, 0] },
+    hit: { spine_01: [14, 0, 0], spine_02: [12, 0, 0], spine_03: [8, 0, 0], Head: [-8, 0, 0], upperarm_l: [-62, 0, -10], lowerarm_l: [-6, 0, 0], upperarm_r: [-62, 0, 12], lowerarm_r: [-6, 0, 0], thigh_l: [-18, 0, 0], calf_l: [26, 0, 0], thigh_r: [14, 0, 0] },
+    follow: { spine_01: [8, 0, 0], spine_02: [7, 0, 0], spine_03: [5, 0, 0], Head: [-4, 0, 0], upperarm_l: [-32, 0, -6], lowerarm_l: [-16, 0, 0], upperarm_r: [-32, 0, 6], lowerarm_r: [-16, 0, 0], thigh_l: [-10, 0, 0], calf_l: [14, 0, 0], thigh_r: [8, 0, 0] },
+  },
+  heavy: {
+    wind: { spine_01: [10, 0, 0], spine_02: [8, 0, 0], spine_03: [6, 0, 0], Head: [8, 0, 0], upperarm_l: [-52, 0, -18], lowerarm_l: [-84, 0, 0], upperarm_r: [-52, 0, 18], lowerarm_r: [-84, 0, 0], thigh_l: [-10, 0, 0], calf_l: [16, 0, 0], thigh_r: [-10, 0, 0], calf_r: [16, 0, 0] },
+    hit: { spine_01: [-12, 0, 0], spine_02: [-10, 0, 0], spine_03: [-8, 0, 0], Head: [-10, 0, 0], upperarm_l: [-14, 0, 58], lowerarm_l: [-6, 0, 0], upperarm_r: [-14, 0, -58], lowerarm_r: [-6, 0, 0], thigh_l: [-6, 0, 0], calf_l: [8, 0, 0], thigh_r: [8, 0, 0] },
+    follow: { spine_01: [-4, 0, 0], spine_02: [-4, 0, 0], Head: [-4, 0, 0], upperarm_l: [-6, 0, 36], lowerarm_l: [-14, 0, 0], upperarm_r: [-6, 0, -36], lowerarm_r: [-14, 0, 0] },
+  },
+};
+const MOVE_POSES: Record<MoveId, MovePoseSet>[] = [ROOK_MOVES, CABLE_MOVES, BLASTFORGE_MOVES, CIPHER_MOVES];
 const EMPTY_POSE: Pose = {};
 
 const DASH_POSES: Pose[] = [
@@ -116,6 +139,8 @@ const DASH_POSES: Pose[] = [
   { spine_01: [14, 0, 0], spine_02: [12, 0, 0], spine_03: [10, 0, 0], Head: [-12, 0, 0], upperarm_l: [-20, 0, 10], lowerarm_l: [-60, 0, 0], upperarm_r: [-28, 0, 10], lowerarm_r: [-60, 0, 0], thigh_l: [-25, 0, 0], calf_l: [30, 0, 0], thigh_r: [18, 0, 0] },
   // BLASTFORGE: rocket burst, torso forward, arms swept back
   { spine_01: [30, 0, 0], spine_02: [24, 0, 0], spine_03: [16, 0, 0], Head: [-20, 0, 0], upperarm_l: [35, 0, 22], lowerarm_l: [-15, 0, 0], upperarm_r: [35, 0, -22], lowerarm_r: [-15, 0, 0], thigh_l: [-40, 0, 0], calf_l: [45, 0, 0], thigh_r: [30, 0, 0], calf_r: [20, 0, 0] },
+  // CIPHER: glitch step — coat streaming, arms trailing wide, legs swept back off the floor
+  { spine_01: [24, 0, 0], spine_02: [20, 0, 0], spine_03: [14, 0, 0], Head: [-16, 0, 0], upperarm_l: [26, 0, 34], lowerarm_l: [-10, 0, 0], upperarm_r: [26, 0, -34], lowerarm_r: [-10, 0, 0], thigh_l: [-28, 0, 0], calf_l: [44, 0, 0], thigh_r: [20, 0, 0], calf_r: [30, 0, 0] },
 ];
 
 interface SpecialSet { charge: Pose; burst: Pose; hold: Pose; }
@@ -157,6 +182,19 @@ const SPECIAL_POSES: { awaken: SpecialSet; breaker: SpecialSet }[] = [
       hold: { spine_01: [-6, 0, 0], Head: [-4, 0, 0], upperarm_l: [-6, 0, 40], lowerarm_l: [-10, 0, 0], upperarm_r: [-6, 0, -40], lowerarm_r: [-10, 0, 0], thigh_l: [-4, 0, 0], calf_l: [6, 0, 0], thigh_r: [-4, 0, 0], calf_r: [6, 0, 0] },
     },
   },
+  {
+    // CIPHER SHATTERED CODE: draw the blades in across the chest, then fling them wide as the code breaks loose.
+    awaken: {
+      charge: { spine_01: [12, 0, 0], spine_02: [10, 0, 0], Head: [10, 0, 0], upperarm_l: [-46, 0, -26], lowerarm_l: [-96, 0, 0], upperarm_r: [-46, 0, 26], lowerarm_r: [-96, 0, 0], thigh_l: [-12, 0, 0], calf_l: [18, 0, 0], thigh_r: [-12, 0, 0], calf_r: [18, 0, 0] },
+      burst: { spine_01: [-16, 0, 0], spine_02: [-12, 0, 0], Head: [-12, 0, 0], upperarm_l: [-18, 0, 64], lowerarm_l: [-6, 0, 0], upperarm_r: [-18, 0, -64], lowerarm_r: [-6, 0, 0], thigh_l: [-4, 0, 0], calf_l: [22, 0, 0], thigh_r: [6, 0, 0], calf_r: [26, 0, 0] },
+      hold: { spine_01: [-6, 0, 0], Head: [-4, 0, 0], upperarm_l: [-6, 0, 42], lowerarm_l: [-12, 0, 0], upperarm_r: [-6, 0, -42], lowerarm_r: [-12, 0, 0], thigh_l: [-2, 0, 0], calf_l: [14, 0, 0], thigh_r: [4, 0, 0], calf_r: [18, 0, 0] },
+    },
+    breaker: {
+      charge: { spine_01: [10, 16, 0], spine_02: [8, 12, 0], Head: [2, -10, 0], upperarm_l: [-30, 0, -30], lowerarm_l: [-92, 0, 0], upperarm_r: [-30, 0, 30], lowerarm_r: [-92, 0, 0], thigh_l: [-10, 0, 0], calf_l: [16, 0, 0], thigh_r: [-10, 0, 0], calf_r: [16, 0, 0] },
+      burst: { spine_01: [-8, -34, 0], spine_02: [-6, -26, 0], Head: [0, 24, 0], upperarm_l: [-16, 0, 66], lowerarm_l: [-4, 0, 0], upperarm_r: [-16, 0, -66], lowerarm_r: [-4, 0, 0], thigh_l: [-4, 0, 0], calf_l: [10, 0, 0], thigh_r: [-4, 0, 0], calf_r: [10, 0, 0] },
+      hold: { spine_01: [0, -12, 0], Head: [0, 8, 0], upperarm_l: [-4, 0, 40], upperarm_r: [-4, 0, -40], lowerarm_l: [-10, 0, 0], lowerarm_r: [-10, 0, 0], calf_l: [8, 0, 0], calf_r: [8, 0, 0] },
+    },
+  },
 ];
 
 const HIT_POSES: Record<MoveId, Pose>[] = [
@@ -179,6 +217,13 @@ const HIT_POSES: Record<MoveId, Pose>[] = [
     light3: { spine_01: [-27, -10, 0], spine_02: [-31, -14, 0], spine_03: [-23, -16, 0], Head: [23, 14, 0], upperarm_l: [-31, 0, 38], lowerarm_l: [-30, 0, 0], upperarm_r: [-23, 0, -33], lowerarm_r: [-30, 0, 0], thigh_l: [-16, 0, 0], calf_l: [22, 0, 0], thigh_r: [29, 0, 0], calf_r: [14, 0, 0] },
     heavy: { spine_01: [-25, 0, 0], spine_02: [-27, 0, 0], Head: [21, 0, 0], upperarm_l: [-27, 0, 34], upperarm_r: [-27, 0, -34], thigh_l: [-10, 0, 0], calf_l: [14, 0, 0], thigh_r: [18, 0, 0], calf_r: [8, 0, 0] },
   },
+  {
+    // CIPHER: whiplash recoil that lifts him back off the floor — glass body reads every hit.
+    light1: { spine_01: [-14, 0, 6], spine_02: [-16, 0, 0], spine_03: [-12, 0, 0], Head: [16, 0, -6], upperarm_l: [-18, 0, 20], lowerarm_l: [-38, 0, 0], upperarm_r: [-18, 0, -20], lowerarm_r: [-38, 0, 0], calf_l: [12, 0, 0], calf_r: [10, 0, 0] },
+    light2: { spine_01: [-18, 9, 0], spine_02: [-20, 13, 0], spine_03: [-15, 15, 0], Head: [20, -15, 0], upperarm_l: [-22, 0, 26], lowerarm_l: [-32, 0, 0], upperarm_r: [-12, 0, -20], lowerarm_r: [-46, 0, 0], thigh_r: [14, 0, 0], calf_r: [12, 0, 0] },
+    light3: { spine_01: [-29, -11, 0], spine_02: [-33, -15, 0], spine_03: [-25, -17, 0], Head: [25, 15, 0], upperarm_l: [-33, 0, 40], lowerarm_l: [-30, 0, 0], upperarm_r: [-25, 0, -35], lowerarm_r: [-30, 0, 0], thigh_l: [-18, 0, 0], calf_l: [24, 0, 0], thigh_r: [31, 0, 0], calf_r: [16, 0, 0] },
+    heavy: { spine_01: [-27, 0, 0], spine_02: [-29, 0, 0], Head: [23, 0, 0], upperarm_l: [-29, 0, 38], upperarm_r: [-29, 0, -38], thigh_l: [-12, 0, 0], calf_l: [16, 0, 0], thigh_r: [20, 0, 0], calf_r: [10, 0, 0] },
+  },
 ];
 
 class FighterRig {
@@ -191,6 +236,10 @@ class FighterRig {
   side: 0 | 1;
   private hair: THREE.Object3D | null = null;
   private hairBase: THREE.Euler | null = null;
+  private model: THREE.Object3D;
+  // CIPHER: floating shard blades and orbiting shoulder shards, plus airborne flag for the float lift
+  private cparts: { node: THREE.Object3D; pos: THREE.Vector3; quat: THREE.Quaternion; orbit: boolean; axis: THREE.Vector3 }[] = [];
+  inAir = false;
   private cloth: { node: THREE.Object3D; rx: number; rz: number; phase: number }[] = [];
   baseEmissive: { m: THREE.MeshStandardMaterial; base: number }[] = [];
   awakenGlow = 0;
@@ -219,12 +268,21 @@ class FighterRig {
 
   constructor(char: CharId, side: 0 | 1, model: THREE.Object3D, clips: Record<string, THREE.AnimationClip>) {
     this.char = char; this.side = side; this.clips = clips;
+    this.model = model;
     this.root.add(model);
-    this.root.scale.setScalar(char === 0 ? 0.94 : char === 1 ? 1.12 : 1.07);
-    this.root.scale.y = char === 0 ? 1.0 : char === 1 ? 1.04 : 1.07;
+    this.root.scale.setScalar(char === 0 ? 0.94 : char === 1 ? 1.12 : char === 3 ? 1.03 : 1.07);
+    this.root.scale.y = char === 0 ? 1.0 : char === 1 ? 1.04 : char === 3 ? 1.05 : 1.07;
     this.baseScale = this.root.scale.y;
     this.hair = model.getObjectByName('blastHair') ?? null;
     if (this.hair) this.hairBase = this.hair.rotation.clone();
+    if (char === 3) {
+      for (const nm of ['cipherBladeL', 'cipherBladeR', 'cipherOrbit', 'cipherOrbit2']) {
+        const node = model.getObjectByName(nm);
+        if (!node || !node.parent) continue;
+        const pq = new THREE.Quaternion(); node.parent.getWorldQuaternion(pq);
+        this.cparts.push({ node, pos: node.position.clone(), quat: node.quaternion.clone(), orbit: nm.startsWith('cipherOrbit'), axis: UP.clone().applyQuaternion(pq.invert()).normalize() });
+      }
+    }
     this.cloth = (model.userData?.clothGroups ?? []) as { node: THREE.Object3D; rx: number; rz: number; phase: number }[];
     this.mixer = new THREE.AnimationMixer(model);
     for (const [name, clip] of Object.entries(clips)) {
@@ -308,6 +366,18 @@ class FighterRig {
     rot('Head', AX_Y, Math.sin(t * 0.8) * 0.045);
     rot('upperarm_r', AX_X, Math.sin(t * 1.9 + 0.3) * 0.05);
     rot('upperarm_l', AX_X, Math.sin(t * 1.9 + 0.9) * -0.05);
+    if (this.char === 3) {
+      // levitating carry pose layered on top of the idle clip: toes pointed, arms eased out of the clip's
+      // guard into a relaxed float, elbows soft and hands low
+      rot('foot_l', AX_X, 0.62);
+      rot('foot_r', AX_X, 0.58);
+      rot('upperarm_l', AX_X, 0.3);
+      rot('upperarm_r', AX_X, 0.3);
+      rot('lowerarm_l', AX_X, 0.42);
+      rot('lowerarm_r', AX_X, 0.42);
+      rot('upperarm_l', AX_Z, 0.26);
+      rot('upperarm_r', AX_Z, -0.26);
+    }
   }
 
   // Rotate a bone around a character-space axis (+X left, +Y up, +Z forward), independent of the
@@ -463,6 +533,32 @@ class FighterRig {
         if (this.sway > 0.002) this.applySway(this.sway);
         this.applyAction();
       }
+      if (this.char === 3) {
+        // levitation: body floats off the floor on pointed toes; blades bob, shoulder shards orbit
+        let lift = 0.16 + 0.035 * Math.sin(this.clock * 2.1);
+        if (this.ragdoll) lift = 0;
+        else if (this.inAir) lift = 0.02;
+        else if (this.dashTicks > 0) lift = 0.075 + 0.015 * Math.sin(this.clock * 7);
+        else if (this.atk) lift = this.atk.move === 'heavy' ? 0.1 : 0.085;
+        else if (this.hitAnim) lift = 0.05;
+        else if (this.special) lift = 0.17;
+        this.model.position.y = lift * this.baseScale;
+        const t = this.clock, glowK = 1 + this.awakenGlow * 0.6;
+        for (let k = 0; k < this.cparts.length; k++) {
+          const c = this.cparts[k];
+          c.node.position.copy(c.pos);
+          if (c.orbit) {
+            c.node.quaternion.copy(c.quat).premultiply(_q.setFromAxisAngle(c.axis, t * (k === 2 ? 0.9 : -1.35) + k * 1.7));
+            c.node.position.y += Math.sin(t * 1.9 + k) * 0.035 * glowK;
+            c.node.scale.setScalar(1 + this.awakenGlow * 0.35);
+          } else {
+            c.node.position.y += Math.sin(t * 2.2 + k * 1.4) * 0.022 * glowK;
+            c.node.position.z += Math.sin(t * 1.6 + k) * 0.014;
+            c.node.quaternion.copy(c.quat).multiply(_q.setFromAxisAngle(AX_Z, Math.sin(t * 1.8 + k * 2.1) * 0.09));
+            c.node.scale.setScalar(1 + this.awakenGlow * 0.16);
+          }
+        }
+      }
     }
     // hit flash: drives every body material briefly toward white on impact
     const glow = this.ragdoll ? 0 : this.hitGlow;
@@ -495,7 +591,7 @@ export interface StageCtx {
 }
 
 interface WalkerLabel { sprite: THREE.Sprite; tex: THREE.CanvasTexture; key: string; }
-const CHAR_ACCENT = ['#b48cff', '#ffb066', '#ff8a4a'];
+const CHAR_ACCENT = ['#b48cff', '#ffb066', '#ff8a4a', '#3dff8a'];
 
 export class FighterStage {
   private rigs: FighterRig[] = [];
@@ -560,7 +656,7 @@ export class FighterStage {
     lab.tex.needsUpdate = true;
     lab.key = key;
     lab.sprite.visible = true;
-    lab.sprite.position.set(0, actor.char === 0 ? 2.14 : actor.char === 1 ? 2.2 : 2.3, 0);
+    lab.sprite.position.set(0, actor.char === 0 ? 2.14 : actor.char === 1 ? 2.2 : actor.char === 3 ? 2.42 : 2.3, 0);
   }
 
   async load(scene: THREE.Scene, onProgress?: (loaded: number, total: number) => void) {
@@ -587,17 +683,37 @@ export class FighterStage {
       const clips: Record<string, THREE.AnimationClip> = {};
       for (const c of clipGltf.animations) clips[c.name] = c;
       const make = (char: CharId, side: 0 | 1, lite: boolean): FighterRig => {
-        const model = cloneSkinned(this.models[char]);
+        // CIPHER reuses the Blastforge body mesh, recolored matte black, then dressed in code-built gear
+        const model = cloneSkinned(this.models[char === 3 ? 2 : char]);
+        const mag = side === 1;
         model.traverse((o) => {
           const mesh = o as THREE.Mesh;
           if (!mesh.isMesh) return;
           mesh.castShadow = !lite; mesh.receiveShadow = !lite; mesh.frustumCulled = false;
-          if (lite) return;
+          if (lite && char !== 3) return;
           const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
           mesh.material = mat;
           const n = (mat.name || '').toLowerCase();
           if (mat.map) { mat.map.anisotropy = this.maxAniso; }
           if (mat.normalMap) { mat.normalMap.anisotropy = this.maxAniso; }
+          if (char === 3) {
+            // CIPHER: matte black technical fabric (violet-black on P2); no bronze, no skin, no hair colour
+            if (n.includes('outfit')) {
+              mat.color.setRGB(mag ? 0.42 : 0.34, mag ? 0.33 : 0.36, mag ? 0.6 : 0.42);
+              mat.roughness = 0.8; mat.metalness = 0.06; mat.envMapIntensity = 0.95;
+              mat.emissive.setHex(0x000000); mat.emissiveIntensity = 0;
+            } else if (n.includes('hands')) {
+              mat.color.setRGB(0.13, 0.13, 0.15); mat.roughness = 0.62; mat.metalness = 0.1; mat.envMapIntensity = 0.6;
+            } else if (n.includes('head')) {
+              mat.color.setRGB(0.16, 0.16, 0.19); mat.roughness = 0.6; mat.metalness = 0.05; mat.envMapIntensity = 0.5;
+              mat.emissive.setHex(0x000000); mat.emissiveIntensity = 0;
+            } else if (n.includes('eyes')) {
+              mat.color.setRGB(0.04, 0.04, 0.05); mat.roughness = 0.3; mat.emissive.setHex(0x000000); mat.emissiveIntensity = 0;
+            } else if (n.includes('hair')) {
+              mat.color.setRGB(0.06, 0.06, 0.07); mat.roughness = 0.8; mat.envMapIntensity = 0.4;
+            }
+            return;
+          }
           if (n.includes('outfit')) {
             mat.envMapIntensity = 1.25;
             if (char === 0) { mat.color.setRGB(1.78, 1.56, 2.02); mat.emissive.setHex(0x1b0e36); mat.emissiveIntensity = 0.34; mat.roughness = 0.7; }
@@ -615,7 +731,7 @@ export class FighterStage {
             mat.envMapIntensity = 0.45; mat.roughness = 0.8;
           }
         });
-        if (char === 0) dressRook(model, side); else if (char === 1) dressCable(model, side); else dressBlastforge(model, side);
+        if (char === 0) dressRook(model, side); else if (char === 1) dressCable(model, side); else if (char === 2) dressBlastforge(model, side); else dressCipher(model, side);
         model.traverse((o) => {
           const mesh = o as THREE.Mesh;
           if (!mesh.isMesh) return;
@@ -631,7 +747,7 @@ export class FighterStage {
       this.builder = make;
       this.scene = scene;
       this.rigs = [];
-      for (const char of [0, 1, 2] as CharId[]) {
+      for (const char of [0, 1, 2, 3] as CharId[]) {
         for (const side of [0, 1] as (0 | 1)[]) {
           const rig = make(char, side, false);
           rig.root.visible = false;
@@ -680,6 +796,7 @@ export class FighterStage {
       const foot = lerp(0.17, 0.95, clamp(this.torso.y, 0, 1));
       rig.root.position.set(pel[0], Math.max(0.03, pel[1] - foot), pel[2]);
       rig.swayTarget = 0;
+      rig.inAir = false;
       if (f.hp <= 0) {
         rig.play('ko', { once: true, timeScale: 1.15, fade: 0.06, key: 'rag:ko' });
       } else {
@@ -689,6 +806,7 @@ export class FighterStage {
       return;
     }
     rig.ragdoll = false;
+    rig.inAir = f.y > 0.02 || f.state === 'airslam';
     rig.root.position.set(f.x, f.y, 0);
     rig.faceYaw(f.facing * Math.PI * 0.5);
     const st = f.state;
@@ -750,7 +868,7 @@ export class FighterStage {
         rig.play('getup', { once: true, timeScale: 2.4, key: 'getup' });
       } else {
         const sp = Math.abs(f.vx);
-        const scale = f.char === 0 ? 0.94 : f.char === 1 ? 1.12 : 1.07;
+        const scale = this.charScale(f.char);
         if (sp > 0.45) {
           this.gait(rig, sp, scale);
         } else if (f.awakenTicks > 0) {
@@ -766,7 +884,7 @@ export class FighterStage {
     rig.prevState = st; rig.prevTicks = f.stateTicks;
   }
 
-  private charScale(c: CharId): number { return c === 0 ? 0.94 : c === 1 ? 1.12 : 1.07; }
+  private charScale(c: CharId): number { return c === 0 ? 0.94 : c === 1 ? 1.12 : c === 3 ? 1.03 : 1.07; }
 
   // Place and animate one lobby walker (AI or remote player) on a lightweight rig.
   private placeWalker(rig: FighterRig, actor: LobbyActor, focusX: number, focusZ: number) {

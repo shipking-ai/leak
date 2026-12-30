@@ -369,9 +369,11 @@ function withSeededRandom<T>(seed: number, fn: () => T): T {
       if (ev.type === 'swing') events.push(`swing:${ev.move}`);
     }
   }
-  const hitCount = events.filter((e) => e.startsWith('hit:')).length;
-  check('CIPHER chain normal', hitCount === 3 && st.f[1].rag === null && st.f[1].state !== 'ragdoll' && maxHp(3) === CIPHER_HP && st.f[0].hp === CIPHER_HP,
-    { events: events.join(' '), p2hp: st.f[1].hp, p2state: st.f[1].state, rag: st.f[1].rag, maxHp: maxHp(3) });
+  const hits = events.filter((e) => e.startsWith('hit:'));
+  const total = 4 + 5 + 8;
+  // True combo: the counter climbs c1 > c2 > c3, raw 4/5/8 stays unscaled, total 17, no launch.
+  check('CIPHER chain normal (true combo 4+5+8=17)', events.join(' ') === 'swing:light1 hit:light1:4:c1 swing:light2 hit:light2:5:c2 swing:light3 hit:light3:8:c3' && hits.length === 3 && hits.join(' ') === 'hit:light1:4:c1 hit:light2:5:c2 hit:light3:8:c3' && st.f[1].hp === 100 - total && st.f[1].rag === null && st.f[1].state !== 'ragdoll' && maxHp(3) === CIPHER_HP && st.f[0].hp === CIPHER_HP,
+    { events: events.join(' '), total, p2hp: st.f[1].hp, p2state: st.f[1].state, rag: st.f[1].rag, maxHp: maxHp(3) });
 }
 
 // 2. Whiff recovery: the chain advances only after each move fully ends; mashing light3 recovery
@@ -673,7 +675,8 @@ function withSeededRandom<T>(seed: number, fn: () => T): T {
   }
   const delayOk = hits.length === 3 && echoes.length === 3 && echoes.every((e, k) => e.ft - hits[k].ft === 20 && e.move === hits[k].move && e.dmg === Math.max(1, Math.round(hits[k].dmg * 0.3)));
   const hpOk = st.f[1].hp === 100 - hits.reduce((s, h) => s + h.dmg, 0) - echoes.reduce((s, e) => s + e.dmg, 0);
-  check('CIPHER Shattered Code echo (30% after 20 fight ticks)', awoken && delayOk && hpOk && maxQueued <= 3 && maxQueued >= 2 && echoes.every((e) => e.noStun && e.noMeter && !e.ko),
+  const dmgOk = hits.map((h) => h.dmg).join('/') === '5/7/10' && echoes.map((e) => e.dmg).join('/') === '2/2/3' && st.f[1].hp === 71;
+  check('CIPHER Shattered Code echo (30% after 20 fight ticks)', awoken && delayOk && hpOk && dmgOk && maxQueued <= 3 && maxQueued >= 2 && echoes.every((e) => e.noStun && e.noMeter && !e.ko),
     { hits, echoes, maxQueued, p2hp: st.f[1].hp, echoesLeft: st.f[0].echoes.length, fightTick });
 }
 
@@ -1011,6 +1014,29 @@ function withSeededRandom<T>(seed: number, fn: () => T): T {
   check('CIPHER AI no heavy or rewrite vs Awakened opponent (sim)', awake.aiHeavies === 0 && awake.rewrites === 0, awake);
 }
 
+// 27b. Shard dive: from mid range the AI jumps in, then dives on the way down (deterministic roll 0.03
+// skips the Rewrite openings but passes the jump and dive rolls).
+{
+  const orig = Math.random;
+  Math.random = () => 0.03;
+  try {
+    const st = beginFightC(3, 0, -2.5, 1.0, 84);
+    const ai = new AIController(2);
+    let jumps = 0, dives = 0, hits = 0, maxY = 0, heavies = 0;
+    for (let t = 0; t < 240; t++) {
+      const m0 = ai.think(st, 0);
+      if (m0 & IN_JUMP) jumps++;
+      if (m0 & IN_HEAVY) heavies++;
+      for (const ev of stepMatch(st, [m0, 0])) {
+        if (ev.type === 'dive') dives++;
+        if (ev.type === 'hit' && ev.attacker === 0) hits++;
+      }
+      maxY = Math.max(maxY, st.f[0].y);
+    }
+    check('CIPHER AI jumps and dives on the opponent', jumps > 0 && dives > 0 && heavies > 0 && maxY > 1.0, { jumps, dives, heavies, hits, maxY: +maxY.toFixed(2) });
+  } finally { Math.random = orig; }
+}
+
 // 28. AI parry rate: fresh-block roll on a fixed grid of random values (level 1). Other fighters use
 // the shared 2.2x multiplier; CIPHER uses 5.0x.
 {
@@ -1039,13 +1065,15 @@ function withSeededRandom<T>(seed: number, fn: () => T): T {
 {
   const names = ['ROOK', 'CABLE', 'BLASTFORGE', 'CIPHER'];
   const cases = [[9101, 2, 1, 3, 0], [9102, 1, 2, 3, 0], [9103, 2, 1, 3, 1], [9104, 1, 2, 3, 2], [9105, 2, 2, 3, 3], [9106, 1, 1, 3, 3]] as const;
-  let allDone = true; const out: unknown[] = [];
+  let allDone = true; const out: { rewrite: number; dive: number }[] = [];
   for (const [seed, a, b, c0, c1] of cases) {
     const r = runAiMatch(seed, a, b, c0 as CharId, c1 as CharId);
     if ((r.phase as string) !== 'matchOver' || !r.hp.every(Number.isFinite)) allDone = false;
-    out.push({ match: `${names[c0]} v ${names[c1]} seed=${seed} lv=${a}v${b}`, ticks: r.ticks, phase: r.phase, winner: r.winner, rounds: r.rounds, hp: r.hp.map((h) => +h.toFixed(1)), maxCombo: r.maxCombo, rewrite: r.counts.rewrite ?? 0, echo: r.counts.echo ?? 0, dive: r.counts.dive ?? 0, dash: r.counts.dash ?? 0, awaken: r.counts.awaken ?? 0, ko: r.counts.ko ?? 0 });
+    out.push({ match: `${names[c0]} v ${names[c1]} seed=${seed} lv=${a}v${b}`, ticks: r.ticks, phase: r.phase, winner: r.winner, rounds: r.rounds, hp: r.hp.map((h) => +h.toFixed(1)), maxCombo: r.maxCombo, rewrite: r.counts.rewrite ?? 0, echo: r.counts.echo ?? 0, dive: r.counts.dive ?? 0, dash: r.counts.dash ?? 0, awaken: r.counts.awaken ?? 0, ko: r.counts.ko ?? 0 } as unknown as { rewrite: number; dive: number });
   }
-  check('AI matches with CIPHER complete cleanly', allDone, out);
+  const rewrites = out.reduce((s, m) => s + m.rewrite, 0), dives = out.reduce((s, m) => s + m.dive, 0);
+  const withRewrite = out.filter((m) => m.rewrite > 0).length, withDive = out.filter((m) => m.dive > 0).length;
+  check('AI matches with CIPHER complete cleanly', allDone && withRewrite >= 4 && withDive >= 3 && rewrites >= 6 && dives >= 8, out);
 }
 
 console.log(cipherFails === 0 ? 'CIPHER OK' : `CIPHER FAILED (${cipherFails})`);

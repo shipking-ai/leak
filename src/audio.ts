@@ -30,12 +30,16 @@ export type SoundEvent =
   | 'land'
   | 'getup'
   | 'thunder'
-  | 'combo';
+  | 'combo'
+  | 'cipher_rewrite'
+  | 'cipher_echo'
+  | 'cipher_dive'
+  | 'cipher_slash';
 
 export interface PlayOptions {
   power?: number;
   pan?: number;
-  char?: 'rook' | 'cable' | 'blastforge';
+  char?: 'rook' | 'cable' | 'blastforge' | 'cipher';
 }
 
 type AnyAudioContext = AudioContext;
@@ -68,6 +72,10 @@ const REVERB: Record<SoundEvent, ReverbSetting> = {
   getup: { wet: 0.1, tail: 0.15 },
   thunder: { wet: 0.42, tail: 0.9 },
   combo: { wet: 0.14, tail: 0.12 },
+  cipher_rewrite: { wet: 0.34, tail: 0.4 },
+  cipher_echo: { wet: 0.36, tail: 0.45 },
+  cipher_dive: { wet: 0.26, tail: 0.35 },
+  cipher_slash: { wet: 0.16, tail: 0.2 },
 };
 
 interface SampleEntry {
@@ -772,6 +780,51 @@ export class AudioEngine {
         this.tone(v, t + 0.012, 'triangle', base * 1.5, base * 1.49, 0.09, { gain: 0.08 * amp, attack: 0.002 });
         break;
       }
+      case 'cipher_rewrite': {
+        // Rewrite Step: a bit-crushed digital chirp up, a hard noise snap, then a glassy arrival ping.
+        const v = this.openVoice(0.62, event, opts);
+        if (!v) return;
+        this.tone(v, t, 'sawtooth', 260, 2100, 0.11, { gain: 0.2 * amp, attack: 0.004, filter: { type: 'bandpass', f0: 520, f1: 2600, q: 3.2 } });
+        this.tone(v, t + 0.02, 'square', 1500, 340, 0.16, { gain: 0.1 * amp, attack: 0.003, filter: { type: 'highpass', f0: 600 } });
+        this.noise(v, t + 0.09, 0.09, { type: 'highpass', f0: 2600, f1: 6400, gain: 0.34 * amp, attack: 0.001 });
+        this.tone(v, t + 0.1, 'sine', 132, 42, 0.24, { gain: 0.6 * amp, attack: 0.003 });
+        [1480, 2220, 2960].forEach((f, i) => this.tone(v, t + 0.11 + i * 0.018, 'sine', f, f * 0.985, 0.3 - i * 0.05, { gain: 0.075 * amp, attack: 0.002 }));
+        this.crackle(v, t, 0.24, 9, 0.14 * amp);
+        break;
+      }
+      case 'cipher_echo': {
+        // Echo shard returning: a small glass chime with a bright ping and a shard tick.
+        const v = this.openVoice(0.46, event, opts);
+        if (!v) return;
+        const p = this.pitch(0.06);
+        [1568, 2349, 3136, 4698].forEach((f, i) => this.tone(v, t + i * 0.012, 'sine', f * p, f * p * 0.992, 0.32 - i * 0.055, { gain: (0.13 - i * 0.022) * amp, attack: 0.002 }));
+        this.noise(v, t, 0.045, { type: 'highpass', f0: 5200, f1: 8200, gain: 0.16 * amp, attack: 0.001 });
+        this.tone(v, t, 'triangle', 210, 120, 0.09, { gain: 0.16 * amp, attack: 0.002 });
+        this.crackle(v, t + 0.01, 0.1, 3, 0.07 * amp);
+        break;
+      }
+      case 'cipher_dive': {
+        // Shard dive: a falling glass slash that ends in a short floor thump.
+        const v = this.openVoice(0.55, event, opts);
+        if (!v) return;
+        const p = this.pitch(0.05);
+        this.tone(v, t, 'sawtooth', 1650 * p, 380 * p, 0.16, { gain: 0.18 * amp, attack: 0.003, filter: { type: 'bandpass', f0: 2400, f1: 700, q: 2.4 } });
+        this.noise(v, t, 0.17, { type: 'highpass', f0: 5200, f1: 1400, gain: 0.24 * amp, attack: 0.004 });
+        this.tone(v, t + 0.12, 'sine', 92 * p, 44 * p, 0.24, { gain: 0.5 * amp, attack: 0.003 });
+        this.noise(v, t + 0.12, 0.13, { type: 'lowpass', f0: 900, f1: 260, gain: 0.2 * amp, attack: 0.002 });
+        this.crackle(v, t + 0.1, 0.2, 6, 0.12 * amp);
+        break;
+      }
+      case 'cipher_slash': {
+        // Rewrite Step release / light chain cut: fast glass whoosh.
+        const v = this.openVoice(0.34, event, opts);
+        if (!v) return;
+        const p = this.pitch(0.08);
+        this.noise(v, t, 0.11, { type: 'bandpass', f0: 3600 * p, f1: 1200 * p, q: 1.8, gain: 0.28 * amp, attack: 0.003 });
+        this.tone(v, t, 'triangle', 1320 * p, 760 * p, 0.12, { gain: 0.12 * amp, attack: 0.002 });
+        this.tone(v, t + 0.03, 'sine', 1980 * p, 1640 * p, 0.14, { gain: 0.06 * amp, attack: 0.002 });
+        break;
+      }
     }
   }
 
@@ -786,7 +839,7 @@ export class AudioEngine {
   }
 
   /** Rook hits are darker and tighter; Cable hits are snappier with live sparks. */
-  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
+  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | 'cipher' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
     if (char === 'rook') {
       const mul = size === 'light' ? 0.4 : size === 'medium' ? 0.7 : 1;
       this.tone(v, t, 'triangle', 76, 46, 0.24 * mul + 0.08, { gain: 0.2 * amp * mul, attack: 0.01 });
@@ -802,6 +855,14 @@ export class AudioEngine {
       this.noise(v, t + 0.003, 0.16, { type: 'bandpass', f0: 720, f1: 240, q: 0.9, gain: 0.24 * amp * mul, attack: 0.01 });
       const count = size === 'light' ? 2 : size === 'medium' ? 4 : 7;
       this.crackle(v, t + 0.01, size === 'light' ? 0.06 : 0.12, count, 0.11 * amp);
+    } else if (char === 'cipher') {
+      // Glassy crack and a short digital chirp so CIPHER hits read sharp and synthetic.
+      const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;
+      const p = 1 + (Math.random() * 2 - 1) * 0.07;
+      this.tone(v, t, 'sine', 1760 * p, 1480 * p, 0.12 + 0.05 * mul, { gain: 0.14 * amp * mul, attack: 0.001 });
+      this.noise(v, t, 0.04, { type: 'highpass', f0: 4200, f1: 7600, gain: 0.22 * amp * mul, attack: 0.001 });
+      this.tone(v, t, 'triangle', 190, 92, 0.14, { gain: 0.2 * amp * mul, attack: 0.004 });
+      this.crackle(v, t + 0.006, size === 'light' ? 0.05 : 0.1, size === 'light' ? 2 : size === 'medium' ? 4 : 6, 0.1 * amp);
     }
   }
 

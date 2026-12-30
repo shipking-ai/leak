@@ -105,7 +105,7 @@ function setMenuPreview(p1: CharId, p2: CharId) {
   Sim.resetFighterForRound(menuScene.f[0], narrow ? -1.15 : -0.95, 1);
   Sim.resetFighterForRound(menuScene.f[1], narrow ? 1.18 : 0.98, -1);
 }
-const audChar = (c: CharId): 'rook' | 'cable' | 'blastforge' => c === 0 ? 'rook' : c === 1 ? 'cable' : 'blastforge';
+const audChar = (c: CharId): 'rook' | 'cable' | 'blastforge' | 'cipher' => c === 0 ? 'rook' : c === 1 ? 'cable' : c === 2 ? 'blastforge' : 'cipher';
 
 const particleBuf = new Float32Array(2600 * 8);
 const hitFlash: [number, number] = [0, 0];
@@ -429,6 +429,7 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
   for (const ev of evs) {
     const midX = (st.f[0].x + st.f[1].x) / 2;
     const pan = clamp(midX / 11, -0.75, 0.75);
+    const sideOf = (f: Sim.FighterState): 0 | 1 => (f === st.f[1] ? 1 : 0);
     switch (ev.type) {
       case 'round_start':
         ui.announce(`ROUND ${st.round}`, arenaTag(), 'round', 1250);
@@ -444,19 +445,25 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         const mv = MOVES[f.char][ev.move];
         const heavy = ev.heavy || ev.move === 'heavy';
         // wind-up tell at the attacker's feet and hands, sized to the move's startup
-        audioFX.windup(f.x, 0.3, f.facing, f.char, ev.move, f.awakenTicks > 0, mv.startup / 60);
+        audioFX.windup(f.x, 0.3, f.facing, f.char, ev.move, f.awakenTicks > 0, mv.startup / 60, sideOf(f));
         audio.play(heavy ? 'whoosh_heavy' : 'whoosh_light', { char: audChar(f.char), pan, power: ev.move === 'heavy' ? 0.9 : ev.move === 'light3' ? 0.78 : 0.6 });
         break;
       }
       case 'strike': {
         const f = st.f[ev.attacker];
         // release trail lands on the exact active frame that the hitbox opens
-        audioFX.strike(ev.x, ev.y, 0.3, f.facing, f.char, ev.move, f.awakenTicks > 0);
+        audioFX.strike(ev.x, ev.y, 0.3, f.facing, f.char, ev.move, f.awakenTicks > 0, sideOf(f));
         break;
       }
       case 'heavy_impact': {
         const f = st.f[ev.attacker];
-        if (f.char === 1) {
+        const cside = sideOf(f);
+        if (f.char === 3) {
+          // CIPHER Rewrite Step: the release FX is the glass cut itself; no default Rook tendril here
+          audio.play('cipher_slash', { char: 'cipher', pan, power: 1 });
+          shake = Math.min(2.4, shake + 0.32); zoom = Math.min(0.8, zoom + 0.12); flashScreen += 0.02;
+          flashColor = cside === 1 ? [1.25, 0.42, 1.08] : [0.4, 1.2, 0.66];
+        } else if (f.char === 1) {
           const ix = clamp(f.x + f.facing * 0.85, -11, 11);
           audioFX.slam(ix, -0.15, 1, 1, f.awakenTicks > 0);
           smashProps(ix, 3.4, 10, f.facing);
@@ -494,7 +501,7 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
       }
       case 'dash': {
         const f = st.f[ev.attacker];
-        audioFX.dash(f.x, 0.8, 0.1, f.facing, f.char);
+        audioFX.dash(f.x, 0.8, 0.1, f.facing, f.char, sideOf(f));
         audio.play('dash', { char: audChar(f.char), pan });
         break;
       }
@@ -502,9 +509,10 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         const att = st.f[ev.attacker], tgt = st.f[ev.target];
         const ch = audChar(att.char);
         const big = ev.move === 'heavy' || ev.heavy;
-        audioFX.hit(ev.x, ev.y, 0.28, att.facing, big, att.char, ev.awakened, ev.combo, ev.move, tgt.char);
+        const aside = sideOf(att);
+        audioFX.hit(ev.x, ev.y, 0.28, att.facing, big, att.char, ev.awakened, ev.combo, ev.move, tgt.char, aside);
         hitFlash[ev.target] = 1; hitFlash[ev.attacker] = 0.25;
-        flashColor = att.char === 0 ? [0.72, 0.36, 1.3] : att.char === 1 ? [0.45, 0.72, 1.35] : [1.35, 0.72, 0.32];
+        flashColor = att.char === 0 ? [0.72, 0.36, 1.3] : att.char === 1 ? [0.45, 0.72, 1.35] : att.char === 2 ? [1.35, 0.72, 0.32] : aside === 1 ? [1.3, 0.42, 1.1] : [0.4, 1.25, 0.68];
         // light1 < light2 < light3 < heavy camera punch and screen flash
         const kShake = big ? 1.08 : ev.move === 'light3' ? 0.68 : ev.move === 'light2' ? 0.46 : 0.3;
         const kZoom = big ? 0.52 : ev.move === 'light3' ? 0.34 : ev.move === 'light2' ? 0.22 : 0.15;
@@ -528,33 +536,40 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         break;
       }
       case 'parry': {
-        const pchar = st.f[ev.target].char;
+        const pf = st.f[ev.target];
+        const pchar = pf.char;
+        const pside = sideOf(pf);
         const flare = pchar === 2;
-        audioFX.parry(ev.x, ev.y, 0.3, pchar);
-        audio.play('parry', { pan, power: 1 });
-        ui.toast(flare ? 'CORE FLARE' : 'PERFECT PARRY', 'parry', 850);
-        shake = Math.min(2.6, shake + (flare ? 0.5 : 0.35)); zoom = Math.min(0.85, zoom + (flare ? 0.28 : 0.22)); flashScreen += flare ? 0.075 : 0.07; flashColor = flare ? [1.35, 0.8, 0.42] : [1.2, 1.05, 0.75];
+        audioFX.parry(ev.x, ev.y, 0.3, pchar, pside);
+        audio.play('parry', { char: pchar === 3 ? 'cipher' : undefined, pan, power: 1 });
+        ui.toast(pchar === 3 ? 'NULL POINTER' : flare ? 'CORE FLARE' : 'PERFECT PARRY', 'parry', 850);
+        shake = Math.min(2.6, shake + (flare || pchar === 3 ? 0.5 : 0.35)); zoom = Math.min(0.85, zoom + (flare || pchar === 3 ? 0.28 : 0.22)); flashScreen += flare || pchar === 3 ? 0.075 : 0.07;
+        flashColor = pchar === 3 ? (pside === 1 ? [1.3, 0.5, 1.15] : [0.45, 1.25, 0.78]) : flare ? [1.35, 0.8, 0.42] : [1.2, 1.05, 0.75];
         break;
       }
       case 'breaker': {
         const bf = st.f[ev.attacker];
-        audioFX.breaker(ev.x, ev.y, 0.3, bf.char, bf.awakenTicks > 0);
-        audio.play('breaker', { pan, power: 1 });
+        const bside = sideOf(bf);
+        audioFX.breaker(ev.x, ev.y, 0.3, bf.char, bf.awakenTicks > 0, bside);
+        audio.play('breaker', { char: bf.char === 3 ? 'cipher' : undefined, pan, power: 1 });
         ui.toast(bf.char === 2 ? 'CORE SHOCKWAVE' : 'BREAKER', 'breaker', 900);
-        smashProps(ev.x, 2.2, 6.5, st.f[ev.attacker].facing);
-        shake = Math.min(2.6, shake + 0.6); zoom = Math.min(0.85, zoom + 0.22); flashScreen += 0.05; flashColor = bf.char === 0 ? [0.9, 0.7, 1.25] : bf.char === 1 ? [0.75, 0.9, 1.3] : [1.35, 0.72, 0.3];
+        smashProps(ev.x, 2.2, 6.5, bf.facing);
+        shake = Math.min(2.6, shake + 0.6); zoom = Math.min(0.85, zoom + 0.22); flashScreen += 0.05;
+        flashColor = bf.char === 0 ? [0.9, 0.7, 1.25] : bf.char === 1 ? [0.75, 0.9, 1.3] : bf.char === 2 ? [1.35, 0.72, 0.3] : bside === 1 ? [1.3, 0.45, 1.1] : [0.42, 1.25, 0.7];
         break;
       }
       case 'awaken': {
         const f = st.f[ev.fighter];
+        const aside = sideOf(f);
         awakenBurst[ev.fighter] = 1;
-        audioFX.awaken(f.x, 1.1, f.char, f.facing);
+        audioFX.awaken(f.x, 1.1, f.char, f.facing, aside);
         smashProps(f.x, 3.4, 8.5, f.facing);
-        flashScreen += 0.045; flashColor = f.char === 0 ? [0.65, 0.35, 1.25] : f.char === 1 ? [0.45, 0.78, 1.3] : [1.35, 0.55, 0.18];
+        flashScreen += 0.045;
+        flashColor = f.char === 0 ? [0.65, 0.35, 1.25] : f.char === 1 ? [0.45, 0.78, 1.3] : f.char === 2 ? [1.35, 0.55, 0.18] : aside === 1 ? [1.35, 0.45, 1.15] : [0.42, 1.3, 0.72];
         shake = Math.min(2.8, shake + 0.7); zoom = Math.min(0.9, zoom + 0.4);
         if (f.char === 1) audioFX.triggerLightning(true);
         audio.play('awaken', { char: audChar(f.char), pan, power: 1 });
-        ui.toast(f.char === 2 ? 'BLASTFORGE · CORE REMOVED' : `${CHAR_NAMES[f.char]} AWAKENED`, 'awaken', 1250);
+        ui.toast(f.char === 2 ? 'BLASTFORGE · CORE REMOVED' : f.char === 3 ? 'CIPHER · SHATTERED CODE' : `${CHAR_NAMES[f.char]} AWAKENED`, 'awaken', 1250);
         break;
       }
       case 'getup':
@@ -562,11 +577,13 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         break;
       case 'ko': {
         const win = st.f[ev.winner];
-        audioFX.ko(ev.x, ev.y, 0.3, win.char);
+        const wside = sideOf(win);
+        audioFX.ko(ev.x, ev.y, 0.3, win.char, wside);
         smashProps(ev.x, 4.2, 11.5, win.facing);
         ui.announce('K.O.', '', 'ko', 0);
         ui.hideCombos();
-        flashScreen += 0.07; flashColor = [1.1, 1.05, 1.4];
+        flashScreen += 0.07;
+        flashColor = win.char === 3 ? (wside === 1 ? [1.3, 0.48, 1.14] : [0.45, 1.25, 0.74]) : [1.1, 1.05, 1.4];
         shake = Math.min(3.2, shake + 1.0); zoom = Math.min(1.1, zoom + 0.62);
         koReal = 0;
         break;
@@ -585,6 +602,35 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
         resetVisuals();
         matchOverShown = false;
         break;
+      case 'rewrite': {
+        // CIPHER Rewrite Step teleport: clean pop at the old spot and the arrival spot
+        const f = st.f[ev.attacker];
+        const side = sideOf(f);
+        audioFX.cipherRewrite(ev.fromX, ev.x, side);
+        audio.play('cipher_rewrite', { pan, power: 1 });
+        shake = Math.min(2.6, shake + 0.28); zoom = Math.min(0.85, zoom + 0.12); flashScreen += 0.03;
+        flashColor = side === 1 ? [1.35, 0.45, 1.15] : [0.42, 1.3, 0.7];
+        break;
+      }
+      case 'echo': {
+        // CIPHER echo shards fly from the attacker to the victim and hit again
+        const att = st.f[ev.attacker];
+        audioFX.cipherEcho(att.x, ev.x, ev.y, sideOf(att));
+        audio.play('cipher_echo', { pan, power: 0.8 });
+        hitFlash[ev.target] = Math.max(hitFlash[ev.target], 0.7);
+        break;
+      }
+      case 'dive': {
+        // CIPHER shard dive landing: glass shock rings, shards and a bounce
+        const f = st.f[ev.attacker];
+        const side = sideOf(f);
+        audioFX.cipherDive(ev.x, f.facing, side, f.awakenTicks > 0);
+        audio.play('cipher_dive', { pan, power: 1 });
+        smashProps(ev.x, 1.8, 6.2, f.facing);
+        shake = Math.min(2.4, shake + 0.42); zoom = Math.min(0.85, zoom + 0.16); flashScreen += 0.02;
+        flashColor = side === 1 ? [1.3, 0.42, 1.1] : [0.4, 1.25, 0.68];
+        break;
+      }
       default: break;
     }
   }
@@ -685,7 +731,7 @@ function update(dt: number, now: number) {
   let tTint: Vec3 = [0, 0, 0], tAmt = 0, tints = 0;
   for (const f of view.f) {
     if (f.awakenTicks > 0) {
-      const c: Vec3 = f.char === 0 ? [0.55, 0.2, 1.0] : f.char === 1 ? [0.24, 0.55, 1.0] : [1.05, 0.34, 0.07];
+      const c: Vec3 = f.char === 0 ? [0.55, 0.2, 1.0] : f.char === 1 ? [0.24, 0.55, 1.0] : f.char === 2 ? [1.05, 0.34, 0.07] : [0.16, 0.62, 0.34];
       tTint = [tTint[0] + c[0], tTint[1] + c[1], tTint[2] + c[2]]; tAmt += 1; tints++;
     }
   }
@@ -828,7 +874,7 @@ function buildLights(view: Sim.MatchState, time: number, midX: number): PointLig
   ];
   for (const f of view.f) {
     if (f.awakenTicks > 0) {
-      const c: Vec3 = f.char === 0 ? [1.7, 0.55, 3.0] : f.char === 1 ? [0.5, 1.2, 2.9] : [2.6, 0.95, 0.2];
+      const c: Vec3 = f.char === 0 ? [1.7, 0.55, 3.0] : f.char === 1 ? [0.5, 1.2, 2.9] : f.char === 2 ? [2.6, 0.95, 0.2] : [0.35, 1.5, 0.72];
       const pulse = 0.85 + 0.15 * Math.sin(time * 6.5);
       lights.push({ pos: [f.x, 1.5, 1.1], color: [c[0] * pulse, c[1] * pulse, c[2] * pulse], radius: 9.5 });
     }

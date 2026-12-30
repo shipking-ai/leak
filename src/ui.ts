@@ -31,8 +31,8 @@ const SND_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5
 const STAT_KEYS: ['POWER' | 'SPEED' | 'REACH' | 'WEIGHT', 'power' | 'speed' | 'reach' | 'weight'][] = [
   ['POWER', 'power'], ['SPEED', 'speed'], ['REACH', 'reach'], ['WEIGHT', 'weight'],
 ];
-const CARD_CLASS = ['rook', 'cable', 'blastforge'];
-const cardsHtml = [0, 1, 2].map((c) => {
+const CARD_CLASS = ['rook', 'cable', 'blastforge', 'cipher'];
+const cardsHtml = [0, 1, 2, 3].map((c) => {
   const s = CHAR_STATS[c];
   const bars = STAT_KEYS.map(([label, key]) => `<span class="stat-label">${label}</span><span class="stat-bar"><i style="width:${s[key]}%"></i></span>`).join('');
   return `<article class="fc ${CARD_CLASS[c]}">
@@ -49,7 +49,7 @@ const TEMPLATE = `
 <section class="screen menu" id="menu">
   <div class="menu-top">
     <span class="brand"><img class="brand-icon" src="/leak-icon.svg" alt="" width="20" height="20" />LEAK <b>//</b> RAIN CITY</span>
-    <span class="meta">BUILD 0.8 · BLASTFORGE</span>
+    <span class="meta">BUILD 0.9 · CIPHER</span>
   </div>
   <div class="menu-main">
     <div class="hero">
@@ -84,7 +84,7 @@ const TEMPLATE = `
       <button class="panel-close" id="online-close" aria-label="Close online panel">${CLOSE_ICON}<span class="esc">ESC</span> CLOSE</button>
     </div>
     <p class="lede">Pick your fighter, then open a room or enter a friend's code. The server runs the match. Host plays as Player 1; the player who joins is Player 2.</p>
-    <div class="online-pick"><span>YOUR FIGHTER</span><div class="pick-row" id="online-pick-row"><button class="pick-btn on" data-ochar="0">ROOK</button><button class="pick-btn" data-ochar="1">CABLE</button><button class="pick-btn" data-ochar="2">BLASTFORGE</button></div></div>
+    <div class="online-pick"><span>YOUR FIGHTER</span><div class="pick-row" id="online-pick-row"><button class="pick-btn on" data-ochar="0">ROOK</button><button class="pick-btn" data-ochar="1">CABLE</button><button class="pick-btn" data-ochar="2">BLASTFORGE</button><button class="pick-btn" data-ochar="3">CIPHER</button></div></div>
     <div class="online-grid">
       <div class="online-box">
         <h3>CREATE ROOM</h3>
@@ -118,12 +118,12 @@ const TEMPLATE = `
     <div class="select-cols">
       <div class="select-col" id="sel-col-0">
         <h3 id="sel-title-0">YOUR FIGHTER</h3>
-        <div class="pick-row" id="sel-row-0"><button class="pick-btn on" data-side="0" data-char="0">ROOK</button><button class="pick-btn" data-side="0" data-char="1">CABLE</button><button class="pick-btn" data-side="0" data-char="2">BLASTFORGE</button></div>
+        <div class="pick-row" id="sel-row-0"><button class="pick-btn on" data-side="0" data-char="0">ROOK</button><button class="pick-btn" data-side="0" data-char="1">CABLE</button><button class="pick-btn" data-side="0" data-char="2">BLASTFORGE</button><button class="pick-btn" data-side="0" data-char="3">CIPHER</button></div>
         <div class="pick-info" id="sel-info-0"></div>
       </div>
       <div class="select-col" id="sel-col-1">
         <h3 id="sel-title-1">AI OPPONENT</h3>
-        <div class="pick-row" id="sel-row-1"><button class="pick-btn" data-side="1" data-char="0">ROOK</button><button class="pick-btn on" data-side="1" data-char="1">CABLE</button><button class="pick-btn" data-side="1" data-char="2">BLASTFORGE</button></div>
+        <div class="pick-row" id="sel-row-1"><button class="pick-btn" data-side="1" data-char="0">ROOK</button><button class="pick-btn on" data-side="1" data-char="1">CABLE</button><button class="pick-btn" data-side="1" data-char="2">BLASTFORGE</button><button class="pick-btn" data-side="1" data-char="3">CIPHER</button></div>
         <div class="pick-info" id="sel-info-1"></div>
       </div>
     </div>
@@ -352,10 +352,10 @@ export class UI {
     this.actions.onJoinRoom(code, this.onlinePick);
   }
 
-  private pickInfoHtml(c: number): string {
+  private pickInfoHtml(c: number, tag?: string): string {
     const s = CHAR_STATS[c] ?? CHAR_STATS[0];
     const rows = STAT_KEYS.map(([n, key]) => `<span class="stat-label">${n}</span><span class="stat-bar"><i style="width:${s[key]}%"></i></span>`).join('');
-    return `<div class="pick-name"><b>${CHAR_NAMES[c]}</b><span>${CHAR_TAGS[c]}</span></div><p class="pick-desc">${CHAR_DESCS[c]}</p><div class="pick-stats">${rows}</div>`;
+    return `<div class="pick-name"><b>${CHAR_NAMES[c]}</b><span>${tag ?? CHAR_TAGS[c]}</span></div><p class="pick-desc">${CHAR_DESCS[c]}</p><div class="pick-stats">${rows}</div>`;
   }
 
   private refreshSelect() {
@@ -364,7 +364,7 @@ export class UI {
     const title = this.$('select-title'), lede = this.$('select-lede'), go = this.$('btn-select-go');
     const t0 = this.$('sel-title-0'), t1 = this.$('sel-title-1');
     if (mode === 'ai') { title.textContent = 'VS AI · CHOOSE FIGHTERS'; lede.textContent = 'Pick your fighter and the AI opponent.'; t0.textContent = 'YOUR FIGHTER'; t1.textContent = 'AI OPPONENT'; go.textContent = 'START FIGHT'; }
-    else if (mode === 'local') { title.textContent = 'LOCAL 2P · CHOOSE FIGHTERS'; lede.textContent = 'Player 1 and Player 2 each pick a fighter. In a Blastforge mirror, Player 2 gets the blue core.'; t0.textContent = 'PLAYER 1'; t1.textContent = 'PLAYER 2'; go.textContent = 'START LOCAL 2P'; }
+    else if (mode === 'local') { title.textContent = 'LOCAL 2P · CHOOSE FIGHTERS'; lede.textContent = 'Player 1 and Player 2 each pick a fighter. In a Blastforge mirror, Player 2 gets the blue core; in a Cipher mirror, Player 2 gets the magenta shards.'; t0.textContent = 'PLAYER 1'; t1.textContent = 'PLAYER 2'; go.textContent = 'START LOCAL 2P'; }
     else { title.textContent = 'ROAM · CHOOSE FIGHTER'; lede.textContent = 'Pick who you walk the Plaza as. Press F or Enter to start a fight.'; t0.textContent = 'YOUR FIGHTER'; t1.textContent = 'NEXT OPPONENT'; go.textContent = 'START ROAM'; }
     const col1 = this.$('sel-col-1');
     col1.style.display = mode === 'roam' ? 'none' : '';
@@ -373,14 +373,16 @@ export class UI {
     for (const side of [0, 1] as const) {
       const c = side === 0 ? this.selectPick[0] : p2;
       const blue = side === 1 && c === 2;
+      const magenta = side === 1 && c === 3;
       this.root.querySelectorAll<HTMLElement>(`#sel-row-${side} .pick-btn`).forEach((b) => {
         const on = Number(b.dataset.char) === c;
         b.classList.toggle('on', on);
         b.classList.toggle('ice', on && blue);
+        b.classList.toggle('magenta', on && magenta);
       });
       const info = this.$('sel-info-' + side);
-      info.innerHTML = this.pickInfoHtml(c) + (blue ? '<p class="pick-note">PLAYER 2 USES THE BLUE CORE</p>' : '');
-      info.className = 'pick-info c' + c + (blue ? ' ice' : '');
+      info.innerHTML = this.pickInfoHtml(c, side === 1 && c === 3 ? 'GLITCH // MAGENTA' : undefined) + (blue ? '<p class="pick-note">PLAYER 2 USES THE BLUE CORE</p>' : magenta ? '<p class="pick-note magenta">PLAYER 2 USES THE MAGENTA SHARDS</p>' : '');
+      info.className = 'pick-info c' + c + (blue ? ' ice' : '') + (magenta ? ' magenta' : '');
     }
   }
 
@@ -528,7 +530,7 @@ export class UI {
     const title = this.$('result-title');
     title.textContent = winner === 0 ? names[0] + ' WINS' : names[1] + ' WINS';
     const wName = winner === 0 ? names[0] : names[1];
-    title.className = 'result-title' + (wName === 'CABLE' ? ' cable-win' : wName === 'BLASTFORGE' ? ' forge-win' : '');
+    title.className = 'result-title' + (wName === 'CABLE' ? ' cable-win' : wName === 'BLASTFORGE' ? ' forge-win' : wName === 'CIPHER' ? ' cipher-win' : '');
     this.$('result-kicker').textContent = lobbyBack ? (online ? 'ONLINE LOBBY DUEL COMPLETE' : 'PLAZA DUEL COMPLETE') : online ? 'ONLINE MATCH COMPLETE' : 'MATCH COMPLETE';
     this.$('result-sub').textContent = detail;
     const rematch = this.$('btn-rematch') as HTMLButtonElement;
@@ -570,6 +572,7 @@ export class UI {
       // awakening
       const active = f.awakenTicks > 0;
       const forge = f.char === 2;
+      const cipher = f.char === 3;
       const locked = forge && !active && f.hp < 15;
       const awVal = active ? (f.awakenTicks / awakenMaxTicks(f.char)) * 100 : f.meter;
       const awRound = Math.round(awVal * 10) / 10;
@@ -580,14 +583,14 @@ export class UI {
         this.last.drain[i] = drain;
         this.$('hud-' + p).classList.toggle('draining', forge && active);
       }
-      if (this.last.aw[i] !== awRound || this.last.awake[i] !== awMode || (active && forge)) {
+      if (this.last.aw[i] !== awRound || this.last.awake[i] !== awMode || (active && (forge || cipher))) {
         this.last.aw[i] = awRound; this.last.awake[i] = awMode;
         this.$('aw-' + p).style.width = Math.max(0, Math.min(100, awVal)).toFixed(1) + '%';
         const track = this.$('awtrack-' + p);
         track.classList.toggle('full', !active && f.meter >= 100 && !locked);
         track.classList.toggle('active', active);
         let label: string;
-        if (active) label = forge ? `CORE REMOVED ${secsLeft}s · -2 HP/S` : 'AWAKENED';
+        if (active) label = forge ? `CORE REMOVED ${secsLeft}s · -2 HP/S` : cipher ? `SHATTERED CODE ${secsLeft}s` : 'AWAKENED';
         else if (locked) label = 'AWAKENING LOCKED · HP < 15';
         else if (f.meter >= 100) label = 'AWAKENING READY';
         else label = `AWAKENING ${Math.floor(f.meter)}%`;
@@ -663,7 +666,7 @@ export class UI {
   }
 
   setFighterNames(p1: string, p2: string) {
-    const id = (n: string) => n === 'ROOK' ? 0 : n === 'CABLE' ? 1 : 2;
+    const id = (n: string) => n === 'ROOK' ? 0 : n === 'CABLE' ? 1 : n === 'BLASTFORGE' ? 2 : 3;
     this.setHudFighters(id(p1), id(p2));
   }
   setHudFighters(c1: number, c2: number) {
@@ -672,11 +675,14 @@ export class UI {
     this.last.chars = key;
     this.$('name-p1').textContent = CHAR_NAMES[c1] ?? 'ROOK'; this.$('tag-p1').textContent = CHAR_TAGS[c1] ?? CHAR_TAGS[0];
     this.$('name-p2').textContent = CHAR_NAMES[c2] ?? 'CABLE';
-    this.$('tag-p2').textContent = c2 === 2 ? 'FORGE // ICE-BLUE' : (CHAR_TAGS[c2] ?? CHAR_TAGS[1]);
+    this.$('tag-p2').textContent = c2 === 2 ? 'FORGE // ICE-BLUE' : c2 === 3 ? 'GLITCH // MAGENTA' : (CHAR_TAGS[c2] ?? CHAR_TAGS[1]);
     const p1 = this.$('hud-p1'), p2 = this.$('hud-p2');
     p1.classList.toggle('char2', c1 === 2);
     p2.classList.toggle('char2', c2 === 2);
+    p1.classList.toggle('char3', c1 === 3);
+    p2.classList.toggle('char3', c2 === 3);
     p2.classList.toggle('forge-blue', c2 === 2);
+    p2.classList.toggle('cipher-magenta', c2 === 3);
   }
   resetHudCache() {
     this.last.hp = [-1, -1]; this.last.aw = [-1, -1]; this.last.timer = -1; this.last.round = -1; this.last.combo = [-1, -1]; this.last.awake = [-1, -1]; this.last.pips = [-1, -1]; this.last.hpnum = [-1, -1]; this.last.online = ''; this.last.drain = [-1, -1]; this.last.chars = '';

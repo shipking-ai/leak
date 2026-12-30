@@ -1,7 +1,7 @@
-// Fighter identity gear: helmets, furnace cores, storm pack, cable coil, hooded scarf and armor
-// plates, all attached to the Quaternius humanoid rig in rest pose. The outfits themselves
-// (recolored in scripts/assets/build_fighters.mjs) carry the cloth, leather, boots and faces;
-// this module adds the hero silhouette and the glowing accents for Rook, Cable and Blastforge.
+// Fighter identity gear: helmets, furnace cores, storm pack, cable coil, hooded scarf, armor
+// plates and CIPHER's shattered-code coat/mask/shards, all attached to the Quaternius humanoid
+// rig in rest pose. The outfits themselves carry the cloth, leather, boots and faces; this
+// module adds the hero silhouette and the glowing accents for Rook, Cable, Blastforge and Cipher.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -97,6 +97,77 @@ function ribbonGeo(
     return g;
   });
 }
+
+// Faceted double-pointed crystal (non-indexed so every facet shades flat): unit is 1 m long along Y.
+function crystalGeo(len: number, w: number, d: number, sides = 6): THREE.BufferGeometry {
+  const key = `cry:${len.toFixed(4)}|${w.toFixed(4)}|${d.toFixed(4)}|${sides}`;
+  return cached(key, () => {
+    const rings = [
+      { y: len * 0.5, r: 0.0001 },
+      { y: len * 0.2, r: 0.7 },
+      { y: -len * 0.08, r: 1.0 },
+      { y: -len * 0.34, r: 0.56 },
+      { y: -len * 0.5, r: 0.0001 },
+    ];
+    const pt = (row: number, k: number): [number, number, number] => {
+      const ring = rings[row];
+      const a = ((k + (row % 2) * 0.5) / sides) * Math.PI * 2;
+      return [Math.cos(a) * w * ring.r, ring.y, Math.sin(a) * d * ring.r];
+    };
+    const pos: number[] = [];
+    for (let r = 0; r < rings.length - 1; r++) {
+      for (let k = 0; k < sides; k++) {
+        const a = pt(r, k), b = pt(r, k + 1), c = pt(r + 1, k), e = pt(r + 1, k + 1);
+        if (r === 0) pos.push(...a, ...c, ...e);
+        else if (r === rings.length - 2) pos.push(...a, ...c, ...b);
+        else pos.push(...a, ...c, ...b, ...b, ...c, ...e);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    return g;
+  });
+}
+
+// Thick curved cloth slab (coat panels and tails) with real depth. Each row is [y, zEdge, halfWidth, bulge]:
+// the panel arcs forward by `bulge` at its centre line, and a back face + side walls give it thickness `th`.
+function coatPanelGeo(rows: [number, number, number, number][], th: number, cx = 0, cols = 6): THREE.BufferGeometry {
+  const key = `cpg:${JSON.stringify(rows)}|${th}|${cx}|${cols}`;
+  return cached(key, () => {
+    const pos: number[] = [], idx: number[] = [];
+    const R = rows.length, C = cols + 1;
+    const pt = (i: number, j: number, back: boolean): [number, number, number] => {
+      const [y, z, hw, cv] = rows[i];
+      const u = (j / cols) * 2 - 1;
+      return [cx + u * Math.max(0.0001, hw), y, z + cv * (1 - u * u) + (back ? -th : 0)];
+    };
+    for (const back of [false, true]) {
+      const base = pos.length / 3;
+      for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) pos.push(...pt(i, j, back));
+      for (let i = 0; i < R - 1; i++) for (let j = 0; j < cols; j++) {
+        const a = base + i * C + j, b = a + 1, c = a + C, d = c + 1;
+        if (!back) idx.push(a, c, b, b, c, d); else idx.push(a, b, c, b, d, c);
+      }
+    }
+    const quad = (p0: [number, number, number], p1: [number, number, number], p2: [number, number, number], p3: [number, number, number]) => {
+      const base = pos.length / 3; pos.push(...p0, ...p1, ...p2, ...p3); idx.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+    };
+    for (let i = 0; i < R - 1; i++) {
+      quad(pt(i, 0, false), pt(i, 0, true), pt(i + 1, 0, false), pt(i + 1, 0, true));
+      quad(pt(i, cols, false), pt(i, cols, true), pt(i + 1, cols, false), pt(i + 1, cols, true));
+    }
+    for (let j = 0; j < cols; j++) {
+      quad(pt(0, j, false), pt(0, j, true), pt(0, j + 1, false), pt(0, j + 1, true));
+      quad(pt(R - 1, j, false), pt(R - 1, j, true), pt(R - 1, j + 1, false), pt(R - 1, j + 1, true));
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  });
+}
+const rh = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
 function kit(root: THREE.Object3D) {
   root.updateMatrixWorld(true);
@@ -435,6 +506,257 @@ export function dressBlastforge(root: THREE.Object3D, side: 0 | 1) {
     put('foot_' + k, rbox(0.16, 0.08, 0.09, 0.03), iron, ft.x, ft.y + 0.055, ft.z - 0.09);
     put('ball_' + k, rbox(0.16, 0.055, 0.1, 0.022), bronzeHi, bl.x, bl.y + 0.02, bl.z + 0.06);
   }
+  mergeGear(root);
+}
+
+// ============================================================ CIPHER — shattered code (P2 magenta mirror)
+// Matte black tactical long coat with split tails; his left side is clean, his right side is cracked like
+// shattered glass with glowing code in the seams. Smooth black mask (no mouth): one slit eye, one cracked X
+// eye. Floating glass shard blades over both forearms, small shards orbiting the shoulders, code glyphs
+// lining the inside of the tails. P2 swaps the cracks, shards and eyes to magenta and the coat to violet-black.
+export function dressCipher(root: THREE.Object3D, side: 0 | 1) {
+  const { P, put, between, group, V } = kit(root);
+  const mag = side === 1;
+  const head = P('Head'), neck = P('neck_01'), sp = P('spine_03'), sp2 = P('spine_02'), pel = P('pelvis');
+  const hx = head.x, hy = head.y, hz = head.z;
+  const lp = (a: THREE.Vector3, b: THREE.Vector3, t: number) => a.clone().lerp(b, t);
+
+  const coat = new THREE.MeshStandardMaterial({ color: mag ? 0x1c1330 : 0x1f2229, roughness: 0.8, metalness: 0.06, envMapIntensity: 0.85, side: THREE.DoubleSide });
+  const coatIn = new THREE.MeshStandardMaterial({ color: mag ? 0x120c20 : 0x111318, roughness: 0.86, metalness: 0.05, envMapIntensity: 0.6, side: THREE.DoubleSide });
+  const coatHi = std(mag ? 0x33254a : 0x343944, 0.5, 0.26, 1.0);
+  const leather = std(0x101115, 0.38, 0.22, 0.9);
+  const maskMat = std(mag ? 0x201636 : 0x181a20, 0.2, 0.42, 1.45);
+  const gun = std(0x131418, 0.3, 0.78, 0.95);
+  const cMain = mag ? 0xd02bb4 : 0x27d86a;
+  const cHot = mag ? 0xff7ae4 : 0x8dffbd;
+  // glow levels are kept just above 1 so the cracks read in the dark without blooming into a neon blob
+  const codeMain = glowMat(mag ? 0x2a0a24 : 0x061c10, cMain, 1.25, 1.0);
+  const codeHot = glowMat(mag ? 0x3a1030 : 0x0c3a22, cHot, 1.8, 1.0);
+  const codeSoft = glowMat(mag ? 0x1c0718 : 0x05140c, cMain, 0.7, 0.8);
+  const glass = new THREE.MeshStandardMaterial({ color: mag ? 0x2c0d26 : 0x0b3320, emissive: mag ? 0xc225a5 : 0x1f9e55, emissiveIntensity: 0.6, roughness: 0.05, metalness: 0.4, envMapIntensity: 2.2, transparent: true, opacity: 0.8, side: THREE.DoubleSide, flatShading: true });
+  const glassCore = new THREE.MeshStandardMaterial({ color: mag ? 0xffc4f2 : 0xc8ffe0, emissive: mag ? 0xff7ae0 : 0x8fffb8, emissiveIntensity: 1.15, roughness: 0.05, metalness: 0.1, envMapIntensity: 1.1, side: THREE.DoubleSide, flatShading: true });
+
+  // glowing crack thread in rest-pose world coordinates
+  const crack = (bone: string, pts: [number, number, number][], hot = false, r0 = 0.009) =>
+    put(bone, taperTube(pts, r0, r0 * 0.3, 5, 12, 1.15), hot ? codeHot : codeMain, 0, 0, 0);
+  // little code glyph ticks in a grid around a point (bone-attached, world coords, front/back facing)
+  const GW = [0.012, 0.018, 0.024, 0.032];
+  const glyphs = (bone: string, x: number, y: number, z: number, cols: number, rows: number, dx: number, dy: number, seed: number) => {
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const h = rh(seed + r * 7.3 + c * 3.1);
+      if (h < 0.3) continue;
+      const gx = x + c * dx + (rh(seed + r * 2.7 + c) - 0.5) * 0.014;
+      const gy = y - r * dy + (rh(seed + r * 5.1 + c * 2.3) - 0.5) * 0.012;
+      put(bone, rbox(GW[Math.floor(h * GW.length) % GW.length], 0.008, 0.006, 0.002), h > 0.8 ? codeHot : codeMain, gx, gy, z);
+    }
+  };
+
+  // ---- smooth black mask, no mouth: left eye is a green slit, right eye is a cracked green X
+  put('Head', cached('cpMask', () => new THREE.SphereGeometry(0.164, 26, 20)), maskMat, hx, hy + 0.05, hz + 0.008, 0, 0, 0, 1.0, 1.12, 1.08);
+  put('Head', cached('cpJaw', () => new THREE.SphereGeometry(0.142, 22, 14, Math.PI / 2 - 0.9, 1.8, Math.PI * 0.42, Math.PI * 0.38)), maskMat, hx, hy + 0.03, hz + 0.03, 0, 0, 0, 0.96, 1.02, 1.02);
+  put('Head', rbox(0.21, 0.026, 0.05, 0.012), maskMat, hx, hy + 0.102, hz + 0.118, -0.3, 0, 0);
+  put('Head', rbox(0.05, 0.1, 0.04, 0.018), maskMat, hx, hy + 0.0, hz + 0.158, 0.04, 0, 0);
+  // slit eye (character left, +x) — sits on the mask surface (front pole is at hz + 0.185)
+  put('Head', rbox(0.104, 0.038, 0.03, 0.012), coatIn, hx + 0.06, hy + 0.07, hz + 0.166, 0, 0.36, 0.15);
+  put('Head', rbox(0.086, 0.027, 0.02, 0.008), codeHot, hx + 0.06, hy + 0.068, hz + 0.181, 0, 0.36, 0.16);
+  put('Head', rbox(0.03, 0.012, 0.014, 0.003), codeSoft, hx + 0.034, hy + 0.06, hz + 0.187, 0, 0.36, 0.16);
+  // cracked X eye (character right, -x)
+  for (const a of [0.72, -0.72]) put('Head', rbox(0.096, 0.028, 0.016, 0.006), coatIn, hx - 0.06, hy + 0.072, hz + 0.17, 0, -0.36, a);
+  for (const a of [0.72, -0.72]) put('Head', rbox(0.086, 0.018, 0.022, 0.005), codeHot, hx - 0.06, hy + 0.072, hz + 0.178, 0, -0.36, a);
+  put('Head', cached('cpEyeCore', () => new THREE.OctahedronGeometry(0.02, 0)), codeHot, hx - 0.061, hy + 0.072, hz + 0.188);
+  // cracks running out of the X across the right half of the mask, with two chipped shards
+  crack('Head', [[hx - 0.092, hy + 0.104, hz + 0.15], [hx - 0.125, hy + 0.132, hz + 0.105], [hx - 0.142, hy + 0.166, hz + 0.04]], false, 0.007);
+  crack('Head', [[hx - 0.102, hy + 0.048, hz + 0.156], [hx - 0.14, hy + 0.03, hz + 0.085], [hx - 0.15, hy + 0.0, hz + 0.03]], true, 0.006);
+  crack('Head', [[hx - 0.074, hy + 0.036, hz + 0.168], [hx - 0.08, hy - 0.008, hz + 0.15], [hx - 0.065, hy - 0.05, hz + 0.125]], false, 0.006);
+  crack('Head', [[hx - 0.12, hy + 0.075, hz + 0.12], [hx - 0.152, hy + 0.082, hz + 0.055]], true, 0.005);
+  put('Head', crystalGeo(0.07, 0.022, 0.014), glass, hx - 0.128, hy + 0.098, hz + 0.1, 0.1, -0.5, 0.7);
+  put('Head', crystalGeo(0.055, 0.018, 0.012), glass, hx - 0.138, hy + 0.022, hz + 0.082, 0.2, -0.6, -0.5);
+
+  // ---- slim standing collar hugging the neck, open at the throat, glowing seam on the cracked side
+  put('neck_01', cached('cpCollar', () => new THREE.CylinderGeometry(0.148, 0.124, 0.2, 22, 1, true, Math.PI * 0.36, Math.PI * 1.28)), coat, neck.x, neck.y + 0.07, neck.z - 0.012, 0.1, 0, 0, 1.04, 1, 1.12);
+  put('neck_01', cached('cpCollarIn', () => new THREE.CylinderGeometry(0.134, 0.112, 0.17, 20, 1, true, Math.PI * 0.42, Math.PI * 1.16)), coatIn, neck.x, neck.y + 0.062, neck.z - 0.012, 0.1, 0, 0, 1.04, 1, 1.12);
+  {
+    const pts: [number, number, number][] = [];
+    for (let k = 0; k <= 8; k++) {
+      const a = 3.62 + k * 0.085;
+      pts.push([neck.x + 0.145 * Math.sin(a), neck.y + 0.168 + k * 0.003, neck.z - 0.012 + 0.145 * Math.cos(a)]);
+    }
+    put('neck_01', taperTube(pts, 0.008, 0.003, 5, 10, 1.1), codeMain, 0, 0, 0);
+    for (let k = 0; k < 4; k++) put('neck_01', rbox(GW[k % 3 + 1], 0.008, 0.006, 0.002), k % 2 ? codeHot : codeMain, neck.x - 0.065 - k * 0.012, neck.y + 0.11 - (k % 3) * 0.015, neck.z - 0.13 - (k % 2) * 0.008);
+  }
+
+  // ---- tailored coat torso: back shell, two thick front panels, lapels, inner vest, wrap flap and strap
+  put('spine_03', coatPanelGeo([[sp.y + 0.12, -0.092, 0.155, -0.045], [sp.y + 0.06, -0.1, 0.172, -0.05], [sp.y - 0.06, -0.092, 0.165, -0.048], [sp.y - 0.175, -0.088, 0.155, -0.045], [sp2.y - 0.04, -0.085, 0.15, -0.04]], 0.022), coat, 0, 0, 0);
+  for (const s of [-1, 1]) {
+    put('spine_03', coatPanelGeo([[sp.y + 0.185, 0.098, 0.088, 0.088], [sp.y + 0.085, 0.105, 0.108, 0.098], [sp.y - 0.05, 0.1, 0.1, 0.092], [sp.y - 0.17, 0.095, 0.088, 0.085], [sp2.y - 0.035, 0.09, 0.082, 0.08]], 0.02, s * 0.1), coat, 0, 0, 0);
+    put('spine_03', rbox(0.075, 0.28, 0.03, 0.012), coat, sp.x + s * 0.068, sp.y + 0.078, sp.z + 0.178, -0.16, 0, s * -0.24);
+  }
+  put('spine_03', rbox(0.2, 0.34, 0.06, 0.024), coatIn, sp.x, sp.y - 0.03, sp.z + 0.132, -0.05, 0, 0);
+  put('spine_02', rbox(0.19, 0.15, 0.055, 0.022), coatIn, sp2.x, sp2.y + 0.02, sp2.z + 0.124, -0.04, 0, 0);
+  put('spine_03', rbox(0.11, 0.3, 0.024, 0.01), coatIn, sp.x + 0.05, sp.y - 0.045, sp.z + 0.176, -0.08, 0, 0.1);
+  put('spine_03', rbox(0.045, 0.5, 0.02, 0.008), leather, sp.x + 0.0, sp.y + 0.0, sp.z + 0.178, -0.03, 0, -0.62);
+  for (const s of [-0.15, 0.02, 0.17]) put('spine_03', rbox(0.048, 0.034, 0.02, 0.008), gun, sp.x + 0.0 + 0.581 * s, sp.y + 0.814 * s - 0.02, sp.z + 0.192, -0.03, 0, -0.62);
+
+  // ---- shattered right side: glowing cracks and code ticks on the right chest, waist and back
+  crack('spine_03', [[-0.015, sp.y + 0.17, 0.186], [-0.055, sp.y + 0.12, 0.197], [-0.04, sp.y + 0.06, 0.201], [-0.085, sp.y + 0.015, 0.196], [-0.075, sp.y - 0.05, 0.192], [-0.12, sp.y - 0.11, 0.176], [-0.17, sp.y - 0.15, 0.142]], false, 0.01);
+  crack('spine_03', [[-0.04, sp.y + 0.06, 0.201], [-0.095, sp.y + 0.085, 0.19], [-0.13, sp.y + 0.13, 0.168], [-0.165, sp.y + 0.15, 0.126]], true, 0.008);
+  crack('spine_03', [[-0.075, sp.y - 0.05, 0.192], [-0.13, sp.y - 0.035, 0.176], [-0.165, sp.y - 0.06, 0.148], [-0.19, sp.y - 0.1, 0.108]], false, 0.008);
+  crack('spine_03', [[-0.085, sp.y + 0.015, 0.196], [-0.05, sp.y - 0.03, 0.2], [-0.035, sp.y - 0.09, 0.192]], true, 0.006);
+  crack('spine_03', [[-0.025, sp.y + 0.165, 0.187], [0.015, sp.y + 0.13, 0.197], [0.04, sp.y + 0.12, 0.196]], false, 0.007);
+  crack('spine_02', [[-0.02, sp2.y + 0.07, 0.185], [-0.075, sp2.y + 0.03, 0.185], [-0.05, sp2.y - 0.03, 0.184], [-0.105, sp2.y - 0.075, 0.168]], false, 0.008);
+  glyphs('spine_03', -0.15, sp.y + 0.12, 0.168, 3, 4, 0.022, 0.026, 3.7);
+  glyphs('spine_03', -0.115, sp.y - 0.06, 0.18, 2, 3, 0.022, 0.024, 9.2);
+  glyphs('spine_02', -0.105, sp2.y + 0.04, 0.17, 2, 2, 0.02, 0.024, 14.6);
+  crack('spine_03', [[-0.02, sp.y + 0.155, -0.166], [-0.07, sp.y + 0.11, -0.172], [-0.055, sp.y + 0.045, -0.174], [-0.105, sp.y - 0.005, -0.168], [-0.09, sp.y - 0.07, -0.166], [-0.14, sp.y - 0.125, -0.146], [-0.175, sp.y - 0.16, -0.118]], false, 0.01);
+  crack('spine_03', [[-0.07, sp.y + 0.11, -0.172], [-0.125, sp.y + 0.14, -0.15], [-0.16, sp.y + 0.17, -0.112]], true, 0.008);
+  crack('spine_03', [[-0.105, sp.y - 0.005, -0.168], [-0.155, sp.y + 0.015, -0.138], [-0.185, sp.y - 0.02, -0.106]], false, 0.008);
+  crack('spine_03', [[-0.055, sp.y + 0.045, -0.174], [-0.015, sp.y + 0.02, -0.174], [0.01, sp.y - 0.03, -0.172]], true, 0.006);
+  crack('spine_02', [[-0.09, sp2.y + 0.05, -0.158], [-0.13, sp2.y + 0.005, -0.136], [-0.15, sp2.y - 0.06, -0.108]], false, 0.008);
+  glyphs('spine_03', -0.15, sp.y + 0.12, -0.142, 3, 4, 0.022, 0.026, 5.4);
+  // back cinch belt and seam tabs
+  put('spine_02', rbox(0.24, 0.052, 0.034, 0.012), coatHi, sp2.x, sp2.y + 0.045, sp2.z - 0.146);
+  put('spine_02', rbox(0.042, 0.082, 0.042, 0.012), gun, sp2.x, sp2.y + 0.045, sp2.z - 0.152);
+  for (const s of [-1, 1]) put('spine_02', rbox(0.028, 0.19, 0.022, 0.008), coatHi, sp2.x + s * 0.085, sp2.y + 0.0, sp2.z - 0.14, 0.06, 0, 0);
+
+  // ---- structured shoulders (sleek angular caps) and arm cracks (right arm only)
+  for (const [k, s] of [['l', 1], ['r', -1]] as [string, number][]) {
+    const sh = P('upperarm_' + k);
+    put('upperarm_' + k, rbox(0.17, 0.06, 0.19, 0.028), coat, sh.x + s * 0.03, sh.y + 0.062, sh.z, 0, 0, s * -0.28);
+    put('upperarm_' + k, rbox(0.15, 0.03, 0.18, 0.012), coatHi, sh.x + s * 0.04, sh.y + 0.03, sh.z, 0, 0, s * -0.32);
+    put('upperarm_' + k, rbox(0.07, 0.04, 0.02, 0.008), gun, sh.x + s * 0.07, sh.y + 0.088, sh.z + 0.07, 0, 0, s * -0.32);
+  }
+  {
+    const sh = P('upperarm_r'), el = P('lowerarm_r');
+    crack('upperarm_r', [[sh.x - 0.055, sh.y + 0.07, sh.z + 0.035], [sh.x - 0.085, sh.y - 0.01, sh.z + 0.055], [sh.x - 0.06, sh.y - 0.09, sh.z + 0.06], [sh.x - 0.09, sh.y - 0.18, sh.z + 0.05]], false, 0.009);
+    crack('upperarm_r', [[sh.x - 0.085, sh.y - 0.01, sh.z + 0.055], [sh.x - 0.13, sh.y - 0.045, sh.z + 0.02]], true, 0.006);
+    crack('lowerarm_r', [[el.x - 0.05, el.y - 0.02, el.z + 0.06], [el.x - 0.075, el.y - 0.09, el.z + 0.065], [el.x - 0.05, el.y - 0.16, el.z + 0.065], [el.x - 0.06, el.y - 0.26, el.z + 0.055]], false, 0.008);
+    crack('lowerarm_r', [[el.x - 0.075, el.y - 0.09, el.z + 0.065], [el.x - 0.02, el.y - 0.125, el.z + 0.075]], true, 0.005);
+  }
+
+  // ---- belt, gloves and boots
+  put('pelvis', cached('cpBelt', () => new THREE.TorusGeometry(0.186, 0.026, 8, 24)), leather, pel.x, pel.y + 0.095, pel.z, Math.PI / 2, 0, 0, 1.02, 0.84, 1.0);
+  put('pelvis', rbox(0.07, 0.052, 0.026, 0.01), gun, pel.x, pel.y + 0.095, pel.z + 0.152);
+  for (const [k, s] of [['l', 1], ['r', -1]] as [string, number][]) {
+    const el = P('lowerarm_' + k), wr = P('hand_' + k), kn = P('calf_' + k), ft = P('foot_' + k);
+    between('lowerarm_' + k, leather, lp(el, wr, 0.52), lp(el, wr, 0.94), 0.072, 0.06, 12);
+    put('hand_' + k, rbox(0.098, 0.05, 0.088, 0.018), gun, wr.x, wr.y + 0.022, wr.z + 0.02);
+    put('foot_' + k, rbox(0.14, 0.085, 0.13, 0.032), leather, ft.x, ft.y - 0.015, ft.z + 0.115, -0.06, 0, 0);
+    put('calf_' + k, cached('cpAnkle', () => new THREE.TorusGeometry(0.078, 0.014, 8, 16)), leather, ft.x, ft.y + 0.078, ft.z, Math.PI / 2, 0, 0);
+    put('calf_' + k, rbox(0.108, 0.14, 0.078, 0.03), leather, kn.x, kn.y + 0.0, kn.z + 0.062, -0.05, 0, 0);
+  }
+
+  // ---- split coat tails (one swaying group on the pelvis): clean left, cracked right, glyph lining inside
+  const tails: THREE.Object3D[] = [];
+  const tail = (
+    rows: [number, number, number, number][], th: number, cx: number,
+    opt: { cracks?: [number, number, number][][]; ticks?: [number, number, number][]; glyph?: { x: number; y0: number; y1: number; cols: number; z: number; seed: number } } = {},
+  ) => {
+    const g = new THREE.Group();
+    g.position.set(cx, 0, 0);
+    g.add(new THREE.Mesh(coatPanelGeo(rows, th, 0), coat));
+    if (opt.cracks) for (const pts of opt.cracks) g.add(new THREE.Mesh(taperTube(pts, 0.0095, 0.003, 5, 12, 1.15), codeMain));
+    if (opt.ticks) for (const [tx, ty, tz] of opt.ticks) {
+      const h = rh(tx * 31.1 + ty * 17.3 + tz * 7.7);
+      const m = new THREE.Mesh(rbox(GW[Math.floor(h * GW.length) % GW.length], 0.008, 0.006, 0.002), h > 0.7 ? codeHot : codeMain);
+      m.position.set(tx, ty, tz);
+      g.add(m);
+    }
+    if (opt.glyph) {
+      const { x, y0, y1, cols, z, seed } = opt.glyph;
+      const n = Math.max(3, Math.round((y0 - y1) / 0.03));
+      for (let r = 0; r <= n; r++) {
+        const y = y0 - (r / n) * (y0 - y1);
+        for (let c = 0; c < cols; c++) {
+          const h = rh(seed + r * 3.7 + c * 5.9);
+          if (h < 0.26) continue;
+          const m = new THREE.Mesh(rbox(GW[Math.floor(h * GW.length) % GW.length], 0.008, 0.006, 0.002), h > 0.8 ? codeHot : codeMain);
+          m.position.set(x + (c - (cols - 1) / 2) * 0.02 + (rh(seed + r * 1.9 + c * 2.3) - 0.5) * 0.012, y, z);
+          g.add(m);
+        }
+      }
+    }
+    tails.push(g);
+  };
+  // front-left tail (clean lightweight panel)
+  tail([[0.02, 0.105, 0.058, 0.045], [-0.2, 0.125, 0.066, 0.05], [-0.48, 0.14, 0.06, 0.045], [-0.72, 0.155, 0.04, 0.03], [-0.88, 0.16, 0.006, 0.012]], 0.014, 0.128);
+  // front-right tail (cracked, longer pointed tip)
+  tail([[0.02, 0.105, 0.058, 0.045], [-0.22, 0.13, 0.068, 0.055], [-0.52, 0.145, 0.064, 0.05], [-0.78, 0.16, 0.044, 0.032], [-0.96, 0.17, 0.006, 0.014]], 0.014, -0.128, {
+    cracks: [
+      [[-0.035, -0.02, 0.178], [-0.06, -0.16, 0.192], [-0.03, -0.3, 0.198], [-0.065, -0.46, 0.198], [-0.04, -0.62, 0.19], [-0.07, -0.8, 0.182], [-0.02, -0.92, 0.168]],
+      [[-0.06, -0.16, 0.192], [-0.02, -0.24, 0.195], [0.015, -0.36, 0.198]],
+      [[-0.065, -0.46, 0.198], [-0.01, -0.52, 0.196], [0.02, -0.62, 0.19]],
+      [[-0.04, -0.62, 0.19], [-0.07, -0.7, 0.186]],
+    ],
+    ticks: [[0.02, -0.1, 0.185], [0.036, -0.13, 0.182], [0.01, -0.28, 0.19], [-0.02, -0.56, 0.196], [0.03, -0.66, 0.188], [-0.06, -0.86, 0.176]],
+  });
+  // back-left tail (clean outer face, green glyph lining inside)
+  tail([[0.02, -0.12, 0.082, -0.045], [-0.2, -0.15, 0.092, -0.05], [-0.5, -0.165, 0.084, -0.045], [-0.76, -0.18, 0.06, -0.035], [-0.92, -0.19, 0.01, -0.02]], 0.014, 0.115, {
+    glyph: { x: 0.0, y0: -0.2, y1: -0.86, cols: 3, z: -0.216, seed: 4.3 },
+    ticks: [[0.05, -0.74, -0.212], [-0.045, -0.78, -0.212], [0.03, -0.6, -0.218], [-0.03, -0.42, -0.222], [0.03, -0.3, -0.214]],
+  });
+  // back-right tail (cracked outer face + glyph lining)
+  tail([[0.02, -0.125, 0.084, -0.045], [-0.24, -0.155, 0.094, -0.052], [-0.54, -0.17, 0.088, -0.048], [-0.8, -0.185, 0.062, -0.036], [-0.95, -0.195, 0.008, -0.02]], 0.014, -0.115, {
+    cracks: [
+      [[-0.04, -0.02, -0.19], [-0.07, -0.16, -0.204], [-0.035, -0.32, -0.214], [-0.075, -0.5, -0.224], [-0.04, -0.68, -0.232], [-0.08, -0.84, -0.228], [-0.025, -0.93, -0.212]],
+      [[-0.07, -0.16, -0.204], [-0.02, -0.24, -0.206], [0.02, -0.38, -0.21]],
+      [[-0.075, -0.5, -0.224], [-0.02, -0.56, -0.224], [0.03, -0.66, -0.226]],
+      [[-0.04, -0.68, -0.232], [-0.09, -0.76, -0.228], [-0.115, -0.86, -0.216]],
+    ],
+    ticks: [[0.03, -0.1, -0.182], [0.02, -0.28, -0.196], [0.05, -0.46, -0.21], [0.03, -0.8, -0.224]],
+    glyph: { x: 0.055, y0: -0.24, y1: -0.9, cols: 2, z: -0.226, seed: 8.1 },
+  });
+  // short side flaps for a flared hip silhouette
+  for (const s of [-1, 1]) tail([[0.02, 0.04, 0.048, 0.035], [-0.16, 0.068, 0.055, 0.04], [-0.36, 0.082, 0.034, 0.025], [-0.5, 0.09, 0.006, 0.01]], 0.014, s * 0.205);
+  group('pelvis', V(pel.x, pel.y + 0.07, pel.z), tails, { sway: true, phase: 1.2 });
+
+  // ---- floating glass shard blades above the forearms (animated by FighterRig)
+  const attachNamed = (boneName: string, obj: THREE.Object3D, worldPos: THREE.Vector3) => {
+    obj.position.copy(worldPos);
+    root.add(obj); root.updateMatrixWorld(true);
+    const b = root.getObjectByName(boneName); if (b) b.attach(obj);
+  };
+  for (const [k, s, lenB] of [['l', 1, 0.5], ['r', -1, 0.58]] as [string, number, number][]) {
+    const el = P('lowerarm_' + k), wr = P('hand_' + k);
+    const dir = new THREE.Vector3().subVectors(wr, el).normalize();
+    const mid = el.clone().lerp(wr, 0.42);
+    const g = new THREE.Group();
+    g.name = 'cipherBlade' + k.toUpperCase();
+    const orient = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().negate());
+    const tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.16, 0, s * 0.2));
+    g.quaternion.copy(tilt.multiply(orient));
+    g.position.copy(mid).add(new THREE.Vector3(s * 0.125, 0.03, 0.035));
+    const blade = new THREE.Mesh(crystalGeo(lenB, lenB * 0.075, lenB * 0.045, 6), glass);
+    blade.castShadow = true;
+    const core = new THREE.Mesh(crystalGeo(lenB * 0.62, lenB * 0.028, lenB * 0.018, 5), glassCore);
+    core.position.y = lenB * 0.03;
+    g.add(blade, core);
+    const bits: [number, number, number, number, number][] = [[s * 0.075, -lenB * 0.2, 0.02, 0.14, 0.3], [-s * 0.045, lenB * 0.24, 0.05, 0.1, -0.4], [s * 0.02, -lenB * 0.36, -0.02, 0.08, 0.6]];
+    for (const [ox, oy, oz, bl, rz] of bits) {
+      const bit = new THREE.Mesh(crystalGeo(bl, bl * 0.16, bl * 0.1, 5), glass);
+      bit.position.set(ox, oy, oz); bit.rotation.set(0.3 * s, 0.5, rz);
+      g.add(bit);
+    }
+    root.updateMatrixWorld(true);
+    const bone = root.getObjectByName('lowerarm_' + k); if (bone) bone.attach(g);
+  }
+
+  // ---- small shards orbiting the shoulders (two counter-rotating rings, animated by FighterRig)
+  const orbit = (name: string, rad: number, defs: [number, number, number, number][]): THREE.Group => {
+    const g = new THREE.Group(); g.name = name;
+    for (const [ang, y, len, tilt] of defs) {
+      const m = new THREE.Mesh(crystalGeo(len, len * 0.17, len * 0.11, 6), glass);
+      m.position.set(Math.cos(ang) * rad, y, Math.sin(ang) * rad * 0.62 - 0.02);
+      m.rotation.set(tilt, -ang, tilt * 0.6);
+      g.add(m);
+      const c = new THREE.Mesh(crystalGeo(len * 0.6, len * 0.075, len * 0.05, 5), glassCore);
+      c.position.copy(m.position); c.rotation.copy(m.rotation);
+      g.add(c);
+    }
+    return g;
+  };
+  attachNamed('spine_03', orbit('cipherOrbit', 0.36, [[0.4, 0.24, 0.26, 0.5], [1.45, 0.08, 0.2, 0.9], [2.5, 0.26, 0.24, 0.35], [3.6, 0.1, 0.18, 0.75], [4.7, 0.24, 0.22, 0.55]]), new THREE.Vector3(sp.x, sp.y + 0.22, sp.z - 0.06));
+  attachNamed('spine_03', orbit('cipherOrbit2', 0.26, [[0.9, 0.34, 0.16, 0.8], [2.8, 0.4, 0.13, 0.6], [4.2, 0.32, 0.17, 0.9]]), new THREE.Vector3(sp.x, sp.y + 0.28, sp.z - 0.07));
+
   mergeGear(root);
 }
 

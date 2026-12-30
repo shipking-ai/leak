@@ -1,6 +1,6 @@
 // Lightweight fighting-game AI. It reads the public match state and returns an input mask for one tick.
 import { CHAIN, MOVES } from './moves';
-import { IN_AWAKEN, IN_BLOCK, IN_BREAK, IN_DASH, IN_HEAVY, IN_LEFT, IN_LIGHT, IN_RIGHT, MatchState } from '../sim';
+import { IN_AWAKEN, IN_BLOCK, IN_BREAK, IN_DASH, IN_HEAVY, IN_JUMP, IN_LEFT, IN_LIGHT, IN_RIGHT, MatchState } from '../sim';
 
 interface AIParams { block: number; parry: number; chain: number; aggro: number; special: number; breaker: number; dash: number; }
 
@@ -19,6 +19,7 @@ export class AIController {
   private prevOppBlock = false;
   private cipherRound = 0;
   private cipherAttackRecent = 0;
+  private cipherJumpCd = 0;
   constructor(level = 1) { this.params = LEVELS[level] ?? LEVELS[1]; }
 
   think(st: MatchState, meIdx: number): number {
@@ -34,7 +35,7 @@ export class AIController {
 
     if (me.char === 3) {
       // CIPHER AI: count opponent block entries; two of them arm a Rewrite Step answer.
-      if (st.round !== this.cipherRound) { this.cipherRound = st.round; this.cipherBlocks = 0; this.cipherRewriteArmed = 0; this.prevOppBlock = false; this.cipherAttackRecent = 0; }
+      if (st.round !== this.cipherRound) { this.cipherRound = st.round; this.cipherBlocks = 0; this.cipherRewriteArmed = 0; this.prevOppBlock = false; this.cipherAttackRecent = 0; this.cipherJumpCd = 0; }
       const oppBlocking = opp.state === 'block';
       if (me.state === 'attack') this.cipherAttackRecent = 40; else if (this.cipherAttackRecent > 0) this.cipherAttackRecent--;
       if (this.cipherRewriteArmed > 0) {
@@ -90,13 +91,26 @@ export class AIController {
         const oppDown = opp.state === 'ragdoll' || opp.state === 'getup';
         const targetable = opp.hp > 0 && !oppDown;
         const canHeavy = !oppAwake && me.rewriteCd <= 0 && targetable;
-        if (me.y > 0.3) {
-          if (me.vy < 0 && canHeavy && dist <= 2.6 && Math.random() < 0.6) return IN_HEAVY;
+        if (me.y > 0.001 || me.vy > 0) {
+          // Airborne: steer toward the opponent without air-dashing out of the jump; once falling
+          // over the target, press heavy for the shard dive.
+          if (me.vy < 0 && canHeavy && dist <= 2.6 && Math.random() < 0.55) return IN_HEAVY;
           return dist > 1.8 ? dir : 0;
         }
         if (this.cipherRewriteArmed > 0 && canHeavy && dist >= 1.05 && dist <= 3.4) {
           this.cipherRewriteArmed = 0; this.cipherBlocks = 0;
           return IN_HEAVY;
+        }
+        // Reliable Rewrite Step: teleport behind a blocking, attacking or standing opponent at step range
+        // (the sim cooldown caps how often it can fire, and Awakened opponents are never targeted).
+        if (canHeavy && dist >= 1.05 && dist <= 3.4) {
+          const opening = opp.state === 'block' ? 0.055 : opp.state === 'attack' ? 0.04 : opp.state === 'idle' || opp.state === 'hit' ? 0.018 : 0;
+          if (opening > 0 && Math.random() < opening) return IN_HEAVY;
+        }
+        // Shard dive from mid range: jump in, then dive on the way down (air branch above).
+        if (this.cipherJumpCd > 0) this.cipherJumpCd--;
+        if (canHeavy && this.cipherJumpCd <= 0 && dist >= 2.3 && dist <= 5.0 && !oppDown) {
+          if (Math.random() < 0.09) { this.cipherJumpCd = 55; return dir | IN_JUMP; }
         }
         const sign = dx >= 0 ? 1 : -1;
         const safeDash = Math.abs(me.x + sign * 3.8) < 9.6;
