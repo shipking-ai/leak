@@ -731,7 +731,7 @@ function update(dt: number, now: number) {
   let tTint: Vec3 = [0, 0, 0], tAmt = 0, tints = 0;
   for (const f of view.f) {
     if (f.awakenTicks > 0) {
-      const c: Vec3 = f.char === 0 ? [0.55, 0.2, 1.0] : f.char === 1 ? [0.24, 0.55, 1.0] : f.char === 2 ? [1.05, 0.34, 0.07] : [0.16, 0.62, 0.34];
+      const c: Vec3 = f.char === 0 ? [0.55, 0.2, 1.0] : f.char === 1 ? [0.24, 0.55, 1.0] : f.char === 2 ? [1.05, 0.34, 0.07] : [0.1, 0.4, 0.22];
       tTint = [tTint[0] + c[0], tTint[1] + c[1], tTint[2] + c[2]]; tAmt += 1; tints++;
     }
   }
@@ -874,9 +874,10 @@ function buildLights(view: Sim.MatchState, time: number, midX: number): PointLig
   ];
   for (const f of view.f) {
     if (f.awakenTicks > 0) {
-      const c: Vec3 = f.char === 0 ? [1.7, 0.55, 3.0] : f.char === 1 ? [0.5, 1.2, 2.9] : f.char === 2 ? [2.6, 0.95, 0.2] : [0.35, 1.5, 0.72];
+      // CIPHER: a softer green key light so SHATTERED CODE lights the fighter, not the whole plaza
+      const c: Vec3 = f.char === 0 ? [1.7, 0.55, 3.0] : f.char === 1 ? [0.5, 1.2, 2.9] : f.char === 2 ? [2.6, 0.95, 0.2] : [0.2, 0.8, 0.42];
       const pulse = 0.85 + 0.15 * Math.sin(time * 6.5);
-      lights.push({ pos: [f.x, 1.5, 1.1], color: [c[0] * pulse, c[1] * pulse, c[2] * pulse], radius: 9.5 });
+      lights.push({ pos: [f.x, 1.5, 1.1], color: [c[0] * pulse, c[1] * pulse, c[2] * pulse], radius: 8.0 });
     }
   }
   if (flashScreen > 0.03) {

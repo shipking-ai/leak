@@ -505,17 +505,18 @@ export class FX {
     const d = toX - fromX;
     if (Math.abs(d) > 0.2) this.addBeam(Math.min(fromX, toX), 1.12, 0.32, d >= 0 ? 1 : -1, Math.abs(d), 0.2, 0.24, c.hot);
     for (const [x, s] of [[fromX, 1], [toX, 1.28]] as [number, number][]) {
-      this.addPillar(x, 0.28, 0.16 * s, 4.6 * s, 0.3, c.pal);
-      this.addPillar(x, 0.28, 0.05 * s, 4.8 * s, 0.26, c.hot);
+      // slimmer pillars so the pop reads at the feet and waist without washing out the body
+      this.addPillar(x, 0.28, 0.1 * s, 3.0 * s, 0.28, c.pal);
+      this.addPillar(x, 0.28, 0.034 * s, 3.1 * s, 0.24, c.hot);
       this.rings.push({ x, z: 0.28, y: 0.04, r0: 0.2, r1: 1.7 * s, w: 0.13, life: 0.34, max: 0.34, col: c.hot, alpha: 0.42, tall: 1.5 });
       this.rings.push({ x, z: 0.28, y: 0.03, r0: 0.15, r1: 0.95 * s, w: 0.1, life: 0.26, max: 0.26, col: c.pal, alpha: 0.36, tall: 0.35 });
-      // glitch bars: short horizontal strips stacked up the body
-      for (let k = 0; k < 5; k++) {
-        const y = 0.55 + k * 0.36 + this.rr(-0.05, 0.05);
+      // glitch bars: thin horizontal strips stacked up the body (were 8.5 cm thick and 1 m long)
+      for (let k = 0; k < 4; k++) {
+        const y = 0.6 + k * 0.4 + this.rr(-0.05, 0.05);
         const dir = (k % 2 === 0 ? 1 : -1) * (d >= 0 ? 1 : -1);
-        this.addBeam(x - dir * 0.1, y, 0.34 + k * 0.012, dir, this.rr(0.45, 1.05), 0.085, 0.16 + k * 0.015, k % 2 ? c.hot : c.pal);
+        this.addBeam(x - dir * 0.1, y, 0.34 + k * 0.012, dir, this.rr(0.28, 0.68), 0.038, 0.14 + k * 0.012, k % 2 ? c.hot : c.pal);
       }
-      this.sparks(x, 1.15, 0.34, c.hot, 22, 4, 15, 1, -6, 0.85);
+      this.sparks(x, 1.15, 0.34, c.hot, 16, 4, 15, 1, -6, 0.85);
       this.burst(x, 1.2, 0.34, [c.hot[0] * 0.34, c.hot[1] * 0.34, c.hot[2] * 0.38], 0.55, 0.16);
     }
     this.skyFlash = Math.max(this.skyFlash, 0.2);
@@ -530,7 +531,7 @@ export class FX {
     this.rings.push({ x: x - dir * 0.2, z: 0.3, y: 0.04, r0: 0.3, r1: 2.1 * enh, w: 0.13, life: 0.3, max: 0.3, col: c.pal, alpha: 0.34, tall: 0.9 });
     this.burst(x, y, z + 0.18, [c.hot[0] * 0.36, c.hot[1] * 0.36, c.hot[2] * 0.4], 0.42 * enh, 0.14);
     this.sparks(x - dir * 0.3, y, z + 0.2, c.hot, 24, 5, 17, enh, -8, 0.85);
-    for (let k = 0; k < 4; k++) this.addBeam(x - dir * (0.9 + k * 0.3), y + (k - 1.5) * 0.26, z + 0.1, dir, 0.35 + (k % 2) * 0.3, 0.06, 0.12 + k * 0.02, c.pal);
+    for (let k = 0; k < 4; k++) this.addBeam(x - dir * (0.9 + k * 0.3), y + (k - 1.5) * 0.26, z + 0.1, dir, 0.32 + (k % 2) * 0.26, 0.034, 0.11 + k * 0.015, c.pal);
   }
 
   // CIPHER echo shard: queued on the echo event; flies from the attacker to the victim, then bursts.

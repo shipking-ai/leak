@@ -90,7 +90,7 @@ export class AIController {
         const oppAwake = opp.awakenTicks > 0;
         const oppDown = opp.state === 'ragdoll' || opp.state === 'getup';
         const targetable = opp.hp > 0 && !oppDown;
-        const canHeavy = !oppAwake && me.rewriteCd <= 0 && targetable;
+        const canHeavy = !oppAwake && !(me.rewriteCd > 0) && targetable;
         if (me.y > 0.001 || me.vy > 0) {
           // Airborne: steer toward the opponent without air-dashing out of the jump; once falling
           // over the target, press heavy for the shard dive.

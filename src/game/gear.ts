@@ -557,13 +557,17 @@ export function dressCipher(root: THREE.Object3D, side: 0 | 1) {
   put('Head', rbox(0.21, 0.026, 0.05, 0.012), maskMat, hx, hy + 0.102, hz + 0.118, -0.3, 0, 0);
   put('Head', rbox(0.05, 0.1, 0.04, 0.018), maskMat, hx, hy + 0.0, hz + 0.158, 0.04, 0, 0);
   // slit eye (character left, +x) — sits on the mask surface (front pole is at hz + 0.185)
-  put('Head', rbox(0.104, 0.038, 0.03, 0.012), coatIn, hx + 0.06, hy + 0.07, hz + 0.166, 0, 0.36, 0.15);
-  put('Head', rbox(0.086, 0.027, 0.02, 0.008), codeHot, hx + 0.06, hy + 0.068, hz + 0.181, 0, 0.36, 0.16);
-  put('Head', rbox(0.03, 0.012, 0.014, 0.003), codeSoft, hx + 0.034, hy + 0.06, hz + 0.187, 0, 0.36, 0.16);
+  // eye glow: a bright core bar with a wider, dimmer halo bar behind it so the eyes read from the fight camera
+  const eyeMat = glowMat(mag ? 0x4a1440 : 0x10482a, cHot, 2.6, 1.0);
+  put('Head', rbox(0.128, 0.052, 0.026, 0.012), coatIn, hx + 0.06, hy + 0.07, hz + 0.158, 0, 0.36, 0.15);
+  put('Head', rbox(0.112, 0.04, 0.02, 0.008), codeMain, hx + 0.06, hy + 0.069, hz + 0.171, 0, 0.36, 0.16);
+  put('Head', rbox(0.096, 0.03, 0.02, 0.008), eyeMat, hx + 0.06, hy + 0.068, hz + 0.179, 0, 0.36, 0.16);
+  put('Head', rbox(0.034, 0.014, 0.014, 0.003), glassCore, hx + 0.034, hy + 0.06, hz + 0.186, 0, 0.36, 0.16);
   // cracked X eye (character right, -x)
-  for (const a of [0.72, -0.72]) put('Head', rbox(0.096, 0.028, 0.016, 0.006), coatIn, hx - 0.06, hy + 0.072, hz + 0.17, 0, -0.36, a);
-  for (const a of [0.72, -0.72]) put('Head', rbox(0.086, 0.018, 0.022, 0.005), codeHot, hx - 0.06, hy + 0.072, hz + 0.178, 0, -0.36, a);
-  put('Head', cached('cpEyeCore', () => new THREE.OctahedronGeometry(0.02, 0)), codeHot, hx - 0.061, hy + 0.072, hz + 0.188);
+  for (const a of [0.72, -0.72]) put('Head', rbox(0.116, 0.036, 0.016, 0.006), coatIn, hx - 0.06, hy + 0.072, hz + 0.162, 0, -0.36, a);
+  for (const a of [0.72, -0.72]) put('Head', rbox(0.104, 0.026, 0.018, 0.006), codeMain, hx - 0.06, hy + 0.072, hz + 0.172, 0, -0.36, a);
+  for (const a of [0.72, -0.72]) put('Head', rbox(0.092, 0.018, 0.022, 0.005), eyeMat, hx - 0.06, hy + 0.072, hz + 0.178, 0, -0.36, a);
+  put('Head', cached('cpEyeCore', () => new THREE.OctahedronGeometry(0.026, 0)), eyeMat, hx - 0.061, hy + 0.072, hz + 0.188);
   // cracks running out of the X across the right half of the mask, with two chipped shards
   crack('Head', [[hx - 0.092, hy + 0.104, hz + 0.15], [hx - 0.125, hy + 0.132, hz + 0.105], [hx - 0.142, hy + 0.166, hz + 0.04]], false, 0.007);
   crack('Head', [[hx - 0.102, hy + 0.048, hz + 0.156], [hx - 0.14, hy + 0.03, hz + 0.085], [hx - 0.15, hy + 0.0, hz + 0.03]], true, 0.006);
@@ -586,7 +590,9 @@ export function dressCipher(root: THREE.Object3D, side: 0 | 1) {
   }
 
   // ---- tailored coat torso: back shell, two thick front panels, lapels, inner vest, wrap flap and strap
-  put('spine_03', coatPanelGeo([[sp.y + 0.12, -0.092, 0.155, -0.045], [sp.y + 0.06, -0.1, 0.172, -0.05], [sp.y - 0.06, -0.092, 0.165, -0.048], [sp.y - 0.175, -0.088, 0.155, -0.045], [sp2.y - 0.04, -0.085, 0.15, -0.04]], 0.022), coat, 0, 0, 0);
+  // back shell: narrow at the collar, widest across the shoulder blades, curved out at the spine so it
+  // wraps the back instead of reading as a flat board
+  put('spine_03', coatPanelGeo([[sp.y + 0.165, -0.086, 0.105, -0.028], [sp.y + 0.08, -0.102, 0.168, -0.07], [sp.y - 0.04, -0.094, 0.162, -0.062], [sp.y - 0.17, -0.088, 0.15, -0.05], [sp2.y - 0.04, -0.085, 0.14, -0.04]], 0.02, 0, 8), coat, 0, 0, 0);
   for (const s of [-1, 1]) {
     put('spine_03', coatPanelGeo([[sp.y + 0.185, 0.098, 0.088, 0.088], [sp.y + 0.085, 0.105, 0.108, 0.098], [sp.y - 0.05, 0.1, 0.1, 0.092], [sp.y - 0.17, 0.095, 0.088, 0.085], [sp2.y - 0.035, 0.09, 0.082, 0.08]], 0.02, s * 0.1), coat, 0, 0, 0);
     put('spine_03', rbox(0.075, 0.28, 0.03, 0.012), coat, sp.x + s * 0.068, sp.y + 0.078, sp.z + 0.178, -0.16, 0, s * -0.24);
@@ -754,8 +760,9 @@ export function dressCipher(root: THREE.Object3D, side: 0 | 1) {
     }
     return g;
   };
-  attachNamed('spine_03', orbit('cipherOrbit', 0.36, [[0.4, 0.24, 0.26, 0.5], [1.45, 0.08, 0.2, 0.9], [2.5, 0.26, 0.24, 0.35], [3.6, 0.1, 0.18, 0.75], [4.7, 0.24, 0.22, 0.55]]), new THREE.Vector3(sp.x, sp.y + 0.22, sp.z - 0.06));
-  attachNamed('spine_03', orbit('cipherOrbit2', 0.26, [[0.9, 0.34, 0.16, 0.8], [2.8, 0.4, 0.13, 0.6], [4.2, 0.32, 0.17, 0.9]]), new THREE.Vector3(sp.x, sp.y + 0.28, sp.z - 0.07));
+  // rings sit at shoulder height (kept below the mask so they never cross the face) with shorter shards
+  attachNamed('spine_03', orbit('cipherOrbit', 0.34, [[0.4, 0.16, 0.2, 0.5], [1.45, 0.04, 0.15, 0.9], [2.5, 0.18, 0.18, 0.35], [3.6, 0.06, 0.14, 0.75], [4.7, 0.16, 0.17, 0.55]]), new THREE.Vector3(sp.x, sp.y + 0.1, sp.z - 0.06));
+  attachNamed('spine_03', orbit('cipherOrbit2', 0.25, [[0.9, 0.2, 0.12, 0.8], [2.8, 0.25, 0.1, 0.6], [4.2, 0.2, 0.13, 0.9]]), new THREE.Vector3(sp.x, sp.y + 0.15, sp.z - 0.07));
 
   mergeGear(root);
 }

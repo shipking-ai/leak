@@ -2,7 +2,7 @@
 // The shared deterministic simulation (src/sim.ts) steps on the server against a wall-clock
 // budget; both clients only send input masks and render snapshots. Server code decides every hit.
 import {
-  createMatch, stepMatch, MatchState, SimEvent,
+  createMatch, stepMatch, hydrateState, MatchState, SimEvent,
   IN_BLOCK, IN_LEFT, IN_RIGHT, IN_LIGHT, IN_HEAVY, IN_DASH, IN_AWAKEN, IN_BREAK, IN_JUMP, IN_AIR_DASH,
 } from '../src/sim';
 import type { CharId } from '../src/game/moves';
@@ -121,7 +121,7 @@ function snapshot(room: RoomData, side: number, since: number) {
 async function loadRow(env: Env, code: string): Promise<{ room: RoomData; version: number } | null> {
   const row = await env.DB.prepare('SELECT data, version FROM rooms WHERE code = ?').bind(code).first<{ data: string; version: number }>();
   if (!row) return null;
-  try { return { room: JSON.parse(row.data) as RoomData, version: row.version }; } catch { return null; }
+  try { const room = JSON.parse(row.data) as RoomData; hydrateState(room.sim); return { room, version: row.version }; } catch { return null; }
 }
 
 async function saveRow(env: Env, code: string, room: RoomData, expectedVersion: number): Promise<boolean> {
@@ -266,7 +266,7 @@ const cleanNum = (v: unknown, lo: number, hi: number, fallback: number) => { con
 
 async function loadLobby(env: Env): Promise<{ lobby: LobbyData; version: number }> {
   const row = await env.DB.prepare('SELECT data, version FROM lobbies WHERE code = ?').bind(LOBBY_CODE).first<{ data: string; version: number }>();
-  if (row) { try { return { lobby: JSON.parse(row.data) as LobbyData, version: row.version }; } catch { /* recreate below */ } }
+  if (row) { try { const lobby = JSON.parse(row.data) as LobbyData; if (lobby.duel) hydrateState(lobby.duel.sim); return { lobby, version: row.version }; } catch { /* recreate below */ } }
   const fresh: LobbyData = { nextId: 1, players: [], duel: null, updated: Date.now() };
   await env.DB.prepare('INSERT OR IGNORE INTO lobbies (code, data, version, updated_at) VALUES (?, ?, 0, ?)').bind(LOBBY_CODE, JSON.stringify(fresh), Date.now()).run();
   const again = await env.DB.prepare('SELECT data, version FROM lobbies WHERE code = ?').bind(LOBBY_CODE).first<{ data: string; version: number }>();

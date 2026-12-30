@@ -429,10 +429,10 @@ function cipherFX(R: RenderAPI, f: FighterState, J: Joints, time: number, flash:
   const hd = J.head, ch = J.chest, pel = J.pelvis;
   // eyes burning through the smooth mask: slit eye on his left, cracked X eye on his right
   // (the character's left is world z = -face, his right is world z = +face)
-  const eyeI = (awakened ? 2.0 : 1.35) + flash * 1.0 + burst * 1.1;
-  R.sphere([hd[0] + face * 0.185, hd[1] + 0.07, hd[2] - face * 0.058], [0.014, 0.022, 0.066], { color: p.hot, matId: 1, intensity: eyeI });
-  for (const a of [0.72, -0.72]) R.sphere([hd[0] + face * 0.185, hd[1] + 0.074, hd[2] + face * 0.056], [0.014, 0.024, 0.084], { color: p.white, matId: 1, intensity: eyeI, rot: [a * face, 0, 0] });
-  R.sphere([hd[0] + face * 0.19, hd[1] + 0.066, hd[2] + face * 0.052], 0.024, { color: p.hot, matId: 1, intensity: eyeI * 1.1 });
+  const eyeI = (awakened ? 2.4 : 1.7) + flash * 1.0 + burst * 1.1;
+  R.sphere([hd[0] + face * 0.185, hd[1] + 0.07, hd[2] - face * 0.058], [0.02, 0.034, 0.086], { color: p.hot, matId: 1, intensity: eyeI });
+  for (const a of [0.72, -0.72]) R.sphere([hd[0] + face * 0.185, hd[1] + 0.074, hd[2] + face * 0.056], [0.02, 0.032, 0.098], { color: p.white, matId: 1, intensity: eyeI, rot: [a * face, 0, 0] });
+  R.sphere([hd[0] + face * 0.19, hd[1] + 0.066, hd[2] + face * 0.052], 0.03, { color: p.hot, matId: 1, intensity: eyeI * 1.1 });
 
   // occasional tiny glitch slivers peeling off the cracked side while Awakened (kept subtle so the
   // silhouette stays clean in idle)
@@ -492,7 +492,7 @@ function cipherFX(R: RenderAPI, f: FighterState, J: Joints, time: number, flash:
       for (let k = 0; k < 6; k++) {
         const bu = (u * 1.6 + k / 6) % 1;
         const h = hash1(k * 5.3 + 2.1 + side);
-        R.cube([f.x + face * (0.1 + (h - 0.5) * 0.5), 0.35 + bu * 1.8, 0.06 + (k % 3 - 1) * 0.16], [0.5 - k * 0.05, 0.028, 0.03], { color: k % 2 ? p.hot : p.main, matId: 1, intensity: 1.0 + u * 1.4 });
+        R.cube([f.x + face * (0.1 + (h - 0.5) * 0.5), 0.35 + bu * 1.8, 0.06 + (k % 3 - 1) * 0.16], [0.34 - k * 0.035, 0.018, 0.022], { color: k % 2 ? p.hot : p.main, matId: 1, intensity: 0.85 + u * 0.9 });
       }
       for (let k = 0; k < 5; k++) {
         const ang = time * 3.4 + k * 1.2566;
@@ -560,14 +560,15 @@ function cipherFX(R: RenderAPI, f: FighterState, J: Joints, time: number, flash:
         const mid: Vec3 = [(base[0] + tip[0]) / 2, (base[1] + tip[1]) / 2, (base[2] + tip[2]) / 2 + 0.01];
         const pts: Vec3[] = [base, mid, tip];
         const widths = [0.1 + k * 0.02, 0.24 + k * 0.03, 0.02];
-        const cols: Vec4[] = [[p.main[0] * wk * 0.7, p.main[1] * wk * 0.7, p.main[2] * wk * 0.7, 0.55], [p.hot[0] * wk * 0.8, p.hot[1] * wk * 0.8, p.hot[2] * wk * 0.8, 0.8], [p.white[0] * wk, p.white[1] * wk, p.white[2] * wk, 0.95]];
+        // softer than the first pass: the wings should frame the body, not white out the arena
+        const cols: Vec4[] = [[p.main[0] * wk * 0.46, p.main[1] * wk * 0.46, p.main[2] * wk * 0.46, 0.48], [p.hot[0] * wk * 0.52, p.hot[1] * wk * 0.52, p.hot[2] * wk * 0.52, 0.64], [p.white[0] * wk * 0.62, p.white[1] * wk * 0.62, p.white[2] * wk * 0.62, 0.8]];
         R.ribbon({ pts, widths, colors: cols, additive: true });
-        R.sphere(tip, [0.05, 0.26, 0.08], { color: p.hot, matId: 1, intensity: 1.6 + burst });
+        R.sphere(tip, [0.045, 0.22, 0.07], { color: p.hot, matId: 1, intensity: 1.25 + burst });
       }
     }
     for (let k = 0; k < 6; k++) {
       const a = time * 1.6 + k * 1.047;
-      R.sphere([hd[0] + Math.cos(a) * 0.42, hd[1] + 0.36 + Math.sin(a * 2 + k) * 0.06, hd[2] + Math.sin(a) * 0.34], [0.055, 0.24, 0.09], { color: p.hot, matId: 1, intensity: 1.5 + 0.5 * Math.sin(time * 6 + k), rot: [0.4, -a, 0.5] });
+      R.sphere([hd[0] + Math.cos(a) * 0.42, hd[1] + 0.36 + Math.sin(a * 2 + k) * 0.06, hd[2] + Math.sin(a) * 0.34], [0.05, 0.22, 0.08], { color: p.hot, matId: 1, intensity: 1.2 + 0.4 * Math.sin(time * 6 + k), rot: [0.4, -a, 0.5] });
     }
     for (let k = 0; k < 2; k++) {
       const pts: Vec3[] = [], widths: number[] = [], cols: Vec4[] = [];
@@ -577,7 +578,7 @@ function cipherFX(R: RenderAPI, f: FighterState, J: Joints, time: number, flash:
         pts.push([pel[0] + Math.cos(a) * rad, 0.04 + k * 0.02, 0.04 + Math.sin(a) * rad * 0.6]);
         const seg = 0.35 + 0.65 * Math.max(0, Math.sin(a * 7 + time * (k ? -3 : 3)));
         widths.push(0.12 * seg + 0.02);
-        cols.push([p.main[0] * 1.1 * seg, p.main[1] * 1.1 * seg, p.main[2] * 1.1 * seg, 0.85]);
+        cols.push([p.main[0] * 0.85 * seg, p.main[1] * 0.85 * seg, p.main[2] * 0.85 * seg, 0.7]);
       }
       R.ribbon({ pts, widths, colors: cols, additive: true });
     }

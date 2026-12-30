@@ -1076,6 +1076,100 @@ function withSeededRandom<T>(seed: number, fn: () => T): T {
   check('AI matches with CIPHER complete cleanly', allDone && withRewrite >= 4 && withDive >= 3 && rewrites >= 6 && dives >= 8, out);
 }
 
+// 30. Piece 4 review: NULL POINTER against an airborne attacker. The swap still happens with no
+// damage and +18 meter, and the attacker now falls during the 36-tick hitstun (was frozen mid-air).
+{
+  const st = beginFightC(3, 3, -0.5, 0.75, 40);
+  const a = st.f[0], d = st.f[1];
+  a.y = 0.9; a.vy = 1.2; a.state = 'attack'; a.attack = 'light1'; a.attackTicks = 7; a.hitDone = false; a.chainQueued = false;
+  d.state = 'block'; d.stateTicks = 0; d.parryTicks = 10;
+  let parryAt = -1, hits = 0, yAtParry = 0, yMinInHit = 9, landedAt = -1; let snap: Record<string, unknown> = {};
+  for (let t = 0; t < 70; t++) {
+    for (const ev of stepMatch(st, [0, IN_BLOCK])) {
+      if (ev.type === 'parry' && parryAt < 0) {
+        parryAt = t;
+        snap = { rookX: +a.x.toFixed(3), cipherX: +d.x.toFixed(3), rookState: a.state, stun: a.stun, vx: a.vx, attack: a.attack, cipherHp: d.hp, rookHp: a.hp, meter: d.meter, hitstop: st.hitstop };
+      }
+      if (ev.type === 'hit') hits++;
+    }
+    const stNow: string = a.state;
+    if (parryAt >= 0) {
+      if (t === parryAt) yAtParry = a.y;
+      if (stNow === 'hit') yMinInHit = Math.min(yMinInHit, a.y);
+      if (landedAt < 0 && t > parryAt && stNow !== 'hit' && a.y === 0) landedAt = t;
+    }
+  }
+  check('CIPHER Null Pointer vs airborne attacker', parryAt >= 0 && hits === 0 && snap.rookX === 0.75 && snap.cipherX === -0.464 && snap.rookState === 'hit' && snap.stun === 36 && snap.vx === 0 && snap.attack === null && snap.cipherHp === 90 && snap.rookHp === 90 && snap.meter === 18 && snap.hitstop === 9 && yAtParry > 0.6 && yMinInHit < 0.05 && landedAt > parryAt && a.y === 0 && a.vy === 0 && Math.abs(a.x) <= ARENA_HALF && Math.abs(d.x) <= ARENA_HALF,
+    { parryAt, hits, snap, yAtParry: +yAtParry.toFixed(3), yMinInHit: +yMinInHit.toFixed(3), landedAt, final: { rookX: +a.x.toFixed(3), cipherX: +d.x.toFixed(3), rookY: a.y, cipherState: d.state } });
+}
+
+// 31. Piece 4 review: the opponent dies during CIPHER's 12-tick Rewrite telegraph (killed by CIPHER's own
+// pending echo shard). The teleport never fires, the KO resolves, and round 2 resets every CIPHER field.
+{
+  const st = beginFightC(3, 0, -1.2, 0.9, 41);
+  awakenFighter(st, 0);
+  settleFighter(st.f[0], -1.2); settleFighter(st.f[1], 0.9);
+  st.f[1].hp = 2; st.f[0].echoes = [{ t: 6, d: 5, m: 'light1' }];
+  let rewrites = 0, koAt = -1, echoAt = -1, swingAt = -1, resetAt = -1; let afterReset: Record<string, any> = {};
+  for (let t = 0; t < 560; t++) {
+    for (const ev of stepMatch(st, [t === 0 ? IN_HEAVY : 0, 0])) {
+      if (ev.type === 'rewrite') rewrites++;
+      if (ev.type === 'swing' && ev.attacker === 0 && ev.move === 'heavy' && swingAt < 0) swingAt = t;
+      if (ev.type === 'echo' && echoAt < 0) echoAt = t;
+      if (ev.type === 'ko' && koAt < 0) koAt = t;
+    }
+    if (koAt >= 0 && resetAt < 0 && st.round === 2 && t > koAt) {
+      resetAt = t;
+      afterReset = { phase: st.phase, round: st.round, states: [st.f[0].state, st.f[1].state], attack: st.f[0].attack, echoes: st.f[0].echoes.length, cd: st.f[0].rewriteCd, lock: st.f[0].recoverLock, hp: [st.f[0].hp, st.f[1].hp], winner: st.winner };
+      break;
+    }
+  }
+  check('CIPHER Rewrite telegraph when the opponent dies mid-telegraph', swingAt === 1 && echoAt === 5 && koAt === 5 && rewrites === 0 && resetAt > koAt && afterReset.round === 2 && afterReset.states.join() === 'idle,idle' && afterReset.attack === null && afterReset.echoes === 0 && afterReset.cd === 0 && afterReset.lock === 0 && afterReset.hp.join() === '90,100',
+    { swingAt, echoAt, koAt, rewrites, resetAt, afterReset });
+}
+
+// 32. Piece 4 review: an old room row (fighters without rewriteCd / recoverLock / echoes) still works.
+// The AI reads the missing cooldown as ready, stepMatch recreates the fields, and Rewrite Step then runs.
+{
+  const stripF = (f: FighterState) => { delete (f as Partial<FighterState>).rewriteCd; delete (f as Partial<FighterState>).recoverLock; delete (f as Partial<FighterState>).echoes; };
+  const st = beginFightC(3, 0, -1.2, 1.0, 42);
+  stripF(st.f[0]); stripF(st.f[1]);
+  const orig = Math.random;
+  let aiMask = 0;
+  Math.random = () => 0.001;
+  try { aiMask = new AIController(1).think(st, 0); } finally { Math.random = orig; }
+  const evs: string[] = [];
+  for (let t = 0; t < 16; t++) for (const ev of stepMatch(st, [t === 4 ? IN_HEAVY : 0, 0])) {
+    if (ev.type === 'swing' && ev.attacker === 0) evs.push(`swing@${t}:${ev.move}`);
+    if (ev.type === 'rewrite') evs.push(`rewrite@${t}`);
+  }
+  const after = { cd: st.f[0].rewriteCd, lock: st.f[0].recoverLock, echoes: Array.isArray(st.f[0].echoes) && st.f[0].echoes.length === 0, p2cd: st.f[1].rewriteCd, p2lock: st.f[1].recoverLock, p2echoes: Array.isArray(st.f[1].echoes) };
+  check('CIPHER old room row without new fields still works', (aiMask & IN_HEAVY) !== 0 && evs.join(' ') === 'swing@5:heavy rewrite@15' && after.cd === 73 && after.lock === 0 && after.echoes && after.p2cd === 0 && after.p2lock === 0 && after.p2echoes,
+    { aiHeavy: (aiMask & IN_HEAVY) !== 0, evs: evs.join(' '), after });
+}
+
+// 33. Piece 4 review: an echo shard fired after the victim left hitstun adds no hitstun, hitstop, meter
+// or combo. The victim stays idle, keeps meter and combo, and only HP drops by the echo amount.
+{
+  const st = beginFightC(3, 0, -1.0, 0.9, 43);
+  awakenFighter(st, 0);
+  settleFighter(st.f[0], -1.0); settleFighter(st.f[1], 0.9);
+  st.f[0].meter = 0; st.f[1].meter = 0; st.f[1].hp = 80;
+  let echoAt = -1; let hitSnap: Record<string, number> = {}, echoSnap: Record<string, unknown> = {};
+  for (let t = 0; t < 70; t++) {
+    for (const ev of stepMatch(st, [t === 0 ? IN_LIGHT : 0, 0])) {
+      if (ev.type === 'hit' && ev.attacker === 0) hitSnap = { dmg: ev.dmg, hp: st.f[1].hp, tMeter: st.f[1].meter, aMeter: st.f[0].meter, queued: st.f[0].echoes.length };
+      if (ev.type === 'echo' && echoAt < 0) {
+        echoAt = t;
+        echoSnap = { d: ev.dmg, hp: st.f[1].hp, tMeter: st.f[1].meter, aMeter: st.f[0].meter, combo: st.f[1].combo, state: st.f[1].state, stun: st.f[1].stun, hitstop: st.hitstop };
+      }
+    }
+  }
+  const d = Math.max(1, Math.round(hitSnap.dmg * 0.3));
+  check('CIPHER echo after hitstun adds no stun, hitstop, meter or combo', echoAt > 0 && hitSnap.queued === 1 && d === 2 && echoSnap.d === d && echoSnap.hp === hitSnap.hp - d && echoSnap.state === 'idle' && echoSnap.stun === 0 && echoSnap.hitstop === 0 && echoSnap.combo === 0 && echoSnap.tMeter === hitSnap.tMeter && echoSnap.aMeter === hitSnap.aMeter && st.f[0].echoes.length === 0,
+    { echoAt, hitSnap, echoSnap, end: { hp: st.f[1].hp, state: st.f[1].state, combo: st.f[1].combo } });
+}
+
 console.log(cipherFails === 0 ? 'CIPHER OK' : `CIPHER FAILED (${cipherFails})`);
 if (cipherFails > 0) throw new Error(`CIPHER FAILED (${cipherFails})`);
 

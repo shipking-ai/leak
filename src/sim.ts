@@ -162,7 +162,19 @@ function srand(st: MatchState): number {
 function isAwakened(f: FighterState): boolean { return f.awakenTicks > 0; }
 function isBlocking(f: FighterState): boolean { return f.state === 'block'; }
 
+// Room rows and snapshots written before CIPHER existed do not carry the CIPHER fields. Fill the
+// defaults once at the sim entry point, so every read below sees plain numbers and an array. A
+// normal state already has them, so its bytes never change.
+export function hydrateState(st: MatchState): void {
+  for (const f of st.f) {
+    if (!Number.isFinite(f.rewriteCd)) f.rewriteCd = 0;
+    if (!Number.isFinite(f.recoverLock)) f.recoverLock = 0;
+    if (!Array.isArray(f.echoes)) f.echoes = [];
+  }
+}
+
 export function stepMatch(st: MatchState, masks: [number, number]): SimEvent[] {
+  hydrateState(st);
   const ev: SimEvent[] = [];
   st.tick++;
   if (st.hitstop > 0) {
@@ -511,6 +523,9 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
   if (f.state === 'hit') {
     f.vx *= 0.86;
     f.x = clamp(f.x + f.vx * TICK, -ARENA_HALF, ARENA_HALF);
+    // A fighter caught in the air (for example by CIPHER's NULL POINTER swap) still falls during hitstun.
+    // Grounded hits have y = 0 and vy = 0, so nothing changes for them.
+    if (f.y > 0 || f.vy !== 0) { f.vy -= 34 * TICK; f.y += f.vy * TICK; if (f.y <= 0) { f.y = 0; f.vy = 0; } }
     f.stun--;
     if (f.stun <= 0) { f.state = 'idle'; f.stateTicks = 0; f.vx = 0; f.combo = 0; f.comboDmg = 0; f.hitMove = null; f.airAttack = false; }
     return;
