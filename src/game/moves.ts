@@ -1,5 +1,5 @@
 export type MoveId = 'light1' | 'light2' | 'light3' | 'heavy';
-export type CharId = 0 | 1 | 2;
+export type CharId = 0 | 1 | 2 | 3;
 
 export interface MoveDef {
   id: MoveId;
@@ -26,8 +26,9 @@ const move = (
 ): MoveDef => ({ id, startup, active, recovery, damage, range, hitStun, push, launch, launchVx, launchVy, heavy, fxReach, lunge });
 
 // Index 0 = ROOK (fast, sharp, tendril launcher), index 1 = CABLE (heavy, slow, slam),
-// index 2 = BLASTFORGE (medium speed, medium-heavy damage, fire control, slow dash recovery).
-// ROOK and CABLE entries are unchanged from Build 0.6.
+// index 2 = BLASTFORGE (medium speed, medium-heavy damage, fire control, slow dash recovery),
+// index 3 = CIPHER (fastest movement, lowest HP/damage, longest combos, Rewrite Step teleport).
+// ROOK, CABLE and BLASTFORGE entries are unchanged.
 export const MOVES: Record<CharId, Record<MoveId, MoveDef>> = {
   0: {
     light1: move('light1', 10, 3, 9, 5, 1.95, 14, 1.1, false, 0, 0, false, 1.3, 0.032),
@@ -47,19 +48,29 @@ export const MOVES: Record<CharId, Record<MoveId, MoveDef>> = {
     light3: move('light3', 17, 4, 20, 12, 2.3, 24, 7.2, false, 5.2, 0, false, 1.8, 0.050),
     heavy: move('heavy', 36, 7, 32, 22, 3.0, 34, 5.8, true, 5.2, 8.2, true, 2.3, 0.018),
   },
+  3: {
+    // CIPHER: fastest, lightest chain. light3 launches only on counter-hit (launchVx/launchVy used then).
+    light1: move('light1', 8, 3, 12, 4, 2.05, 13, 1.0, false, 0, 0, false, 1.45, 0.036),
+    light2: move('light2', 10, 3, 14, 5, 2.1, 15, 1.3, false, 0, 0, false, 1.55, 0.048),
+    light3: move('light3', 12, 4, 26, 8, 2.25, 22, 5.0, false, 4.6, 6.0, false, 1.8, 0.060),
+    // Rewrite Step: 12-tick glitch telegraph, teleports behind at tick 11, long recovery, big block lock.
+    heavy: move('heavy', 12, 4, 34, 13, 2.35, 26, 3.6, false, 0, 0, true, 1.75, 0.015),
+  },
 };
 
 export const CHAIN: Record<MoveId, MoveId | null> = { light1: 'light2', light2: 'light3', light3: null, heavy: null };
 export const moveTotal = (m: MoveDef) => m.startup + m.active + m.recovery;
-export const CHAR_NAMES = ['ROOK', 'CABLE', 'BLASTFORGE'] as const;
-export const CHAR_TAGS = ['SHADOW // VIOLET', 'STORM // WHITE-BLUE', 'FORGE // MOLTEN'] as const;
+export const CHAR_NAMES = ['ROOK', 'CABLE', 'BLASTFORGE', 'CIPHER'] as const;
+export const CHAR_TAGS = ['SHADOW // VIOLET', 'STORM // WHITE-BLUE', 'FORGE // MOLTEN', 'GLITCH // GREEN'] as const;
 export const CHAR_STATS: { power: number; speed: number; reach: number; weight: number }[] = [
   { power: 62, speed: 92, reach: 86, weight: 40 },
   { power: 96, speed: 52, reach: 58, weight: 88 },
   { power: 86, speed: 44, reach: 62, weight: 90 },
+  { power: 42, speed: 100, reach: 70, weight: 36 },
 ];
 export const CHAR_DESCS = [
   'Fast light chains, a dash and a long-range tendril heavy. His Awakening fills the arena with violet shadow.',
   'Slow, heavy hits and a leaping ground slam. His Awakening adds white-blue lightning.',
   'Molten slam leaves a burning patch. Perfect parry is Core Flare. His Awakening, Core Removed, lasts 8 seconds and drains his HP.',
+  'Fastest movement and a three-hit shard chain. Rewrite Step teleports behind the opponent. Null Pointer swaps places on a perfect parry. Shattered Code echoes light hits.',
 ];

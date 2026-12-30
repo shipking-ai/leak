@@ -108,10 +108,10 @@ const BLASTFORGE_MOVES: Record<MoveId, MovePoseSet> = {
     follow: { spine_01: [16, 0, 0], spine_02: [15, 0, 0], spine_03: [10, 0, 0], Head: [-10, 0, 0], upperarm_l: [5, 0, -6], lowerarm_l: [-10, 0, 0], upperarm_r: [5, 0, 6], lowerarm_r: [-10, 0, 0], thigh_l: [-20, 0, 0], calf_l: [30, 0, 0], thigh_r: [-20, 0, 0], calf_r: [30, 0, 0] },
   },
 };
-const MOVE_POSES: [Record<MoveId, MovePoseSet>, Record<MoveId, MovePoseSet>, Record<MoveId, MovePoseSet>] = [ROOK_MOVES, CABLE_MOVES, BLASTFORGE_MOVES];
+const MOVE_POSES: Record<MoveId, MovePoseSet>[] = [ROOK_MOVES, CABLE_MOVES, BLASTFORGE_MOVES];
 const EMPTY_POSE: Pose = {};
 
-const DASH_POSES: [Pose, Pose, Pose] = [
+const DASH_POSES: Pose[] = [
   { spine_01: [22, 0, 0], spine_02: [18, 0, 0], spine_03: [14, 0, 0], Head: [-18, 0, 0], upperarm_l: [25, 0, 18], lowerarm_l: [15, 0, 0], upperarm_r: [25, 0, -18], lowerarm_r: [15, 0, 0], thigh_l: [-35, 0, 0], calf_l: [40, 0, 0], thigh_r: [25, 0, 0], calf_r: [15, 0, 0] },
   { spine_01: [14, 0, 0], spine_02: [12, 0, 0], spine_03: [10, 0, 0], Head: [-12, 0, 0], upperarm_l: [-20, 0, 10], lowerarm_l: [-60, 0, 0], upperarm_r: [-28, 0, 10], lowerarm_r: [-60, 0, 0], thigh_l: [-25, 0, 0], calf_l: [30, 0, 0], thigh_r: [18, 0, 0] },
   // BLASTFORGE: rocket burst, torso forward, arms swept back
@@ -119,7 +119,7 @@ const DASH_POSES: [Pose, Pose, Pose] = [
 ];
 
 interface SpecialSet { charge: Pose; burst: Pose; hold: Pose; }
-const SPECIAL_POSES: [{ awaken: SpecialSet; breaker: SpecialSet }, { awaken: SpecialSet; breaker: SpecialSet }, { awaken: SpecialSet; breaker: SpecialSet }] = [
+const SPECIAL_POSES: { awaken: SpecialSet; breaker: SpecialSet }[] = [
   {
     awaken: {
       charge: { spine_01: [16, 0, 0], spine_02: [12, 0, 0], Head: [8, 0, 0], upperarm_l: [-25, 0, -20], lowerarm_l: [-95, 0, 0], upperarm_r: [-25, 0, 20], lowerarm_r: [-95, 0, 0], thigh_l: [-18, 0, 0], calf_l: [28, 0, 0], thigh_r: [-18, 0, 0], calf_r: [28, 0, 0] },
@@ -159,7 +159,7 @@ const SPECIAL_POSES: [{ awaken: SpecialSet; breaker: SpecialSet }, { awaken: Spe
   },
 ];
 
-const HIT_POSES: [Record<MoveId, Pose>, Record<MoveId, Pose>, Record<MoveId, Pose>] = [
+const HIT_POSES: Record<MoveId, Pose>[] = [
   {
     light1: { spine_01: [-8, 0, 4], spine_02: [-10, 0, 0], spine_03: [-8, 0, 0], Head: [12, 0, -4], upperarm_l: [-12, 0, 14], lowerarm_l: [-35, 0, 0], upperarm_r: [-12, 0, -14], lowerarm_r: [-35, 0, 0] },
     light2: { spine_01: [-12, 6, 0], spine_02: [-14, 10, 0], spine_03: [-10, 12, 0], Head: [14, -12, 0], upperarm_l: [-16, 0, 20], lowerarm_l: [-30, 0, 0], upperarm_r: [-8, 0, -14], lowerarm_r: [-45, 0, 0], thigh_r: [10, 0, 0] },

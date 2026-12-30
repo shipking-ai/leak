@@ -13,6 +13,12 @@ const LEVELS: AIParams[] = [
 export class AIController {
   params: AIParams;
   private forgeHeavyCd = 0;
+  // CIPHER AI bookkeeping (local to this controller, not simulation state).
+  private cipherBlocks = 0;
+  private cipherRewriteArmed = 0;
+  private prevOppBlock = false;
+  private cipherRound = 0;
+  private cipherAttackRecent = 0;
   constructor(level = 1) { this.params = LEVELS[level] ?? LEVELS[1]; }
 
   think(st: MatchState, meIdx: number): number {
@@ -25,6 +31,22 @@ export class AIController {
     const dist = Math.abs(dx);
     const dir = dx >= 0 ? IN_RIGHT : IN_LEFT;
     const back = dx >= 0 ? IN_LEFT : IN_RIGHT;
+
+    if (me.char === 3) {
+      // CIPHER AI: count opponent block entries; two of them arm a Rewrite Step answer.
+      if (st.round !== this.cipherRound) { this.cipherRound = st.round; this.cipherBlocks = 0; this.cipherRewriteArmed = 0; this.prevOppBlock = false; this.cipherAttackRecent = 0; }
+      const oppBlocking = opp.state === 'block';
+      if (me.state === 'attack') this.cipherAttackRecent = 40; else if (this.cipherAttackRecent > 0) this.cipherAttackRecent--;
+      if (this.cipherRewriteArmed > 0) {
+        this.cipherRewriteArmed--;
+        if (this.cipherRewriteArmed === 0) this.cipherBlocks = 0;
+      }
+      if (oppBlocking && !this.prevOppBlock && dist <= 3.6 && this.cipherAttackRecent > 0) {
+        this.cipherBlocks++;
+        if (this.cipherBlocks >= 2) { this.cipherBlocks = 0; this.cipherRewriteArmed = 120; }
+      }
+      this.prevOppBlock = oppBlocking;
+    }
 
     // Escape long combos with a breaker when meter allows.
     if (me.state === 'hit' && me.meter >= 50 && me.combo >= 1 && Math.random() < p.breaker * 0.045) return IN_BREAK;
@@ -43,7 +65,8 @@ export class AIController {
     const threat = opp.state === 'attack' && oppMove !== null && opp.attackTicks <= oppMove.startup + oppMove.active && dist < oppMove.range + 0.55;
     if (threat && me.state !== 'attack' && me.state !== 'ragdoll' && me.invuln <= 0) {
       // Fresh block press near the active frames can become a parry.
-      if (me.state !== 'block' && opp.attackTicks >= oppMove!.startup - 3 && Math.random() < p.parry * 2.2) return IN_BLOCK;
+      // CIPHER parries more often than the other fighters.
+      if (me.state !== 'block' && opp.attackTicks >= oppMove!.startup - 3 && Math.random() < p.parry * (me.char === 3 ? 5.0 : 2.2)) return IN_BLOCK;
       if (me.state === 'block' || Math.random() < p.block) {
         // Occasionally shadow-step out of slow heavy wind-ups instead of blocking.
         if (oppMove!.heavy && me.dashCd <= 0 && Math.random() < 0.035) return back | IN_DASH;
@@ -60,6 +83,32 @@ export class AIController {
 
     if (me.state === 'idle' || me.state === 'block') {
       const pref = me.char === 0 ? 1.82 : me.char === 1 ? 1.78 : 2.0;
+      if (me.char === 3) {
+        // CIPHER AI: close fast, dive from the air, Rewrite Step after blocks,
+        // and never teleport (or throw any heavy) while the opponent is Awakened.
+        const oppAwake = opp.awakenTicks > 0;
+        const oppDown = opp.state === 'ragdoll' || opp.state === 'getup';
+        const targetable = opp.hp > 0 && !oppDown;
+        const canHeavy = !oppAwake && me.rewriteCd <= 0 && targetable;
+        if (me.y > 0.3) {
+          if (me.vy < 0 && canHeavy && dist <= 2.6 && Math.random() < 0.6) return IN_HEAVY;
+          return dist > 1.8 ? dir : 0;
+        }
+        if (this.cipherRewriteArmed > 0 && canHeavy && dist >= 1.05 && dist <= 3.4) {
+          this.cipherRewriteArmed = 0; this.cipherBlocks = 0;
+          return IN_HEAVY;
+        }
+        const sign = dx >= 0 ? 1 : -1;
+        const safeDash = Math.abs(me.x + sign * 3.8) < 9.6;
+        if (dist > 3.4 && me.dashCd <= 0 && safeDash && (opp.state === 'idle' || opp.state === 'attack' || oppDown) && Math.random() < p.dash * 1.4) return dir | IN_DASH;
+        if (dist > 1.5) return dir;
+        if (Math.random() < p.aggro) {
+          if (canHeavy && dist <= 2.9 && Math.random() < p.special * 0.6) return IN_HEAVY;
+          return IN_LIGHT;
+        }
+        if (dist < 1.15 && Math.random() < 0.08) return back;
+        return 0;
+      }
       if (me.char === 2) {
         // BLASTFORGE AI: slam to control space (never spam patches), dash in after a knockdown,
         // and never dash when the burst would carry him into the arena wall.

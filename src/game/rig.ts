@@ -20,6 +20,8 @@ export const DIMS: Record<CharId, CharDims> = [
   { hipY: 0.86, torso: 0.56, neck: 0.14, headOff: 0.28, headR: 0.16, upperArm: 0.40, foreArm: 0.38, thigh: 0.42, shin: 0.42, shoulderZ: 0.36, hipZ: 0.215, shoulderDrop: 0.07, bodyR: 0.19 },
   // BLASTFORGE: tall, broad armored middleweight
   { hipY: 0.97, torso: 0.58, neck: 0.11, headOff: 0.20, headR: 0.16, upperArm: 0.46, foreArm: 0.44, thigh: 0.49, shin: 0.49, shoulderZ: 0.275, hipZ: 0.145, shoulderDrop: 0.065, bodyR: 0.165 },
+  // CIPHER: lean build placeholder (piece 3 owns the levitation pose, coat and silhouette)
+  { hipY: 1.01, torso: 0.57, neck: 0.10, headOff: 0.20, headR: 0.15, upperArm: 0.46, foreArm: 0.45, thigh: 0.50, shin: 0.50, shoulderZ: 0.22, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.14 },
 ];
 
 // 11 pose parameters + root vertical offset. Angles are absolute, measured from straight down, positive forward.
@@ -273,7 +275,7 @@ export function computeJointsFor(ctx: PoseCtx): Joints {
 }
 
 export interface RagConstraint { a: JointName; b: JointName; rest: number; stiff: number; }
-const ragCache: RagConstraint[][] = [[], [], []];
+const ragCache: RagConstraint[][] = [[], [], [], []];
 export function ragConstraints(char: CharId): RagConstraint[] {
   const cached = ragCache[char];
   if (cached.length) return cached;

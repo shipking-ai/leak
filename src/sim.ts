@@ -29,13 +29,33 @@ const FORGE_PATCH_TICK = 15; // damage tick every 0.25 s
 const FORGE_PATCH_DMG = 1.5;
 const FORGE_PATCH_R = 1.8;
 const FORGE_PATCH_R_AW = 2.5;
-const DASH_CD: [number, number, number] = [18, 24, 40];
-const DASH_DUR: [number, number, number] = [14, 16, 24];
-const DASH_MOVE: [number, number, number] = [14, 16, 15];
-const DASH_SPEED: [number, number, number] = [25, 20, 26];
-const RUN_SPEED: [number, number, number] = [6.3, 4.7, 5.2];
+// CIPHER tuning (fighter 4).
+export const CIPHER_HP = 90;
+export const CIPHER_AWAKEN_TICKS = 480; // 8 seconds, same length as Blastforge
+const CIPHER_VULN = 1.2; // takes 20% more damage while SHATTERED CODE is active
+const CIPHER_REWRITE_CD = 84; // Rewrite Step cooldown ticks
+const CIPHER_REWRITE_CD_AW = 42; // halved while SHATTERED CODE is active
+const CIPHER_REWRITE_RANGE = 3.6; // max target distance for the teleport
+const CIPHER_REWRITE_TICK = 11; // teleport on the last startup tick (heavy startup is 12)
+const CIPHER_REWRITE_GAP = 1.05; // landing distance behind the target
+const CIPHER_REWRITE_BLOCK_LOCK = 20; // extra recovery when Rewrite Step is blocked
+const CIPHER_COUNTER_LAUNCH_VX = 4.6;
+const CIPHER_COUNTER_LAUNCH_VY = 6.0;
+const CIPHER_DIVE_BLOCK_LOCK = 18; // extra recovery when the shard dive is blocked
+const CIPHER_DIVE_BOUNCE_VX = 3.0;
+const CIPHER_DIVE_BOUNCE_VY = 8.4;
+const CIPHER_ECHO_DELAY = 20; // echo shard delay in fight ticks
+const CIPHER_ECHO_FACTOR = 0.3; // echo damage = 30% of the landed hit
+const CIPHER_ECHO_MAX = 3; // queued echoes per fighter
+const DASH_INVULN: [number, number, number, number] = [7, 5, 5, 9];
+const DASH_CD: [number, number, number, number] = [18, 24, 40, 16];
+const DASH_DUR: [number, number, number, number] = [14, 16, 24, 12];
+const DASH_MOVE: [number, number, number, number] = [14, 16, 15, 12];
+const DASH_SPEED: [number, number, number, number] = [25, 20, 26, 30];
+const RUN_SPEED: [number, number, number, number] = [6.3, 4.7, 5.2, 6.8];
 
-export function awakenMaxTicks(char: CharId): number { return char === 2 ? FORGE_AWAKEN_TICKS : AWAKEN_TICKS; }
+export function maxHp(char: CharId): number { return char === 3 ? CIPHER_HP : HP_MAX; }
+export function awakenMaxTicks(char: CharId): number { return char === 2 ? FORGE_AWAKEN_TICKS : char === 3 ? CIPHER_AWAKEN_TICKS : AWAKEN_TICKS; }
 export function dashCooldown(char: CharId): number { return DASH_CD[char]; }
 export function isForge(char: CharId): boolean { return char === 2; }
 
@@ -57,7 +77,12 @@ export interface FighterState {
   combo: number; comboDmg: number;
   buf: number; bufTicks: number;
   rag: RagState | null;
+  // CIPHER state. Plain serialisable data only; default/empty for every other fighter.
+  rewriteCd: number; recoverLock: number; echoes: EchoShard[];
 }
+
+// One queued SHATTERED CODE echo shard.
+export interface EchoShard { t: number; d: number; m: MoveId; }
 
 export interface MatchState {
   tick: number; phase: Phase; phaseTicks: number; round: number; timer: number;
@@ -70,6 +95,9 @@ export type SimEvent =
   | { type: 'strike'; attacker: number; move: MoveId; x: number; y: number; heavy: boolean }
   | { type: 'heavy_impact'; attacker: number }
   | { type: 'jumpslam'; attacker: number; x: number; y: number }
+  | { type: 'rewrite'; attacker: number; fromX: number; x: number; y: number }
+  | { type: 'echo'; attacker: number; target: number; dmg: number; move: MoveId; x: number; y: number; ko: boolean }
+  | { type: 'dive'; attacker: number; x: number; y: number }
   | { type: 'burn'; attacker: number; target: number; x: number; y: number; dmg: number }
   | { type: 'dash'; attacker: number }
   | { type: 'hit'; attacker: number; target: number; move: MoveId; dmg: number; x: number; y: number; heavy: boolean; combo: number; ko: boolean; awakened: boolean }
@@ -87,12 +115,13 @@ export type SimEvent =
 
 export function makeFighter(char: CharId, x: number, facing: 1 | -1): FighterState {
   return {
-    char, x, z: 0, vx: 0, facing, y: 0, vy: 0, airDashes: 0, airAttack: false, hp: HP_MAX, meter: 0, roundsWon: 0,
+    char, x, z: 0, vx: 0, facing, y: 0, vy: 0, airDashes: 0, airAttack: false, hp: maxHp(char), meter: 0, roundsWon: 0,
     state: 'idle', stateTicks: 0, attack: null, attackTicks: 0, hitDone: false, chainQueued: false,
     hitMove: null, burstKind: null,
     stun: 0, parryTicks: 0, dashCd: 0, invuln: 0, awakenTicks: 0,
     patchX: null, patchTicks: 0, patchR: 0,
     combo: 0, comboDmg: 0, buf: 0, bufTicks: 0, rag: null,
+    rewriteCd: 0, recoverLock: 0, echoes: [],
   };
 }
 
@@ -105,12 +134,13 @@ export function createMatch(p1Char: CharId = 0, p2Char: CharId = 1, seed = 0x1ea
 }
 
 export function resetFighterForRound(f: FighterState, x: number, facing: 1 | -1) {
-  f.x = x; f.z = 0; f.vx = 0; f.facing = facing; f.y = 0; f.vy = 0; f.airDashes = 0; f.airAttack = false; f.hp = HP_MAX; f.state = 'idle'; f.stateTicks = 0;
+  f.x = x; f.z = 0; f.vx = 0; f.facing = facing; f.y = 0; f.vy = 0; f.airDashes = 0; f.airAttack = false; f.hp = maxHp(f.char); f.state = 'idle'; f.stateTicks = 0;
   f.attack = null; f.attackTicks = 0; f.hitDone = false; f.chainQueued = false;
   f.hitMove = null; f.burstKind = null;
   f.stun = 0; f.parryTicks = 0; f.dashCd = 0; f.invuln = 0; f.awakenTicks = 0;
   f.patchX = null; f.patchTicks = 0; f.patchR = 0;
   f.combo = 0; f.comboDmg = 0; f.buf = 0; f.bufTicks = 0; f.rag = null;
+  f.rewriteCd = 0; f.recoverLock = 0; f.echoes = [];
 }
 
 function resetForNewRound(st: MatchState, ev: SimEvent[]) {
@@ -190,7 +220,8 @@ export function stepMatch(st: MatchState, masks: [number, number]): SimEvent[] {
   tickFighter(st, 1, m1, ev);
   if (st.phase === 'fight') {
     separate(st);
-    resolveAttack(st, 0, ev);
+    applyEchoes(st, ev);
+    if (st.phase === 'fight') resolveAttack(st, 0, ev);
     if (st.phase === 'fight') resolveAttack(st, 1, ev);
     if (st.phase === 'fight') applyPatches(st, ev);
   }
@@ -207,20 +238,40 @@ export function stepMatch(st: MatchState, masks: [number, number]): SimEvent[] {
 
 function startAttack(f: FighterState, mv: MoveId) {
   f.state = 'attack'; f.attack = mv; f.attackTicks = 0; f.hitDone = false; f.chainQueued = false; f.stateTicks = 0; f.parryTicks = 0;
-  f.hitMove = null; f.burstKind = null; f.airAttack = false;
+  f.hitMove = null; f.burstKind = null; f.airAttack = false; f.recoverLock = 0;
+}
+
+// CIPHER Rewrite Step: spends the cooldown and starts the heavy. Returns false while on cooldown.
+function startCipherHeavy(f: FighterState): boolean {
+  if ((f.rewriteCd ?? 0) > 0) return false;
+  f.rewriteCd = isAwakened(f) ? CIPHER_REWRITE_CD_AW : CIPHER_REWRITE_CD;
+  startAttack(f, 'heavy');
+  return true;
+}
+
+// CIPHER Rewrite Step teleport: appears behind the target at the end of the telegraph.
+function rewriteStep(st: MatchState, i: number, ev: SimEvent[]) {
+  const f = st.f[i], t = st.f[1 - i];
+  const fromX = f.x;
+  const behind = t.x >= f.x ? 1 : -1;
+  f.x = clamp(t.x + behind * CIPHER_REWRITE_GAP, -ARENA_HALF, ARENA_HALF);
+  f.vx = 0;
+  // Face the target; when both clamp to the same wall coordinate, split the same way separate() will.
+  f.facing = f.x > t.x ? -1 : f.x < t.x ? 1 : (i === 0 ? 1 : -1);
+  ev.push({ type: 'rewrite', attacker: i, fromX, x: f.x, y: 0 });
 }
 
 function clearBuffer(f: FighterState) { f.buf = 0; f.bufTicks = 0; }
 
 function startHit(f: FighterState, stun: number, vx: number, hitMove: MoveId | null = null) {
   f.state = 'hit'; f.stateTicks = 0; f.stun = stun; f.vx = vx; f.attack = null; f.chainQueued = false; f.parryTicks = 0; f.hitDone = false;
-  f.hitMove = hitMove; f.burstKind = null; f.airAttack = false;
+  f.hitMove = hitMove; f.burstKind = null; f.airAttack = false; f.recoverLock = 0;
 }
 
 function startDash(st: MatchState, i: number, ev: SimEvent[]) {
   const f = st.f[i];
-  f.state = 'dash'; f.stateTicks = 0; f.attack = null; f.invuln = Math.max(f.invuln, f.char === 0 ? 7 : 5);
-  f.hitMove = null; f.burstKind = null; f.airAttack = false;
+  f.state = 'dash'; f.stateTicks = 0; f.attack = null; f.invuln = Math.max(f.invuln, DASH_INVULN[f.char]);
+  f.hitMove = null; f.burstKind = null; f.airAttack = false; f.recoverLock = 0;
   f.dashCd = DASH_CD[f.char]; clearBuffer(f);
   ev.push({ type: 'dash', attacker: i });
 }
@@ -228,6 +279,7 @@ function startDash(st: MatchState, i: number, ev: SimEvent[]) {
 function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
   const f = st.f[i], o = st.f[1 - i];
   if (f.dashCd > 0) f.dashCd--;
+  if (f.rewriteCd > 0) f.rewriteCd--;
   if (f.invuln > 0) f.invuln--;
   if (f.parryTicks > 0) f.parryTicks--;
   if (f.bufTicks > 0) { f.bufTicks--; if (f.bufTicks === 0) f.buf &= ~PRESS_MASK; }
@@ -236,7 +288,7 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
     f.awakenTicks--;
     // BLASTFORGE cost: the removed core drains 2 HP per second while Awakened (stops at 1 HP).
     if (f.char === 2) f.hp = Math.max(1, f.hp - FORGE_DRAIN_PER_TICK);
-    if (f.awakenTicks === 0) { ev.push({ type: 'awaken_end', fighter: i }); if (f.state === 'idle') f.stateTicks = 0; }
+    if (f.awakenTicks === 0) { ev.push({ type: 'awaken_end', fighter: i }); if (f.char === 3) f.echoes = []; if (f.state === 'idle') f.stateTicks = 0; }
   }
   // Buffer new button presses
   const presses = mask & PRESS_MASK;
@@ -257,7 +309,7 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
   if ((f.buf & IN_BREAK) && f.meter >= BREAK_COST && (f.state === 'hit' || f.state === 'block')) {
     f.meter -= BREAK_COST; f.buf &= ~IN_BREAK;
     f.state = 'awaken'; f.stateTicks = 0; f.invuln = 34; f.attack = null; f.chainQueued = false; f.stun = 0;
-    f.burstKind = 'breaker'; f.hitMove = null; f.airAttack = false;
+    f.burstKind = 'breaker'; f.hitMove = null; f.airAttack = false; f.recoverLock = 0;
     const forge = f.char === 2;
     o.state = 'hit'; o.stateTicks = 0; o.stun = forge ? 32 : 28; o.attack = null; o.chainQueued = false;
     o.vx = (o.x >= f.x ? 1 : -1) * (forge ? 10.8 : 8.5); o.invuln = 0; o.hitDone = false; o.hitMove = 'light3'; o.burstKind = null; o.airAttack = false;
@@ -276,7 +328,7 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
         f.buf &= ~IN_AWAKEN;
       } else {
         f.buf &= ~IN_AWAKEN; f.meter = 0; f.awakenTicks = awakenMaxTicks(f.char);
-        f.state = 'awaken'; f.stateTicks = 0; f.invuln = 34; f.attack = null; f.vx = 0; f.hitMove = null; f.burstKind = 'awaken'; clearBuffer(f);
+        f.state = 'awaken'; f.stateTicks = 0; f.invuln = 34; f.attack = null; f.vx = 0; f.hitMove = null; f.burstKind = 'awaken'; f.recoverLock = 0; clearBuffer(f);
         // Awakening burst pushes the opponent away
         const dir = o.x >= f.x ? 1 : -1;
         if (o.rag) { /* leave them */ } else if (o.state !== 'block') { o.state = 'hit'; o.stateTicks = 0; o.stun = 22; o.vx = dir * 9.5; o.attack = null; o.hitMove = null; o.burstKind = null; o.airAttack = false; }
@@ -296,7 +348,13 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
       if (f.buf & IN_DASH) {
         if (f.dashCd <= 0) { f.buf &= ~IN_DASH; startDash(st, i, ev); return; }
       }
-      if (f.buf & IN_HEAVY) { clearBuffer(f); startAttack(f, 'heavy'); return; }
+      if (f.buf & IN_HEAVY) {
+        if (f.char === 3) {
+          // Rewrite Step is unavailable while on cooldown; the press is dropped, not buffered.
+          if ((f.rewriteCd ?? 0) > 0) { f.buf &= ~IN_HEAVY; }
+          else { clearBuffer(f); startCipherHeavy(f); return; }
+        } else { clearBuffer(f); startAttack(f, 'heavy'); return; }
+      }
       if (f.buf & IN_LIGHT) { clearBuffer(f); startAttack(f, 'light1'); return; }
       // block / movement
       if (mask & IN_BLOCK) {
@@ -313,6 +371,13 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
       return;
     }
     // ---- airborne (shared jump) ----
+    if (f.char === 3 && (f.buf & IN_HEAVY) && f.y > 0.3) {
+      // CIPHER shard dive: diagonal falling strike; rebounds off a clean hit.
+      clearBuffer(f); f.state = 'airslam'; f.stateTicks = 0; f.attack = null; f.attackTicks = 0; f.hitDone = false; f.chainQueued = false; f.parryTicks = 0;
+      f.hitMove = null; f.burstKind = null; f.airAttack = false; f.recoverLock = 0;
+      f.vy = -22; f.vx = f.facing * 5.5;
+      return;
+    }
     if (f.char === 2 && (f.buf & IN_HEAVY) && f.y > 0.3) {
       // Falling gauntlet slam.
       clearBuffer(f); f.state = 'airslam'; f.stateTicks = 0; f.attack = null; f.attackTicks = 0; f.hitDone = false; f.chainQueued = false; f.parryTicks = 0;
@@ -323,7 +388,7 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
     if (((f.buf & IN_AIR_DASH) || (f.buf & IN_DASH)) && f.airDashes > 0) {
       // Shift (P1) or dash key (P2) in the air: one air-dash per jump.
       f.buf &= ~(IN_DASH | IN_AIR_DASH); f.airDashes--;
-      f.state = 'dash'; f.stateTicks = 0; f.attack = null; f.hitMove = null; f.burstKind = null; f.parryTicks = 0; f.airAttack = false;
+      f.state = 'dash'; f.stateTicks = 0; f.attack = null; f.hitMove = null; f.burstKind = null; f.parryTicks = 0; f.airAttack = false; f.recoverLock = 0;
       f.vy = 0; f.vx = f.facing * DASH_SPEED[f.char] * 0.9 * speedMul; f.invuln = Math.max(f.invuln, 5); f.dashCd = Math.max(f.dashCd, 8);
       ev.push({ type: 'dash', attacker: i });
       return;
@@ -357,7 +422,8 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
       f.state = 'attack'; f.attack = 'heavy'; f.airAttack = true;
       const hm = MOVES[f.char].heavy;
       f.attackTicks = hm.startup + hm.active - 2; f.stateTicks = 0; f.hitDone = false; f.chainQueued = false; f.buf = 0; f.bufTicks = 0;
-      ev.push({ type: 'jumpslam', attacker: i, x: f.x, y: 0 });
+      if (f.char === 3) ev.push({ type: 'dive', attacker: i, x: f.x, y: 0 });
+      else ev.push({ type: 'jumpslam', attacker: i, x: f.x, y: 0 });
     }
     return;
   }
@@ -367,7 +433,13 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
     // BLASTFORGE cannot cancel the last 9 ticks of the dash (recovery is punishable).
     const canCancel = !airDash && (f.char !== 2 || f.stateTicks <= 6);
     if (f.buf & IN_LIGHT) { if (canCancel) { clearBuffer(f); startAttack(f, 'light1'); f.vx = 0; return; } }
-    if (f.buf & IN_HEAVY) { if (canCancel) { clearBuffer(f); startAttack(f, 'heavy'); f.vx = 0; return; } }
+    if (f.buf & IN_HEAVY) {
+      if (canCancel) {
+        if (f.char === 3) {
+          if ((f.rewriteCd ?? 0) <= 0) { clearBuffer(f); startCipherHeavy(f); f.vx = 0; return; }
+        } else { clearBuffer(f); startAttack(f, 'heavy'); f.vx = 0; return; }
+      }
+    }
     const dur = DASH_DUR[f.char], moveDur = DASH_MOVE[f.char];
     if (f.stateTicks <= moveDur) {
       const u = f.stateTicks / moveDur;
@@ -397,6 +469,11 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
     } else {
       f.vx = 0;
     }
+    // CIPHER Rewrite Step: glitch behind the opponent on the last telegraph tick.
+    if (f.char === 3 && f.attack === 'heavy' && !f.airAttack && f.attackTicks === CIPHER_REWRITE_TICK) {
+      const canRewrite = o.hp > 0 && !o.rag && o.y <= 0.6 && Math.abs(o.x - f.x) <= CIPHER_REWRITE_RANGE;
+      if (canRewrite) rewriteStep(st, i, ev);
+    }
     // release frame: the active window starts here, so the visible strike lands with the hitbox
     if (f.attackTicks === mv.startup) {
       ev.push({
@@ -420,7 +497,12 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
       startAttack(f, nextMove);
     } else if (f.attackTicks >= total) {
       if (nextMove) { startAttack(f, nextMove); }
-      else { f.state = 'idle'; f.stateTicks = 0; f.attack = null; f.chainQueued = false; f.vx = 0; f.hitMove = null; f.airAttack = false; }
+      else if (f.recoverLock > 0) {
+        // Extra recovery after a blocked Rewrite Step or blocked shard dive.
+        f.recoverLock--;
+        f.attackTicks = total;
+        f.vx = 0;
+      } else { f.state = 'idle'; f.stateTicks = 0; f.attack = null; f.chainQueued = false; f.vx = 0; f.hitMove = null; f.airAttack = false; }
     }
     // no extra movement from held input while attacking
     return;
@@ -475,7 +557,7 @@ function launchRagdoll(st: MatchState, targetIdx: number, dir: number, vx: numbe
   }
   t.rag = { joints: cloneJoints(j), vel, ticks: 0, settle: 0 };
   t.state = 'ragdoll'; t.stateTicks = 0; t.attack = null; t.attackTicks = 0; t.chainQueued = false; t.hitDone = false; t.hitMove = null; t.burstKind = null;
-  t.vx = vx; t.x = clamp(j.pelvis[0], -ARENA_HALF, ARENA_HALF); t.combo = 0; t.comboDmg = 0; t.parryTicks = 0; t.airAttack = false; t.airDashes = 0;
+  t.vx = vx; t.x = clamp(j.pelvis[0], -ARENA_HALF, ARENA_HALF); t.combo = 0; t.comboDmg = 0; t.parryTicks = 0; t.airAttack = false; t.airDashes = 0; t.recoverLock = 0;
   // turn target to face the attacker as they fly
   t.facing = (opp.x >= t.x ? 1 : -1) as 1 | -1;
   void ev;
@@ -552,8 +634,11 @@ function resolveAttack(st: MatchState, i: number, ev: SimEvent[]) {
   const jumpSlam = f.airAttack && f.attack === 'heavy';
   const baseMv = MOVES[f.char][f.attack];
   // Falling gauntlet slam: lighter than the ground slam, treated as a finisher-strength hit.
+  // CIPHER's shard dive uses its own lighter hit data.
   const mv: MoveDef = jumpSlam
-    ? { ...baseMv, id: 'light3', damage: 14, range: 2.45, hitStun: 26, push: 4.8, launch: false, launchVx: 0, launchVy: 0, heavy: false, fxReach: 2.0, active: 3, recovery: 20 }
+    ? (f.char === 3
+      ? { ...baseMv, id: 'light3', damage: 10, range: 2.1, hitStun: 22, push: 3.6, launch: false, launchVx: 0, launchVy: 0, heavy: false, fxReach: 1.8, active: 3, recovery: 18 }
+      : { ...baseMv, id: 'light3', damage: 14, range: 2.45, hitStun: 26, push: 4.8, launch: false, launchVx: 0, launchVy: 0, heavy: false, fxReach: 2.0, active: 3, recovery: 20 })
     : baseMv;
   if (f.attackTicks < baseMv.startup || f.attackTicks >= baseMv.startup + baseMv.active) return;
   if (t.invuln > 0 || t.rag || t.hp <= 0) return;
@@ -580,9 +665,24 @@ function resolveAttack(st: MatchState, i: number, ev: SimEvent[]) {
   const dir = f.facing;
   const hx = t.x - dir * 0.25, hy = jumpSlam ? 0.5 : t.char === 0 ? 1.32 : t.char === 1 ? 1.16 : 1.22, hz = 0.2;
   const blocking = isBlocking(t) && (f.x - t.x) * t.facing > -0.2;
+  // CIPHER light3 launches only when it catches an opponent mid-attack (startup or active frames).
+  const tAtk = t.state === 'attack' && t.attack ? MOVES[t.char][t.attack] : null;
+  const cipherCounter = f.char === 3 && !jumpSlam && mv.id === 'light3' && tAtk !== null && t.attackTicks <= tAtk.startup + tAtk.active;
 
   // ---- Perfect parry ----
   if (blocking && t.parryTicks > 0) {
+    if (t.char === 3) {
+      // CIPHER's perfect parry is NULL POINTER: swap places, no damage, +18 meter.
+      t.parryTicks = 0; t.meter = Math.min(AWAKEN_COST, t.meter + 18);
+      const attackerX = f.x;
+      f.x = t.x; t.x = attackerX;
+      f.facing = (t.x >= f.x ? 1 : -1) as 1 | -1;
+      t.facing = (f.x >= t.x ? 1 : -1) as 1 | -1;
+      startHit(f, 36, 0, 'light3');
+      ev.push({ type: 'parry', attacker: i, target: 1 - i, x: hx, y: hy });
+      st.hitstop = 9;
+      return;
+    }
     // BLASTFORGE's perfect parry is CORE FLARE: more push, more meter, a brief flame ring.
     const coreFlare = t.char === 2;
     t.parryTicks = 0; t.meter = Math.min(AWAKEN_COST, t.meter + (coreFlare ? 26 : 18));
@@ -593,7 +693,7 @@ function resolveAttack(st: MatchState, i: number, ev: SimEvent[]) {
     return;
   }
   // ---- Block ----
-  const vulnT = t.char === 2 && isAwakened(t) ? FORGE_VULN : 1;
+  const vulnT = t.char === 2 && isAwakened(t) ? FORGE_VULN : t.char === 3 && isAwakened(t) ? CIPHER_VULN : 1;
   if (blocking) {
     const dmg = Math.max(1, Math.round(mv.damage * (awakened ? 1.3 : 1) * 0.12 * vulnT));
     t.hp = Math.max(0, t.hp - dmg);
@@ -602,6 +702,11 @@ function resolveAttack(st: MatchState, i: number, ev: SimEvent[]) {
     if (!isAwakened(t)) t.meter = Math.min(AWAKEN_COST, t.meter + 4);
     if (!isAwakened(f)) f.meter = Math.min(AWAKEN_COST, f.meter + 2);
     ev.push({ type: 'block', attacker: i, target: 1 - i, x: hx, y: hy, heavy: mv.heavy });
+    if (f.char === 3) {
+      // Rewrite Step and shard dive leave CIPHER open longer when blocked.
+      if (jumpSlam) f.recoverLock = CIPHER_DIVE_BLOCK_LOCK;
+      else if (mv.id === 'heavy') f.recoverLock = CIPHER_REWRITE_BLOCK_LOCK;
+    }
     st.hitstop = mv.heavy ? 8 : 4;
     if (t.hp <= 0) ko(st, i, 1 - i, dir, mv, ev);
     return;
@@ -614,7 +719,7 @@ function resolveAttack(st: MatchState, i: number, ev: SimEvent[]) {
   t.hp = Math.max(0, t.hp - dmg);
   t.combo = comboBefore + 1; t.comboDmg += dmg;
   const stunAdd = awakened ? 3 : 0;
-  const weight = t.char === 0 ? 1.04 : t.char === 1 ? 0.9 : 0.93;
+  const weight = t.char === 0 ? 1.04 : t.char === 1 ? 0.9 : t.char === 2 ? 0.93 : 0.98;
   if (!isAwakened(f)) f.meter = Math.min(AWAKEN_COST, f.meter + dmg * 0.85);
   if (!isAwakened(t)) t.meter = Math.min(AWAKEN_COST, t.meter + dmg * 0.5);
   const pushVx = dir * mv.push * weight;
@@ -622,15 +727,56 @@ function resolveAttack(st: MatchState, i: number, ev: SimEvent[]) {
   ev.push({ type: 'hit', attacker: i, target: 1 - i, move: mv.id, dmg, x: hx, y: hy, heavy: mv.heavy, combo: t.combo, ko: koNow, awakened });
   st.hitstop = Math.max(st.hitstop, mv.heavy ? 13 : mv.id === 'light3' ? 9 : mv.id === 'light2' ? 5 : 4 + (comboBefore > 0 ? 1 : 0) + (awakened ? 1 : 0));
 
+  // SHATTERED CODE: clean light hits queue an echo shard that repeats the hit at 30% damage.
+  if (f.char === 3 && awakened && !jumpSlam && (mv.id === 'light1' || mv.id === 'light2' || mv.id === 'light3')) {
+    if (!f.echoes) f.echoes = [];
+    f.echoes.push({ t: CIPHER_ECHO_DELAY, d: Math.max(1, Math.round(dmg * CIPHER_ECHO_FACTOR)), m: mv.id });
+    while (f.echoes.length > CIPHER_ECHO_MAX) f.echoes.shift();
+  }
+
   if (koNow) {
     ko(st, i, 1 - i, dir, mv, ev);
     return;
   }
+  // Shard dive rebounds off a clean hit.
+  if (jumpSlam && f.char === 3) {
+    f.state = 'idle'; f.stateTicks = 0; f.attack = null; f.attackTicks = 0; f.hitDone = false; f.chainQueued = false; f.hitMove = null; f.burstKind = null; f.airAttack = false; f.recoverLock = 0;
+    f.y = Math.max(f.y, 0.02); f.vy = CIPHER_DIVE_BOUNCE_VY; f.vx = -dir * CIPHER_DIVE_BOUNCE_VX; f.airDashes = 0;
+  }
   if (mv.launch) {
     launchRagdoll(st, 1 - i, dir, mv.launchVx * (awakened ? 1.18 : 1), mv.launchVy * (awakened ? 1.1 : 1) + (t.char === 1 ? -0.6 : 0), ev);
+  } else if (cipherCounter) {
+    // CIPHER light3 counter-hit: launch (uses light3's stored launch values, unused by normal hits).
+    launchRagdoll(st, 1 - i, dir, (mv.launchVx || CIPHER_COUNTER_LAUNCH_VX) * (awakened ? 1.18 : 1), (mv.launchVy || CIPHER_COUNTER_LAUNCH_VY) * (awakened ? 1.1 : 1), ev);
   } else {
     startHit(t, mv.hitStun + stunAdd, pushVx, mv.id);
     t.x = clamp(t.x + dir * (mv.id === 'light3' ? 0.4 : 0.05), -ARENA_HALF, ARENA_HALF);
+  }
+}
+
+// SHATTERED CODE echo shards: fire after CIPHER_ECHO_DELAY fight ticks. No hitstun, hitstop,
+// meter or combo change; fizzle if the target is gone, ragdolled or invulnerable.
+function applyEchoes(st: MatchState, ev: SimEvent[]) {
+  for (let i = 0; i < 2; i++) {
+    const owner = st.f[i], t = st.f[1 - i];
+    const list = owner.echoes;
+    if (!list || list.length === 0) continue;
+    for (let k = 0; k < list.length; k++) {
+      const e = list[k];
+      e.t--;
+      if (e.t > 0) continue;
+      list.splice(k, 1); k--;
+      if (st.phase !== 'fight') continue;
+      if (t.hp <= 0 || t.rag || t.invuln > 0) continue;
+      t.hp = Math.max(0, t.hp - e.d);
+      const koNow = t.hp <= 0;
+      ev.push({ type: 'echo', attacker: i, target: 1 - i, dmg: e.d, move: e.m, x: clamp(t.x, -11, 11), y: t.char === 0 ? 1.32 : t.char === 1 ? 1.16 : 1.22, ko: koNow });
+      if (koNow) {
+        const dir = t.x >= owner.x ? 1 : -1;
+        ko(st, i, 1 - i, dir, MOVES[owner.char][e.m], ev);
+        return;
+      }
+    }
   }
 }
 
@@ -667,6 +813,9 @@ function ko(st: MatchState, attacker: number, target: number, dir: number, mv: M
   // winner recovers to idle
   f.state = 'idle'; f.stateTicks = 0; f.attack = null; f.attackTicks = 0; f.vx = 0; f.chainQueued = false; f.buf = 0; f.bufTicks = 0; f.hitMove = null; f.burstKind = null;
   f.invuln = 999;
+  // KO clears any pending SHATTERED CODE echoes for both fighters.
+  f.recoverLock = 0; f.echoes = [];
+  t.recoverLock = 0; t.echoes = [];
 }
 
 // Compact snapshot helpers for the online room.
