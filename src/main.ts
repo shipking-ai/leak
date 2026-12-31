@@ -8,7 +8,8 @@ import { UI } from './ui';
 import { audio } from './audio';
 import { AIController } from './game/ai';
 import { FX } from './game/fx';
-import { buildArena, resetArena, smashProps, stepArena } from './game/arena';
+import { drawDebris, resetArena, smashProps, stepArena } from './game/props';
+import { STAGES, STAGE_IDS, StageId } from './engine/stage3d';
 import { buildFighterVisual } from './game/fighterVisual';
 import { FighterStage } from './game/characters';
 import { CHAR_NAMES, CharId, MOVES } from './game/moves';
@@ -18,10 +19,6 @@ import * as Sim from './sim';
 
 type Mode = 'menu' | 'ai' | 'local' | 'online' | 'roam';
 
-const SUN_DIR: Vec3 = v3.norm([0.34, 0.72, 0.6]);
-const SUN_COLOR: Vec3 = [0.72, 0.88, 1.28];
-const SUN_DIR_DAY: Vec3 = v3.norm([0.38, 0.7, 0.62]);
-const SUN_COLOR_DAY: Vec3 = [0.84, 0.94, 1.18];
 const SCREEN_TICK = 1 / 60;
 
 const canvas = document.getElementById('gl') as HTMLCanvasElement;
@@ -124,7 +121,7 @@ let tintCur: Vec3 = [0, 0, 0];
 let awakenAmt = 0;
 let lastIntensity = -1;
 let touchUI = false;
-let arenaVariant: 'plaza' | 'roof' = 'plaza';
+let stageId: StageId = 'alley';
 let dispDt = 0;
 
 // ------- roam (free walk) state -------
@@ -146,18 +143,22 @@ const MAX_DPR = 3;
 let slowSamples = 0, fastSamples = 0;
 
 const QUERY = new URLSearchParams(location.search);
-if (QUERY.get('arena') === 'roof') arenaVariant = 'roof';
+const STAGE_PARAM = QUERY.get('map');
+if (STAGE_PARAM && STAGE_PARAM in STAGES) stageId = STAGE_PARAM as StageId;
 // Only honour ?dpr= when the value is actually present (an empty param must never force a low render scale).
 const DPR_PARAM = parseFloat(QUERY.get('dpr') ?? '');
 const DEBUG_DPR = Number.isFinite(DPR_PARAM) ? Math.max(0.25, Math.min(MAX_DPR, DPR_PARAM)) : 0;
 
-function arenaTag(): string { return arenaVariant === 'plaza' ? 'PLAZA 09' : 'ROOFTOP 07'; }
+function arenaTag(): string { return STAGES[stageId].name; }
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+async function setStage(id: StageId, onProgress?: (f: number) => void): Promise<boolean> {
+  stageId = id;
+  resetArena();
+  ui.setArenaLabel(STAGES[id].name);
+  return renderer.arena.load(id, onProgress);
+}
 function toggleArena() {
-  arenaVariant = arenaVariant === 'plaza' ? 'roof' : 'plaza';
-  resetArena(); audioFX.reset();
-  if (arenaVariant === 'plaza') audioFX.lightningTimer = 99999;
-  ui.setArenaLabel(arenaVariant);
+  void setStage(STAGE_IDS[(STAGE_IDS.indexOf(stageId) + 1) % STAGE_IDS.length]);
 }
 
 function computeDpr(): number {
@@ -202,7 +203,6 @@ function resetVisuals() {
   hitFlash[0] = hitFlash[1] = 0; awakenBurst[0] = awakenBurst[1] = 0;
   shake = 0; zoom = 0; flashScreen = 0; finalBlow = 0; koReal = 0;
   audioFX.reset();
-  if (arenaVariant === 'plaza') audioFX.lightningTimer = 99999;
   resetArena();
 }
 
@@ -438,7 +438,6 @@ function handleSimEvents(evs: Sim.SimEvent[], st: Sim.MatchState) {
       case 'fight':
         ui.announce('FIGHT!', '', 'fight', 650);
         audio.play('ui_confirm', { power: 0.9 });
-        if (arenaVariant === 'roof') audioFX.lightningTimer = Math.min(audioFX.lightningTimer, 1.1);
         break;
       case 'swing': {
         const f = st.f[ev.attacker];
@@ -858,26 +857,13 @@ function updateCamera(view: Sim.MatchState, dt: number, time: number) {
   camFov = lerp(camFov, desFov, k);
 }
 
+/** Impact and power light only: the stage itself lights the fighters. */
 function buildLights(view: Sim.MatchState, time: number, midX: number): PointLight[] {
-  const sf = audioFX.skyFlash;
-  // neon pools + a soft camera-side fill that keeps the fighters readable against the wet city
-  const lights: PointLight[] = arenaVariant === 'plaza' ? [
-    { pos: [midX, 3.3, 3.9], color: [0.9 + sf * 2.2, 1.1 + sf * 3.4, 1.55 + sf * 5.6], radius: 15 },
-    { pos: [0, 4.3, -5.0], color: [1.55, 0.42, 1.18], radius: 16 },
-    { pos: [-8.6, 3.2, -4.3], color: [0.3, 1.05, 1.65], radius: 15 },
-    { pos: [8.4, 3.2, -4.3], color: [1.7, 0.78, 0.3], radius: 15 },
-  ] : [
-    { pos: [midX, 3.3, 3.9], color: [0.85 + sf * 2.2, 1.05 + sf * 3.4, 1.5 + sf * 5.6], radius: 15 },
-    { pos: [0, -1.1, -5.0], color: [1.55, 0.64, 0.22], radius: 16 },
-    { pos: [-10.5, 8.8, -10.4], color: [1.55, 0.28, 1.05], radius: 18 },
-    { pos: [11.2, 8.0, -10.6], color: [0.3, 1.1, 1.8], radius: 18 },
-  ];
+  const lights: PointLight[] = [];
   for (const f of view.f) {
     if (f.awakenTicks > 0) {
-      // CIPHER: a softer green key light so SHATTERED CODE lights the fighter, not the whole plaza
-      const c: Vec3 = f.char === 0 ? [1.7, 0.55, 3.0] : f.char === 1 ? [0.5, 1.2, 2.9] : f.char === 2 ? [2.6, 0.95, 0.2] : [0.2, 0.8, 0.42];
-      const pulse = 0.85 + 0.15 * Math.sin(time * 6.5);
-      lights.push({ pos: [f.x, 1.5, 1.1], color: [c[0] * pulse, c[1] * pulse, c[2] * pulse], radius: 8.0 });
+      const c = POWER_LIGHT[f.char], pulse = 0.85 + 0.15 * Math.sin(time * 6.5);
+      lights.push({ pos: [f.x, 1.5, 1.1], color: [c[0] * pulse, c[1] * pulse, c[2] * pulse], radius: 6 });
     }
   }
   if (flashScreen > 0.03) {
@@ -886,6 +872,7 @@ function buildLights(view: Sim.MatchState, time: number, midX: number): PointLig
   return lights;
 }
 
+const POWER_LIGHT: Vec3[] = [[1.2, 0.5, 2.0], [0.6, 1.1, 2.2], [2.4, 0.95, 0.25], [0.35, 1.0, 0.6]];
 const DEBUG_NO_RENDER = new URLSearchParams(location.search).has('norender');
 let debugPaused = new URLSearchParams(location.search).has('pause');
 renderer.stage = new URLSearchParams(location.search).get('stage') ?? '';
@@ -904,24 +891,18 @@ function render(now: number) {
     fov: ((camFov - zoom * 2.4 * calm) * Math.PI) / 180,
     roll: camRoll + (Math.random() - 0.5) * shake * 0.015 * calm,
   };
-  const day = arenaVariant === 'plaza';
   const env: FrameEnv = {
     time, camera: cam, aspect,
-    sunDir: day ? SUN_DIR_DAY : SUN_DIR, sunColor: day ? SUN_COLOR_DAY : SUN_COLOR,
-    skyFlash: audioFX.skyFlash,
     flash: Math.min(0.08, flashScreen * 0.32 * (reduceMotion.matches ? 0.4 : 1)),
     flashColor,
-    awakenTint: tintCur, awakenAmt,
-    shadows: [clamp(view.f[0].x, -11.5, 11.5), clamp(view.f[1].x, -11.5, 11.5)],
-    shadowY: [clamp(view.f[0].rag?.joints.pelvis[2] ?? 0, -1.2, 1.2), clamp(view.f[1].rag?.joints.pelvis[2] ?? 0, -1.2, 1.2)],
-    exposure: day ? 1.0 : 1.08,
-    bloom: (day ? 0.54 : 0.58) + finalBlow * 0.12 + zoom * 0.04,
-    saturation: 1.04 - finalBlow * 0.14,
-    finalBlow, rain: day ? 0.72 : 1.0, lights, groundGlow: 0.6,
-    day: day ? 1 : 0,
+    shadows: mode === 'roam' ? [roam.x, 999] : [view.f[0].x, view.f[1].x],
+    shadowY: mode === 'roam' ? [roam.z, 999] : [clamp(view.f[0].rag?.joints.pelvis[2] ?? 0, -1.2, 1.2), clamp(view.f[1].rag?.joints.pelvis[2] ?? 0, -1.2, 1.2)],
+    focus: mode === 'roam' ? [roam.x, roam.z] : [midX, 0],
+    exposure: 1, bloom: finalBlow * 0.12 + zoom * 0.04,
+    finalBlow, dim: 1 - awakenAmt * 0.25 - finalBlow * 0.3, soft: mode === 'menu' ? 1.6 : 0.4, lights,
   };
   renderer.begin();
-  buildArena(renderer, { time, lightning: audioFX.skyFlash, variant: arenaVariant });
+  drawDebris(renderer);
   if (mode !== 'roam') {
     for (let i = 0; i < 2; i++) {
       buildFighterVisual(renderer, { f: view.f[i], st: view, time, flash: hitFlash[i], awakenBurst: awakenBurst[i] });
@@ -1066,8 +1047,7 @@ attachOnline(onlineHooks, {
 });
 
 resize();
-ui.setArenaLabel(arenaVariant);
-if (arenaVariant === 'plaza') audioFX.lightningTimer = 99999;
+ui.setArenaLabel(STAGES[stageId].name);
 ui.showMenu();
 requestAnimationFrame(frame);
 
@@ -1081,8 +1061,9 @@ async function startBootLoad() {
     ui.setLoader(4 + frac * 72, 'LOADING ASSETS');
   });
   await assets;
+  await setStage(stageId, (f) => { if (run === loadRun) ui.setLoader(76 + f * 18, 'Opening ' + arenaTag()); });
   if (run !== loadRun) return;
-  ui.setLoader(82, 'BUILDING ' + arenaTag());
+  ui.setLoader(96, 'READY');
   await nextFrame();
   if (run !== loadRun) return;
   ui.setLoader(100, 'READY');

@@ -145,10 +145,10 @@ function buildPrim(out, G, prim, outMatIdx, keepTri = null, attrMap = {}) {
     if (!keep) continue;
     const outName = target || name;
     const acc = readAccessor(G, srcIdx);
-    let meta;
-    if (keepTri) meta = pushAccessor(out, G, srcIdx, remap);
-    else meta = pushAccessor(out, G, srcIdx, null);
-    if (outName === 'POSITION' && keepTri) {
+    // Indices below are always renumbered through oldToNew, so the vertices must always be written in
+    // that same order. Writing them unremapped shuffles every triangle and shreds the mesh.
+    const meta = pushAccessor(out, G, srcIdx, remap);
+    if (outName === 'POSITION') {
       // recompute bounds from kept vertices
       const cs = COMP[acc.componentType] * NCOMP[acc.type];
       let mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];

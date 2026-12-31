@@ -1061,13 +1061,18 @@ function withSeededRandom<T>(seed: number, fn: () => T): T {
     { rook, cable, forge, cipher });
 }
 
-// 29. Full AI matches with CIPHER (non-deterministic random, same as the other AI match lines).
+// 29. Full AI matches with CIPHER (seeded random, so the counts are repeatable).
 {
   const names = ['ROOK', 'CABLE', 'BLASTFORGE', 'CIPHER'];
   const cases = [[9101, 2, 1, 3, 0], [9102, 1, 2, 3, 0], [9103, 2, 1, 3, 1], [9104, 1, 2, 3, 2], [9105, 2, 2, 3, 3], [9106, 1, 1, 3, 3]] as const;
   let allDone = true; const out: { rewrite: number; dive: number }[] = [];
+  const origRandom = Math.random;
   for (const [seed, a, b, c0, c1] of cases) {
+    // The AI rolls Math.random; seed it so this check gives the same answer on every run.
+    let s = seed >>> 0;
+    Math.random = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     const r = runAiMatch(seed, a, b, c0 as CharId, c1 as CharId);
+    Math.random = origRandom;
     if ((r.phase as string) !== 'matchOver' || !r.hp.every(Number.isFinite)) allDone = false;
     out.push({ match: `${names[c0]} v ${names[c1]} seed=${seed} lv=${a}v${b}`, ticks: r.ticks, phase: r.phase, winner: r.winner, rounds: r.rounds, hp: r.hp.map((h) => +h.toFixed(1)), maxCombo: r.maxCombo, rewrite: r.counts.rewrite ?? 0, echo: r.counts.echo ?? 0, dive: r.counts.dive ?? 0, dash: r.counts.dash ?? 0, awaken: r.counts.awaken ?? 0, ko: r.counts.ko ?? 0 } as unknown as { rewrite: number; dive: number });
   }

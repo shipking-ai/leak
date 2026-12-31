@@ -1,7 +1,7 @@
 // Authoritative, deterministic fighting simulation. Runs in the browser for local play and in the
 // Cloudflare Worker referee for online rooms. Pure TypeScript, no DOM or GL dependencies.
 import { clamp, lerp } from './engine/math';
-import { CHAIN, CharId, MoveDef, MoveId, MOVES, moveTotal } from './game/moves';
+import { CHAIN, CharId, MoveDef, MoveId, MOVES, moveTotal, THROW_RANGE } from './game/moves';
 import { cloneJoints, computeJointsFor, JOINT_FLOOR, JOINT_NAMES, JointName, Joints, ragConstraints } from './game/rig';
 
 export const TICK = 1 / 60;
@@ -360,6 +360,9 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
       if (f.buf & IN_DASH) {
         if (f.dashCd <= 0) { f.buf &= ~IN_DASH; startDash(st, i, ev); return; }
       }
+      // Holding block turns the attack buttons into command moves: heavy = launcher, light up close = throw.
+      if ((mask & IN_BLOCK) && (f.buf & IN_HEAVY)) { clearBuffer(f); startAttack(f, 'launcher'); return; }
+      if ((mask & IN_BLOCK) && (f.buf & IN_LIGHT) && Math.abs(o.x - f.x) <= THROW_RANGE) { clearBuffer(f); startAttack(f, 'throw'); return; }
       if (f.buf & IN_HEAVY) {
         if (f.char === 3) {
           // Rewrite Step is unavailable while on cooldown; the press is dropped, not buffered.
@@ -395,6 +398,11 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
       clearBuffer(f); f.state = 'airslam'; f.stateTicks = 0; f.attack = null; f.attackTicks = 0; f.hitDone = false; f.chainQueued = false; f.parryTicks = 0;
       f.hitMove = null; f.burstKind = null; f.airAttack = false;
       f.vy = -19; f.vx = f.facing * 3.0;
+      return;
+    }
+    if (f.buf & IN_LIGHT) {
+      // Jump-in strike: keeps the jump arc and ends on landing.
+      const vx = f.vx; clearBuffer(f); startAttack(f, 'air'); f.vx = vx;
       return;
     }
     if (((f.buf & IN_AIR_DASH) || (f.buf & IN_DASH)) && f.airDashes > 0) {
@@ -472,10 +480,23 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
     if ((f.buf & IN_LIGHT) && !f.chainQueued && CHAIN[mv.id] && f.attackTicks >= Math.max(1, mv.startup - 1)) {
       f.chainQueued = true; f.buf &= ~IN_LIGHT;
     }
+    // A connected light1 / light2 cancels into the launcher (hold block + heavy).
+    if (f.hitDone && (mv.id === 'light1' || mv.id === 'light2') && (mask & IN_BLOCK) && (f.buf & IN_HEAVY) && f.attackTicks >= mv.startup + mv.active) {
+      clearBuffer(f); startAttack(f, 'launcher');
+      return;
+    }
     f.attackTicks++;
     if (f.attackTicks === 1) ev.push({ type: 'swing', attacker: i, move: mv.id, heavy: mv.heavy || mv.id === 'light3' });
     // lunge forward during startup (each move has its own step length)
-    if (f.attackTicks <= mv.startup) {
+    if (mv.id === 'air') {
+      f.x = clamp(f.x + f.vx * TICK, -ARENA_HALF, ARENA_HALF);
+      f.vy -= 34 * TICK; f.y += f.vy * TICK;
+      if (f.y <= 0) {
+        f.y = 0; f.vy = 0; f.airDashes = 0; f.vx = 0;
+        f.state = 'idle'; f.stateTicks = 0; f.attack = null; f.chainQueued = false; f.hitMove = null;
+        return;
+      }
+    } else if (f.attackTicks <= mv.startup) {
       f.vx = f.facing * mv.lunge * 60;
       f.x = clamp(f.x + f.facing * mv.lunge, -ARENA_HALF, ARENA_HALF);
     } else {
@@ -514,7 +535,7 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
         f.recoverLock--;
         f.attackTicks = total;
         f.vx = 0;
-      } else { f.state = 'idle'; f.stateTicks = 0; f.attack = null; f.chainQueued = false; f.vx = 0; f.hitMove = null; f.airAttack = false; }
+      } else { f.state = 'idle'; f.stateTicks = 0; f.attack = null; f.chainQueued = false; if (mv.id !== 'air') f.vx = 0; f.hitMove = null; f.airAttack = false; }
     }
     // no extra movement from held input while attacking
     return;
@@ -674,12 +695,16 @@ function resolveAttack(st: MatchState, i: number, ev: SimEvent[]) {
     ok = dxf >= -0.45 && dist <= reach + 0.2;
     if (t.y > 0.6) return; // the falling gauntlet only hits near the floor
   }
+  // Height rules: a strike on the ground passes under a jumping opponent. Launchers and heavies reach up.
+  if (mv.id === 'air') ok = ok && Math.abs(t.y - f.y) < 1.7;
+  else if (mv.id === 'throw') ok = dxf >= -0.2 && dist <= reach && t.y <= 0.05 && t.state !== 'hit' && t.state !== 'getup';
+  else if (!jumpSlam && !mv.heavy && mv.id !== 'launcher' && t.y > 1.3) ok = false;
   if (!ok) return;
   f.hitDone = true;
 
   const dir = f.facing;
   const hx = t.x - dir * 0.25, hy = jumpSlam ? 0.5 : t.char === 0 ? 1.32 : t.char === 1 ? 1.16 : 1.22, hz = 0.2;
-  const blocking = isBlocking(t) && (f.x - t.x) * t.facing > -0.2;
+  const blocking = mv.id !== 'throw' && isBlocking(t) && (f.x - t.x) * t.facing > -0.2;
   // CIPHER light3 launches only when it catches an opponent mid-attack (startup or active frames).
   const tAtk = t.state === 'attack' && t.attack ? MOVES[t.char][t.attack] : null;
   const cipherCounter = f.char === 3 && !jumpSlam && mv.id === 'light3' && tAtk !== null && t.attackTicks <= tAtk.startup + tAtk.active;
@@ -743,7 +768,7 @@ function resolveAttack(st: MatchState, i: number, ev: SimEvent[]) {
   const pushVx = dir * mv.push * weight;
   const koNow = t.hp <= 0;
   ev.push({ type: 'hit', attacker: i, target: 1 - i, move: mv.id, dmg, x: hx, y: hy, heavy: mv.heavy, combo: t.combo, ko: koNow, awakened });
-  st.hitstop = Math.max(st.hitstop, mv.heavy ? 13 : mv.id === 'light3' ? 9 : mv.id === 'light2' ? 5 : 4 + (comboBefore > 0 ? 1 : 0) + (awakened ? 1 : 0));
+  st.hitstop = Math.max(st.hitstop, mv.heavy ? 13 : mv.id === 'launcher' || mv.id === 'throw' ? 11 : mv.id === 'light3' ? 9 : mv.id === 'air' ? 7 : mv.id === 'light2' ? 5 : 4 + (comboBefore > 0 ? 1 : 0) + (awakened ? 1 : 0));
 
   // SHATTERED CODE: clean light hits queue an echo shard that repeats the hit at 30% damage.
   if (f.char === 3 && awakened && !jumpSlam && (mv.id === 'light1' || mv.id === 'light2' || mv.id === 'light3')) {

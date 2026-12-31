@@ -39,23 +39,22 @@ export interface FrameEnv {
   time: number;
   camera: Camera;
   aspect: number;
-  sunDir: Vec3;
-  sunColor: Vec3;
-  skyFlash: number;
   flash: number;
   flashColor: Vec3;
-  awakenTint: Vec3;
-  awakenAmt: number;
+  /** fighter ground positions for contact shading: x of both, then z of both */
   shadows: [number, number];
   shadowY: [number, number];
+  /** centre of the shadow map on the ground (x, z) */
+  focus: [number, number];
   exposure: number;
+  /** added on top of the stage's own bloom */
   bloom: number;
-  saturation: number;
   finalBlow: number;
-  rain: number;
+  /** 1 = normal; lower darkens the whole location behind a super move or finisher */
+  dim: number;
+  /** background softness in mip levels */
+  soft: number;
   lights: PointLight[];
-  groundGlow: number;
-  day: number;
 }
 export interface SkinData {
   [key: string]: unknown;
