@@ -8,7 +8,14 @@ A 3D fighting game with free roaming on a bright city plaza. Round 6 moved the s
 
 ## Battlegrounds
 
-The main mode is a free-for-all on a rooftop: you against up to seven bots, first to 15 knockouts or most when time runs out. Fighters have a four-hit string, a block with a late perfect block, a dash, a combo escape on a cooldown, four specials and an awakening with a finisher. Props break, red drums and gas bottles explode, and the south wall is missing.
+The main mode is a free-for-all on a rooftop: you against up to seven bots, first to 15 knockouts or most when time runs out. Fighters have a four-hit string, a block with a late perfect block, a dash, a combo escape on a cooldown, four specials and an awakening with a finisher. Props break, red drums and gas bottles explode, and people can be thrown off.
+
+The map is two rooftops. Roof 14 has the court, the plant deck and the stairhouse; the garden roof is one storey down across an alley.
+
+- **Walkway and crane:** a steel walkway joins the roofs. Every 30 seconds a horn sounds and a wrecking ball crosses it three times. The title screen has a switch to turn the crane off.
+- **Fans:** three extractor fans throw anyone who steps on them to a fixed spot, marked by the arrows.
+- **Walls:** a thrown body cracks a stretch of parapet; a second one, or one very hard throw, goes through it. Broken stretches stay broken for the match.
+- **Supplies:** medkits (40 health), batteries (half the awaken bar, or all specials back while awakened) and heavy gloves (35% more damage for 10 seconds, usually in the centre of a roof). They drop twice as often in the last minute.
 
 | Input | Action |
 | --- | --- |
@@ -22,7 +29,7 @@ The main mode is a free-for-all on a rooftop: you against up to seven bots, firs
 
 There are five fighters: ROOK, CABLE, BLASTFORGE, CIPHER and BLOOD KING. BLOOD KING drags people in on a chain (Tithe), raises a row of blood lances (Impale), headbutts them off his horns (Gore), leaps with an axe (Verdict) and finishes with Coronation; a quarter of the damage his specials do comes back to him as health.
 
-Touch and gamepad work too. Code lives in `src/bg/`: `sim.ts` is the rules (60 Hz, seeded, no graphics), `skills.ts` the moves, `map.ts` the layout, `choreo.ts` the animation keys, `view.ts` drawing and sound, `battle.ts` camera and controls, `hud.ts` the screen, `roof.ts` the 3D scene. This mode is offline; online play is still the one-on-one duel.
+Touch and gamepad work too. Code lives in `src/bg/`: `sim.ts` is the rules (60 Hz, seeded, no graphics), `skills.ts` the moves, `map.ts` the layout, `choreo.ts` the animation keys, `view.ts` drawing and sound, `battle.ts` camera and controls, `hud.ts` the screen, `roof.ts` and `yard.ts` the 3D scene. This mode is offline; online play is still the one-on-one duel.
 
 `npm test` runs the rule tests for both modes.
 

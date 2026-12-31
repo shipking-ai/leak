@@ -8,9 +8,9 @@ import type { CharId } from '../game/moves';
 import type { VFX } from '../game/vfx';
 import type { OrbitLook } from '../orbit';
 import { BattleHud, BattleOpts } from './hud';
-import { SOLIDS, TANK } from './map';
+import { HALF, LOW, PH, SOLIDS, TANK } from './map';
 import { Roof } from './roof';
-import { alive, createWorld, idle, Inp, pick, stepWorld, World, wrapA } from './sim';
+import { alive, createWorld, floorAt, idle, Inp, pick, stepWorld, World, wrapA } from './sim';
 import { BattleView } from './view';
 
 const NAMES = ['Dex', 'Marlow', 'Tuck', 'Ines', 'Bishop', 'Oyelaran', 'Pike', 'Sable', 'Quill', 'Renko', 'Hatch', 'Moss'];
@@ -20,7 +20,7 @@ export class Battle {
   world: World | null = null; readonly roof: Roof; readonly view: BattleView; readonly hud: BattleHud; paused = false;
   camPos: V3 = [0, 4, 10]; camTar: V3 = [0, 1, 0]; fov = 52; roll = 0;
   private acc = 0; private keys = new Set<string>(); private tap: Partial<Inp> = {}; private held = { block: false, atk: false }; private locked = -1; private slow = 0; private lead = 0; private intro = 0; private padWas = 0; private stick = { x: 0, y: 0 };
-  opts: BattleOpts = { char: 0, bots: 5, level: 1, minutes: 5, training: false };
+  opts: BattleOpts = { char: 0, bots: 5, level: 1, minutes: 5, training: false, hazards: true };
   debug: Inp[] | null = null;
 
   constructor(private r: ThreeRenderer, stage: FighterStage, private fx: VFX, private orbit: OrbitLook, root: HTMLElement, private cb: { exit(): void }) {
@@ -38,12 +38,12 @@ export class Battle {
 
   async start(o: BattleOpts) {
     this.opts = o; const names = [...NAMES].sort(() => Math.random() - 0.5), chars: CharId[] = []; let bag: CharId[] = []; while (chars.length < o.bots) { if (!bag.length) bag = ([0, 1, 2, 3, 4] as CharId[]).sort(() => Math.random() - 0.5); chars.push(bag.pop()!); }
-    this.world = createWorld([{ char: o.char, name: 'You', bot: false }, ...chars.map((char, i) => ({ char, name: o.training ? 'Dummy' : names[i], bot: !o.training, level: o.level }))], (Date.now() & 0xffffff) | 1, { minutes: o.minutes, training: o.training });
+    this.world = createWorld([{ char: o.char, name: 'You', bot: false }, ...chars.map((char, i) => ({ char, name: o.training ? 'Dummy' : names[i], bot: !o.training, level: o.level }))], (Date.now() & 0xffffff) | 1, { minutes: o.minutes, training: o.training, hazards: o.hazards && !o.training });
     this.view.me = 0; this.view.setup(this.world); this.roof.group.visible = true; this.acc = 0; this.paused = false; this.locked = -1; this.slow = 0; this.intro = 1; this.tap = {}; this.keys.clear(); this.stick = { x: 0, y: 0 };
     this.orbit.setLimits(2.6, 9, -0.25, 1.15); const f = this.world.f[0]; this.orbit.reset(Math.PI / 2 - f.yaw, 0.24, 5); this.camPos = [f.x * 2.4, 9, f.z * 2.4]; this.camTar = [0, 1.5, 0];
-    this.hud.show(this.world, o); audio.play('round_start', { power: 0.9 });
+    this.hud.show(this.world, o); audio.play('round_start', { power: 0.9 }); audio.setMusic(true);
   }
-  stop() { if (!this.world) return; this.world = null; this.view.clear(); this.roof.group.visible = false; this.hud.hide(); this.fx.reset(); if (document.pointerLockElement) document.exitPointerLock(); }
+  stop() { if (!this.world) return; audio.setMusic(false); this.world = null; this.view.clear(); this.roof.group.visible = false; this.hud.hide(); this.fx.reset(); if (document.pointerLockElement) document.exitPointerLock(); }
   pause(on: boolean) { if (!this.world || this.world.over) return; this.paused = on; this.hud.setPaused(on); if (on && document.pointerLockElement) { this.wasLocked = false; document.exitPointerLock(); } this.keys.clear(); this.held.block = this.held.atk = false; }
 
   // ------------------------------------------------------------------ controls
@@ -69,7 +69,7 @@ export class Battle {
 
   // ------------------------------------------------------------------ frame
   update(dt: number) {
-    const w = this.world; if (!w) return; const p = this.pad(dt), me = w.f[0]; if (this.paused) { this.view.update(w, 0, 1); return; }
+    const w = this.world; if (!w) return; const p = this.pad(dt), me = w.f[0]; if (this.paused) { audio.duck(true); this.view.update(w, 0, 1); return; }
     this.slow = Math.max(0, this.slow - dt); this.intro = Math.max(0, this.intro - dt * 0.75); const rate = w.over ? (w.over < 80 ? 0.3 : 1) : this.slow > 0 ? 0.28 : 1;
     this.acc = Math.min(this.acc + dt * rate, 0.1); this.view.ear.set(me.x, me.y, me.z);
     while (this.acc >= 1 / 60) {
@@ -78,7 +78,7 @@ export class Battle {
       for (const e of ev) { if (e.k === 'ko' && e.a === 0 && !w.over) this.slow = 0.32; if (e.k === 'over') { this.slow = 0; if (document.pointerLockElement) { this.wasLocked = false; document.exitPointerLock(); } } if (e.k === 'super' && e.id === 0) this.slow = 0.18; if (e.k === 'spawn' && e.id === 0) this.orbit.yaw = Math.PI / 2 - me.yaw; }
     }
     this.view.update(w, dt * rate, this.acc * 60); this.camera(dt); this.hud.frame(w, dt, this.locked >= 0 ? w.f[this.locked] : null, (x, y, z) => this.project(x, y, z));
-    let heat = 0; for (const f of w.f) if (f !== me && alive(f) && Math.hypot(f.x - me.x, f.z - me.z) < 7) heat += 0.16; audio.setIntensity(clamp(0.25 + heat + (me.ult > 0 ? 0.35 : 0), 0, 1));
+    let heat = 0; for (const f of w.f) if (f !== me && alive(f) && Math.hypot(f.x - me.x, f.z - me.z) < 7) heat += 0.16; audio.setIntensity(clamp(0.25 + heat + (me.ult > 0 ? 0.35 : 0) + (!w.training && w.left < 3600 ? 0.3 : 0), 0, 1)); audio.duck(this.paused || w.over > 0);
   }
   private dummy(i: number): Inp { const w = this.world!, f = w.f[i], g = this.hud.dummy; if (f.hp < 30 && f.st === 'free') f.hp = 100; return { ...idle(f.yaw), block: g === 'guard', atk: g === 'attack' && Math.hypot(w.f[0].x - f.x, w.f[0].z - f.z) < 2.2 && w.tick % 40 === 0, aim: Math.atan2(w.f[0].x - f.x, w.f[0].z - f.z) }; }
   private _p = new THREE.Vector3();
@@ -86,12 +86,13 @@ export class Battle {
 
   private camera(dt: number) {
     const w = this.world!, me = w.f[0], b = this.view.bodies[0], o = this.orbit, portrait = innerWidth < innerHeight * 0.92; if (this.locked >= 0) { const t = w.f[this.locked]; if (!alive(t) || Math.hypot(t.x - me.x, t.z - me.z) > 20) this.locked = -1; else o.yaw += wrapA(Math.atan2(t.z - me.z, t.x - me.x) - o.yaw) * (1 - Math.exp(-dt * 7)); }
-    let fx = Math.cos(o.yaw), fz = Math.sin(o.yaw); const cp = Math.cos(o.pitch), sp = Math.sin(o.pitch); let x = b.x, y = Math.max(-3, b.y), z = b.z, dist = o.dist + (portrait ? 1.4 : 0) + (me.skill?.leap && me.st === 'skill' ? 2.2 : 0) + (me.ult > 0 && me.slot === 4 && me.st === 'skill' ? 3 : 0), side = portrait ? 0 : 0.55, up = 1.62;
+    let fx = Math.cos(o.yaw), fz = Math.sin(o.yaw); const cp = Math.cos(o.pitch), sp = Math.sin(o.pitch); let x = b.x, y = Math.max(-5, b.y), z = b.z, dist = o.dist + (portrait ? 1.4 : 0) + (me.skill?.leap && me.st === 'skill' ? 2.2 : 0) + (me.ult > 0 && me.slot === 4 && me.st === 'skill' ? 3 : 0), side = portrait ? 0 : 0.55, up = 1.62;
     if (w.over) { const v = this.view.bodies[w.winner] ?? b; x = v.x; y = v.y; z = v.z; const a = w.over * 0.004 + 0.4; fx = Math.cos(a); fz = Math.sin(a); dist = 4.2; side = 0; } else if (me.st === 'dead') { const k = me.lastHit >= 0 ? this.view.bodies[me.lastHit] : null; if (k) { x = k.x; y = k.y; z = k.z; } dist = 7; }
     const run = clamp(Math.hypot(me.vx, me.vz) / 9, 0, 1.6); this.lead = lerp(this.lead, run, 1 - Math.exp(-dt * 4));
     const tx = x - fz * side, tz = z + fx * side, ty = y + up; let d = dist; // pull the camera in front of walls
-    for (let k = 0.6; k < dist; k += 0.25) { const cx = tx - fx * cp * k, cy = ty + sp * k, cz = tz - fz * cp * k; if (SOLIDS.some((s) => cy < s.h + 0.15 && cy > -0.3 && cx > s.x0 - 0.2 && cx < s.x1 + 0.2 && cz > s.z0 - 0.2 && cz < s.z1 + 0.2 && s.mat !== 'parapet') || (cy < TANK.h && Math.hypot(cx - TANK.x, cz - TANK.z) < TANK.r + 0.2)) { d = Math.max(0.9, k - 0.3); break; } }
-    const want: V3 = [tx - fx * cp * d, Math.max(-6, ty + sp * d), tz - fz * cp * d], q = 1 - Math.exp(-dt * (this.intro > 0 ? 3.2 : 17)), qt = 1 - Math.exp(-dt * (this.intro > 0 ? 4 : 20)); if (y > -1) want[1] = Math.max(0.35, want[1]);
+    for (let k = 0.6; k < dist; k += 0.25) { const cx = tx - fx * cp * k, cy = ty + sp * k, cz = tz - fz * cp * k; if (SOLIDS.some((s) => cy < s.h + 0.15 && cy > (s.b ?? 0) - 0.3 && cx > s.x0 - 0.2 && cx < s.x1 + 0.2 && cz > s.z0 - 0.2 && cz < s.z1 + 0.2 && s.mat !== 'parapet' && s.mat !== 'planter') || (cz < -13.8 && cy < 7.6 && Math.abs(cx + 2.6) < 6.8) || (cy < -0.1 && cz < 14.6 && cz > 13.6 && Math.abs(cx - 0.1) > 1.8) || (cy < LOW.y + 0.25 && cz > LOW.z0) || (cy < TANK.h && Math.hypot(cx - TANK.x, cz - TANK.z) < TANK.r + 0.2)) { d = Math.max(0.9, k - 0.3); break; } }
+    const want: V3 = [tx - fx * cp * d, Math.max(-6, ty + sp * d), tz - fz * cp * d], q = 1 - Math.exp(-dt * (this.intro > 0 ? 3.2 : 17)), qt = 1 - Math.exp(-dt * (this.intro > 0 ? 4 : 20)); { const g = floorAt(want[0], want[2], want[1] + 1.5); if (g > -5) want[1] = Math.max(g + 0.35, want[1]); // look over a parapet, never through it
+      const low = me.z > 17, o = low ? Math.max(LOW.x0 - want[0], want[0] - LOW.x1, want[2] - LOW.z1) : y > -1 ? Math.max(Math.abs(want[0]) - HALF.x, Math.abs(want[2]) - HALF.z) : -9; if (o > -0.7 && y > -5) want[1] = Math.max(want[1], (low ? LOW.y : 0) + PH + 0.3 + clamp(o + 0.7, 0, 1.6) * 1.05); }
     for (let i = 0; i < 3; i++) this.camPos[i] = lerp(this.camPos[i], want[i], q); const tar: V3 = [tx + fx * 2.2, ty - sp * 1.5 - 0.22, tz + fz * 2.2]; for (let i = 0; i < 3; i++) this.camTar[i] = lerp(this.camTar[i], tar[i], qt);
     this.fov = lerp(this.fov, (portrait ? 66 : 54) + this.lead * 6 - this.fx.punch * 5, 1 - Math.exp(-dt * 10)); this.roll = lerp(this.roll, 0, 1 - Math.exp(-dt * 6));
   }

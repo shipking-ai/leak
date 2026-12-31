@@ -42,7 +42,7 @@ const TEMPLATE = `
     <div class="mm-pick" id="mm-pick" role="group" aria-label="Your fighter">${CHAR_NAMES.map((n, i) => `<button data-c="${i}" aria-pressed="${i === 0}">${n}</button>`).join('')}</div>
     <p class="mm-line" id="mm-line"></p>
     <button class="mm-go" id="btn-brawl" data-sfx="confirm">Fight on the roof</button>
-    <div class="mm-opts"><label>Bots <select id="mm-bots"><option>1</option><option>3</option><option selected>5</option><option>7</option></select></label><label>Skill <select id="mm-level"><option value="0">Easy</option><option value="1" selected>Normal</option><option value="2">Brutal</option></select></label><label>Time <select id="mm-time"><option value="3">3 min</option><option value="5" selected>5 min</option><option value="8">8 min</option></select></label></div>
+    <div class="mm-opts"><label>Bots <select id="mm-bots"><option>1</option><option>3</option><option selected>5</option><option>7</option></select></label><label>Skill <select id="mm-level"><option value="0">Easy</option><option value="1" selected>Normal</option><option value="2">Brutal</option></select></label><label>Time <select id="mm-time"><option value="3">3 min</option><option value="5" selected>5 min</option><option value="8">8 min</option></select></label><label>Crane <select id="mm-haz"><option value="1" selected>On</option><option value="0">Off</option></select></label></div>
     <nav class="mm-more" aria-label="Other ways to play"><button id="btn-practice" data-sfx="confirm">Practice</button><button id="btn-ai" data-sfx="confirm">One on one</button><button id="btn-local" data-sfx="confirm">Two players</button><button id="btn-online" data-sfx="confirm">Online</button><button id="btn-roam" data-sfx="confirm">Walk the plaza</button></nav>
   </div>
   <div class="mm-foot"><button id="menu-arena"></button><button id="menu-sound">Sound: on</button></div>
@@ -265,7 +265,7 @@ export class UI {
       audio.play(b.dataset.sfx === 'confirm' ? 'ui_confirm' : 'ui_click', { power: 0.7 });
     });
     this.root.querySelectorAll<HTMLElement>('#mm-pick button').forEach((b) => b.addEventListener('click', () => this.setPick(Number(b.dataset.c))));
-    const brawl = (training: boolean) => this.actions.onStartBattle({ char: this.roomPick[0] as CharId, bots: training ? 1 : Number((this.$('mm-bots') as HTMLSelectElement).value), level: Number((this.$('mm-level') as HTMLSelectElement).value), minutes: Number((this.$('mm-time') as HTMLSelectElement).value), training });
+    const brawl = (training: boolean) => this.actions.onStartBattle({ char: this.roomPick[0] as CharId, bots: training ? 1 : Number((this.$('mm-bots') as HTMLSelectElement).value), level: Number((this.$('mm-level') as HTMLSelectElement).value), minutes: Number((this.$('mm-time') as HTMLSelectElement).value), hazards: (this.$('mm-haz') as HTMLSelectElement).value === '1', training });
     this.$('btn-brawl').addEventListener('click', () => brawl(false)); this.$('btn-practice').addEventListener('click', () => brawl(true)); this.setPick(0, true);
     this.$('btn-ai').addEventListener('click', () => this.openSelect('ai'));
     this.$('btn-roam').addEventListener('click', () => this.openSelect('roam'));

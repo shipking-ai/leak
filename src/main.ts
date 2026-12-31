@@ -823,7 +823,7 @@ window.__LEAK__ = {
   setMeter: (p1, p2) => { if (state) { state.f[0].meter = p1; state.f[1].meter = p2; } },
   setHp: (p1, p2) => { if (state) { state.f[0].hp = p1; state.f[1].hp = p2; } },
   awaken: (who) => { if (state) { state.f[who].meter = 100; state.f[who].buf |= Sim.IN_AWAKEN; state.f[who].bufTicks = 9; } },
-  input, ui, fx, onlineBridge: onlineHooks, orbit, stage, battle, startBattle: (o) => startBattle({ char: 0, bots: 5, level: 1, minutes: 5, training: false, ...o }),
+  input, ui, fx, onlineBridge: onlineHooks, orbit, stage, battle, startBattle: (o) => startBattle({ char: 0, bots: 5, level: 1, minutes: 5, training: false, hazards: true, ...o }),
   pause: (p) => { debugPaused = p; },
   step: (n, p1 = 0, p2 = 0) => {
     debugMasks = [p1, p2]; acc = 0;

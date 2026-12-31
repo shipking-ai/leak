@@ -7,9 +7,9 @@ import type { Fighter } from '../game/fighter';
 import { INK, K, VFX } from '../game/vfx';
 import { audChar } from '../duel';
 import { CHOREO, LIMBS, m1Strike } from './choreo';
-import { PROP, PROPS } from './map';
+import { PADS, PROP, PROPS } from './map';
 import type { Roof } from './roof';
-import { Ball, BF, Ev, floorAt, kit, World } from './sim';
+import { Ball, BF, craneAt, DROP, Ev, floorAt, kit, World } from './sim';
 
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = v(0, 1), rad = Math.PI / 180;
 const DEBRIS: Record<string, [number, number, number]> = { crate: [0.24, 0.15, 0.08], barrel: [0.09, 0.14, 0.2], drum: [0.3, 0.08, 0.05], gas: [0.35, 0.33, 0.3], ac: [0.38, 0.38, 0.36], barrier: [0.3, 0.29, 0.27], bin: [0.16, 0.16, 0.16], generator: [0.3, 0.07, 0.04], utility: [0.22, 0.26, 0.24], bags: [0.03, 0.03, 0.035] };
@@ -30,7 +30,7 @@ export class BattleView {
       this.bodies.push({ f, key, tag, px: s.x, py: s.y, pz: s.z, x: s.x, y: s.y, z: s.z, tilt: 0, rate: 0, yaw: s.yaw, hitClip: 'hit', serial: -1, flips: 0, dash: 'dash', bolts: 0 }); f.at(s.x, s.y, s.z, s.yaw, true); });
     for (let i = 0; i < PROPS.length; i++) this.roof.prop(i, 1); this.fx.reset(); this.fx.floorAt = (x, z) => Math.max(-40, floorAt(x, z)); this.fx.dust = [0.4, 0.36, 0.32];
   }
-  clear() { for (const g of this.axes.values()) g.visible = false; for (const b of this.bodies) { b.f.visible = false; b.f.root.remove(b.tag.sprite); b.tag.dispose(); b.f.reachTo = null; b.f.power = 0; } this.bodies.length = 0; for (const o of this.balls.values()) this.group.remove(o); this.balls.clear(); this.fx.floorAt = () => 0; this.fx.dust = [0.42, 0.39, 0.35]; }
+  clear() { this.roof.yard?.clear(); for (const g of this.axes.values()) g.visible = false; for (const b of this.bodies) { b.f.visible = false; b.f.root.remove(b.tag.sprite); b.tag.dispose(); b.f.reachTo = null; b.f.power = 0; } this.bodies.length = 0; for (const o of this.balls.values()) this.group.remove(o); this.balls.clear(); this.fx.floorAt = () => 0; this.fx.dust = [0.42, 0.39, 0.35]; }
   /** Remember where everyone was, before the simulation moves them. */
   mark(w: World) { w.f.forEach((s, i) => { const b = this.bodies[i]; b.px = s.x; b.py = s.y; b.pz = s.z; }); }
 
@@ -71,6 +71,12 @@ export class BattleView {
         case 'grab': { const f = w.f[e.a]; this.snd('hit_medium', f.x, f.z, 0.9, f); break; }
         case 'release': break;
         case 'ko': { const f = w.f[e.v]; at = e; mine = e.a === this.me || e.v === this.me; if (!e.ring) { fx.ring(v(e.x, e.y + 1, e.z), UP, 3.2, 0.45, [1.7, 1.6, 1.4], 0.7); fx.light(v(e.x, e.y + 1.4, e.z), [1, 0.92, 0.8], 2.4, 0.35, 12); } this.snd('ko', e.x, e.z, mine ? 1.1 : 0.7, f); break; }
+        case 'launch': { at = e; mine = e.id === this.me; const p = v(e.x, e.y + 0.1, e.z); fx.puff(p, 14, 0.5, 2.2, 5, undefined, 0.5, 0.7); fx.ring(v(e.x, e.y + 0.4, e.z), UP, 2.2, 0.3, [1, 0.96, 0.88], 0.6); fx.wave(p, 2.8, 0.35); this.bodies[e.id].flips++; this.snd('fan', e.x, e.z, 1); break; }
+        case 'wallhit': { at = e; const p = v(e.x, e.y, e.z), d = v(e.dx, 0.25, e.dz); fx.rubble(p, e.gone ? 40 : 14, e.gone ? 0.2 : 0.12, e.gone ? 7 : 4, undefined, d, 5); fx.puff(p, e.gone ? 22 : 9, 0.9, 3.4, 1, undefined, 0.6, 1.2); if (e.gone) { fx.ring(p, v(e.dx, 0, e.dz), 2.4, 0.26, [0.9, 0.84, 0.76], 0.4); fx.shake += 0.7; } this.snd(e.gone ? 'rubble' : 'slam', e.x, e.z, e.gone ? 1.2 : 0.9); break; }
+        case 'horn': this.snd('horn', 0, 17, 1.5); break;
+        case 'item': break; case 'itemgone': { const i = e.i; fx.puff(v(i.x, i.y + 0.6, i.z), 6, 0.3, 1, 0.5); break; }
+        case 'pickup': { const i = e.i, c = i.k === 'heal' ? [0.5, 2, 0.9] : i.k === 'fury' ? [2.6, 0.7, 0.4] : [2.6, 1.6, 0.4], p = v(i.x, i.y + 0.9, i.z); at = i; mine = e.id === this.me; fx.ring(p, UP, 1.9, 0.35, c, 0.9); fx.sparks(p, UP, 16, 5, c, 1); fx.light(p, [c[0] / 2.6, c[1] / 2.6, c[2] / 2.6], 2, 0.4, 7); this.snd('pickup', i.x, i.z, 1); break; }
+        case 'last': break;
         case 'spawn': break; case 'over': audio.play('round_end', { power: 1 }); break;
       }
       if (at && !mine) { const n = this.near(at.x, at.z); fx.shake = sh + (fx.shake - sh) * n; fx.punch = pu + (fx.punch - pu) * n * 0.4; }
@@ -112,8 +118,17 @@ export class BattleView {
       r.tick(dt, s.fz > 0); if (s.ult > 0 && dt > 0) fx.aura(r, dt);
       r.setShadows((s.x - this.ear.x) ** 2 + (s.z - this.ear.z) ** 2 < 260);
     });
-    for (const q of w.balls) this.ball(q, alpha, dt);
+    this.site(w, dt, alpha); for (const q of w.balls) this.ball(q, alpha, dt);
     for (const p of w.props) { if (p.dead > 0 && p.dead < 24) { this.roof.prop(p.id, 1 - p.dead / 24); this.grow.add(p.id); } else if (p.dead === 0 && this.grow.delete(p.id)) this.roof.prop(p.id, 1); }
+  }
+  private slept = 0;
+  /** Crane, fans and supplies, plus the dust and light that belong to them. */
+  private site(w: World, dt: number, alpha: number) {
+    const fx = this.fx, y = this.roof.yard; y.update(w, performance.now() / 1000, alpha); if (dt <= 0) return; this.slept += dt; if (this.slept < 0.05) return; this.slept = 0;
+    for (const q of PADS) if (Math.hypot(q.x - this.ear.x, q.z - this.ear.z) < 20) fx.add(K.Smoke, { x: q.x + (Math.random() - 0.5) * 1.1, y: q.y + 0.15, z: q.z + (Math.random() - 0.5) * 1.1 }, { x: 0, y: 5 + Math.random() * 3, z: 0 }, 0.55, 0.12, 0.5, [0.75, 0.72, 0.66], 0.13);
+    for (const i of w.items) { const c = i.k === 'heal' ? [0.4, 1.6, 0.7] : i.k === 'fury' ? [2.4, 0.5, 0.25] : [2.4, 1.4, 0.35]; if (i.t === DROP || i.t === DROP + 1 || i.t === DROP + 2) { fx.puff(v(i.x, i.y, i.z), 8, 0.5, 2, 0.3); this.snd('land', i.x, i.z, 0.8); } if (Math.random() < 0.6) fx.add(K.Spark, { x: i.x + (Math.random() - 0.5) * 0.8, y: i.y + 0.1 + Math.random() * 0.4, z: i.z + (Math.random() - 0.5) * 0.8 }, { x: 0, y: 1.6, z: 0 }, 0.7, 0.05, 0.02, c, 1); }
+    const b = craneAt(w.tick, w.hazards); if (b.live && Math.abs(b.v) > 9) { fx.smoke(v(b.x, b.y, b.z), 0.7, [0.3, 0.28, 0.26], 0.22, 0.1); if (Math.abs(b.th) < 0.16) { this.snd('whoosh_heavy', b.x, b.z, 1.1); fx.shake += 0.25 * this.near(b.x, b.z); } }
+    for (const s of w.f) if (s.fury > 0 && s.st !== 'dead') for (const n of ['hand_l', 'hand_r']) { const p = this.bodies[s.id].f.joint(n, v()); fx.add(K.Spark, p, { x: 0, y: 1.2, z: 0 }, 0.3, 0.09, 0.02, [3, 0.6, 0.25], 1); }
   }
   private ball(q: Ball, a: number, dt: number) { const m = this.balls.get(q.id); if (!m) return; m.position.set(q.x - (q.vx / 60) * (1 - a), q.y, q.z - (q.vz / 60) * (1 - a)); m.rotation.y = Math.atan2(q.vx, q.vz); if (q.d.kind === 'slag') { m.rotation.x += dt * 14; if (dt > 0) { for (let i = 0; i < 6; i++) { const u = Math.random() * dt; this.fx.flame(v(m.position.x - q.vx * u, m.position.y + (Math.random() - 0.5) * 0.18, m.position.z - q.vz * u), v(q.vx, 1.5, q.vz).normalize(), 5 + Math.random() * 5, 0.4 + Math.random() * 0.25, 1); } if (Math.random() < 0.7) this.fx.smoke(m.position, 0.35, [0.1, 0.09, 0.085], 0.35, 0.4); this.fx.light(m.position.clone(), [1, 0.45, 0.12], 0.6, 0.05, 6); } } }
 
