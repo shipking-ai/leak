@@ -180,7 +180,7 @@ export class Stage3D {
   async load(id: StageId, onProgress?: (f: number) => void): Promise<boolean> {
     const def = STAGES[id], tok = ++this.token;
     if (this.loadedId === id) { this.def = def; onProgress?.(1); return true; }
-    const url = `/assets/stages/${id}${this.small || this.gl.capabilities.maxTextureSize < 8192 ? '-s' : ''}.webp`;
+    const url = `${import.meta.env.BASE_URL}assets/stages/${id}${this.small || this.gl.capabilities.maxTextureSize < 8192 ? '-s' : ''}.webp`;
     const res = await fetch(url);
     if (!res.ok) throw new Error(`stage ${id}: ${res.status}`);
     onProgress?.(0.4);

@@ -8,15 +8,10 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { Stage3D } from './stage3d';
-import type { FrameEnv, InstOpts, MatName, RenderAPI, RibbonSpec, SkinData } from './renderApi';
-import type { Vec3 } from './math';
+import type { FrameEnv } from './renderApi';
 
-export type { FrameEnv, InstOpts, MatName, RenderAPI, RibbonSpec, SkinData } from './renderApi';
+export type { FrameEnv } from './renderApi';
 
-type Kind = 'cube' | 'sphere' | 'capsule' | 'cone';
-type MatKind = 'emissive' | MatName;
-
-const PARTICLE_MAX = 2600;
 const MAX_DYN_LIGHTS = 5;
 
 function h2(x: number, y: number, s: number): number {
@@ -24,12 +19,6 @@ function h2(x: number, y: number, s: number): number {
   n = Math.imul(n ^ (n >>> 13), 1274126177);
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
-
-const MAT_DEFS: Record<MatName, { metal: number; rough: number }> = {
-  concrete: { metal: 0, rough: 0.92 }, brick: { metal: 0, rough: 0.9 }, stone: { metal: 0, rough: 0.8 }, tile: { metal: 0, rough: 0.4 },
-  metal: { metal: 0.9, rough: 0.38 }, darkmetal: { metal: 0.85, rough: 0.5 }, wood: { metal: 0, rough: 0.8 }, paint: { metal: 0.1, rough: 0.5 },
-  rubber: { metal: 0, rough: 0.95 }, glass: { metal: 0.2, rough: 0.08 }, leaf: { metal: 0, rough: 0.8 }, roof: { metal: 0, rough: 0.85 },
-};
 
 // ------------------------------------------------------------------ post grade + FXAA
 const GradeShader = {
@@ -122,59 +111,10 @@ const RAIN_FRAG = /* glsl */`
   uniform float uOpacity; uniform vec3 uColor; varying float vA;
   void main() { gl_FragColor = vec4(uColor * uOpacity * vA, uOpacity * vA); }`;
 
-// ------------------------------------------------------------------ instanced buckets
-class Bucket {
-  mesh: THREE.InstancedMesh | null = null;
-  count = 0;
-  cap = 0;
-  constructor(private scene: THREE.Scene, private geo: THREE.BufferGeometry, private mat: THREE.Material, private casts: boolean) {}
-  private make(cap: number) {
-    if (this.mesh) { this.scene.remove(this.mesh); this.mesh.geometry = this.geo; }
-    this.cap = cap;
-    const m = new THREE.InstancedMesh(this.geo, this.mat, cap);
-    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.count = 0; m.frustumCulled = false;
-    m.castShadow = this.casts; m.receiveShadow = true;
-    m.matrixAutoUpdate = false;
-    this.scene.add(m); this.mesh = m;
-  }
-  add(matrix: THREE.Matrix4, r: number, g: number, b: number) {
-    if (!this.mesh) this.make(96);
-    if (this.count >= this.cap) {
-      const old = this.mesh!;
-      const oldMat = new Float32Array(old.instanceMatrix.array as Float32Array);
-      const oldCol = new Float32Array(old.instanceColor!.array as Float32Array);
-      const oldCount = this.count, oldCap = this.cap;
-      this.make(this.cap * 2);
-      (this.mesh!.instanceMatrix.array as Float32Array).set(oldMat.subarray(0, oldCap * 16));
-      (this.mesh!.instanceColor!.array as Float32Array).set(oldCol.subarray(0, oldCount * 3));
-    }
-    const m = this.mesh!;
-    const arr = m.instanceMatrix.array as Float32Array;
-    matrix.toArray(arr, this.count * 16);
-    const col = m.instanceColor!.array as Float32Array;
-    col[this.count * 3] = r; col[this.count * 3 + 1] = g; col[this.count * 3 + 2] = b;
-    this.count++;
-  }
-  finalize() {
-    const m = this.mesh;
-    if (!m) return;
-    m.count = this.count;
-    m.visible = this.count > 0;
-    if (this.count > 0) {
-      m.instanceMatrix.needsUpdate = true;
-      (m.instanceColor as THREE.InstancedBufferAttribute).needsUpdate = true;
-    }
-  }
-  begin() { this.count = 0; }
-}
-
-export class ThreeRenderer implements RenderAPI {
+export class ThreeRenderer {
   canvas: HTMLCanvasElement;
   width = 1; height = 1; dpr = 1;
   stage = '';
-  externalSkins = true;
   scene = new THREE.Scene();
   arena!: Stage3D;
   camera = new THREE.PerspectiveCamera(44, 1, 0.08, 460);
@@ -186,29 +126,9 @@ export class ThreeRenderer implements RenderAPI {
   private sun!: THREE.DirectionalLight;
   private rimA!: THREE.DirectionalLight;
   private dynLights: THREE.PointLight[] = [];
-  private buckets = new Map<string, Bucket>();
-  private geos: Record<Kind, THREE.BufferGeometry>;
-  private mats: Record<MatKind, THREE.Material> = {} as Record<MatKind, THREE.Material>;
-  private ribbons: RibbonSpec[] = [];
-  private ribbonGeo!: THREE.BufferGeometry;
-  private ribbonPos!: Float32Array;
-  private ribbonCol!: Float32Array;
-  private ribbonCap = 0;
-  private particleGeo!: THREE.InstancedBufferGeometry;
-  private particlePos!: THREE.InstancedBufferAttribute;
-  private particleCol!: THREE.InstancedBufferAttribute;
-  private tmpM = new THREE.Matrix4();
-  private tmpP = new THREE.Vector3();
-  private tmpQ = new THREE.Quaternion();
-  private tmpS = new THREE.Vector3();
-  private tmpQ2 = new THREE.Quaternion();
-  private tmpDir = new THREE.Vector3();
-  private up = new THREE.Vector3(0, 1, 0);
   private sunVec = new THREE.Vector3();
-  private ribbonMesh: THREE.Mesh | null = null;
-  private particleMesh: THREE.Mesh | null = null;
   private rain!: THREE.LineSegments;
-  private lowPower: boolean;
+  readonly lowPower: boolean;
   private rainDrops = 1600;
   /** Effect cost tier: 0 = full, 1 = light, 2 = lightest. Render resolution never changes. */
   private quality = -1;
@@ -226,20 +146,6 @@ export class ThreeRenderer implements RenderAPI {
     this.webgl.shadowMap.enabled = true;
     this.webgl.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    // ---- geometries
-    this.geos = {
-      cube: new THREE.BoxGeometry(1, 1, 1),
-      sphere: new THREE.SphereGeometry(0.5, 20, 14),
-      capsule: new THREE.CapsuleGeometry(0.25, 0.5, 5, 12),
-      cone: new THREE.ConeGeometry(0.5, 1, 16),
-    };
-
-    // ---- materials for instanced FX geometry and debris
-    this.mats.emissive = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    for (const name of Object.keys(MAT_DEFS) as MatName[]) {
-      const d = MAT_DEFS[name];
-      this.mats[name] = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: d.metal, roughness: d.rough });
-    }
     this.arena = new Stage3D(this.webgl, this.lowPower);
     this.scene.add(this.arena.group);
 
@@ -259,39 +165,6 @@ export class ThreeRenderer implements RenderAPI {
       l.position.set(0, 2, 2);
       this.scene.add(l); this.dynLights.push(l);
     }
-
-    // ---- camera-facing particle quads
-    const pg = new THREE.InstancedBufferGeometry();
-    pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3));
-    pg.setIndex([0, 1, 2, 2, 1, 3]);
-    this.particlePos = new THREE.InstancedBufferAttribute(new Float32Array(PARTICLE_MAX * 4), 4); this.particlePos.setUsage(THREE.DynamicDrawUsage);
-    this.particleCol = new THREE.InstancedBufferAttribute(new Float32Array(PARTICLE_MAX * 4), 4); this.particleCol.setUsage(THREE.DynamicDrawUsage);
-    pg.setAttribute('aPosSize', this.particlePos); pg.setAttribute('aColor', this.particleCol);
-    pg.instanceCount = 0;
-    this.particleGeo = pg;
-    const particleMat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, depthTest: true,
-      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
-      uniforms: { uCamR: { value: new THREE.Vector3(1, 0, 0) }, uCamU: { value: new THREE.Vector3(0, 1, 0) } },
-      vertexShader: `attribute vec4 aPosSize; attribute vec4 aColor; uniform vec3 uCamR, uCamU; varying vec2 vUv; varying vec4 vColor;
-        void main(){ vUv = position.xy; vec3 wp = aPosSize.xyz + (uCamR * position.x + uCamU * position.y) * aPosSize.w; vColor = aColor; gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0); }`,
-      fragmentShader: `varying vec2 vUv; varying vec4 vColor; void main(){ float r = length(vUv); if (r > 1.0) discard; float soft = smoothstep(1.0, 0.15, r); float core = smoothstep(0.55, 0.0, r); gl_FragColor = vec4(vColor.rgb * (soft * 0.6 + core * 0.9), vColor.a * soft); }`,
-    });
-    this.particleMesh = new THREE.Mesh(pg, particleMat);
-    this.particleMesh.frustumCulled = false; this.particleMesh.renderOrder = 20;
-    this.scene.add(this.particleMesh);
-
-    // ---- ribbons
-    this.ribbonGeo = new THREE.BufferGeometry();
-    this.ribbonMesh = new THREE.Mesh(this.ribbonGeo, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
-      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
-      vertexShader: `attribute vec4 aColor; varying vec4 vColor; void main(){ vColor = aColor; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `varying vec4 vColor; void main(){ gl_FragColor = vColor; }`,
-    }));
-    this.ribbonMesh.frustumCulled = false; this.ribbonMesh.renderOrder = 21;
-    this.ribbonMesh.visible = false;
-    this.scene.add(this.ribbonMesh);
 
     // ---- rain streak lines (always around the camera)
     const DROPS = this.lowPower ? 900 : 1600;
@@ -373,110 +246,7 @@ export class ThreeRenderer implements RenderAPI {
     this.applyQualitySizes();
   }
 
-  private bucket(kind: Kind, matKind: MatKind): Bucket {
-    const key = kind + ':' + matKind;
-    let b = this.buckets.get(key);
-    if (!b) {
-      const casts = matKind !== 'emissive' && !(matKind === 'glass');
-      b = new Bucket(this.scene, this.geos[kind], this.mats[matKind], casts);
-      this.buckets.set(key, b);
-    }
-    return b;
-  }
-
-  private addInst(kind: Kind, o: InstOpts, pos: THREE.Vector3, quat: THREE.Quaternion, scl: THREE.Vector3) {
-    const gloss = o.gloss ?? 0.25;
-    let mk: MatKind;
-    if (o.matId === 1) mk = 'emissive';
-    else if (o.mat) mk = o.mat;
-    else mk = gloss >= 0.68 ? 'metal' : gloss >= 0.34 ? 'paint' : 'concrete';
-    this.tmpM.compose(pos, quat, scl);
-    let r = o.color[0], g = o.color[1], b = o.color[2];
-    if (mk === 'emissive') { const k = o.intensity ?? 1; r *= k; g *= k; b *= k; }
-    this.bucket(kind, mk).add(this.tmpM, r, g, b);
-  }
-  begin() {
-    for (const b of this.buckets.values()) b.begin();
-    this.ribbons.length = 0;
-  }
-  setSkin(_key: string, _data: SkinData) { /* fighters are real models, see characters.ts */ }
-  drawSkin(_key: string, _bones: Float32Array) { /* no-op */ }
-  cube(pos: Vec3, scale: Vec3, o: InstOpts) {
-    this.tmpP.set(pos[0], pos[1], pos[2]); this.tmpS.set(scale[0], scale[1], scale[2]);
-    if (o.rot) this.tmpQ.setFromEuler(new THREE.Euler(o.rot[0], o.rot[1], o.rot[2])); else this.tmpQ.identity();
-    this.addInst('cube', o, this.tmpP, this.tmpQ, this.tmpS);
-  }
-  sphere(pos: Vec3, diam: number | Vec3, o: InstOpts) {
-    this.tmpP.set(pos[0], pos[1], pos[2]);
-    if (typeof diam === 'number') this.tmpS.set(diam, diam, diam); else this.tmpS.set(diam[0], diam[1], diam[2]);
-    if (o.rot) this.tmpQ.setFromEuler(new THREE.Euler(o.rot[0], o.rot[1], o.rot[2])); else this.tmpQ.identity();
-    this.addInst('sphere', o, this.tmpP, this.tmpQ, this.tmpS);
-  }
-  capsule(a: Vec3, b: Vec3, r: number, o: InstOpts, r2?: number) {
-    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
-    const len = Math.max(1e-4, Math.hypot(dx, dy, dz));
-    this.tmpDir.set(dx / len, dy / len, dz / len);
-    this.tmpQ.setFromUnitVectors(this.up, this.tmpDir);
-    this.tmpP.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
-    this.tmpS.set(r * 4, len, (r2 ?? r) * 4);
-    this.addInst('capsule', o, this.tmpP, this.tmpQ, this.tmpS);
-  }
-  cone(base: Vec3, tip: Vec3, r: number, o: InstOpts) {
-    const dx = tip[0] - base[0], dy = tip[1] - base[1], dz = tip[2] - base[2];
-    const len = Math.max(1e-4, Math.hypot(dx, dy, dz));
-    this.tmpDir.set(dx / len, dy / len, dz / len);
-    this.tmpQ.setFromUnitVectors(this.up, this.tmpDir);
-    this.tmpP.set((base[0] + tip[0]) / 2, (base[1] + tip[1]) / 2, (base[2] + tip[2]) / 2);
-    this.tmpS.set(r * 2, len, r * 2);
-    this.addInst('cone', o, this.tmpP, this.tmpQ, this.tmpS);
-  }
-  ribbon(spec: RibbonSpec) { if (spec.pts.length >= 2) this.ribbons.push(spec); }
-
-  private buildRibbonData(camPos: Vec3): number {
-    const out: number[] = [];
-    for (const rb of this.ribbons) {
-      const pts = rb.pts, n = pts.length;
-      const sides: [number, number, number][] = [];
-      for (let i = 0; i < n; i++) {
-        const p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n - 1, i + 1)];
-        const tx = p1[0] - p0[0], ty = p1[1] - p0[1], tz = p1[2] - p0[2];
-        const vx = pts[i][0] - camPos[0], vy = pts[i][1] - camPos[1], vz = pts[i][2] - camPos[2];
-        let sx = ty * vz - tz * vy, sy = tz * vx - tx * vz, sz = tx * vy - ty * vx;
-        const sl = Math.hypot(sx, sy, sz) || 1;
-        sx /= sl; sy /= sl; sz /= sl;
-        sides.push([sx, sy, sz]);
-      }
-      const vert = (i: number, sign: number): number[] => {
-        const w = (rb.widths[i] ?? 0.1) * 0.5, p = pts[i], s = sides[i];
-        const c = rb.colors[i] ?? [1, 1, 1, 1];
-        const a = Math.max(0, Math.min(1, c[3]));
-        return [p[0] + s[0] * w * sign, p[1] + s[1] * w * sign, p[2] + s[2] * w * sign, c[0] * a, c[1] * a, c[2] * a, rb.additive ? 0 : a];
-      };
-      for (let i = 0; i < n - 1; i++) {
-        const a = vert(i, -1), b = vert(i, 1), c = vert(i + 1, 1), d = vert(i + 1, -1);
-        out.push(...a, ...b, ...c, ...a, ...c, ...d);
-      }
-    }
-    const verts = out.length / 7;
-    if (!verts) return 0;
-    if (verts > this.ribbonCap) {
-      this.ribbonCap = Math.max(verts, 6000);
-      this.ribbonPos = new Float32Array(this.ribbonCap * 3);
-      this.ribbonCol = new Float32Array(this.ribbonCap * 4);
-      this.ribbonGeo.setAttribute('position', new THREE.BufferAttribute(this.ribbonPos, 3).setUsage(THREE.DynamicDrawUsage));
-      this.ribbonGeo.setAttribute('aColor', new THREE.BufferAttribute(this.ribbonCol, 4).setUsage(THREE.DynamicDrawUsage));
-    }
-    for (let i = 0; i < verts; i++) {
-      this.ribbonPos[i * 3] = out[i * 7]; this.ribbonPos[i * 3 + 1] = out[i * 7 + 1]; this.ribbonPos[i * 3 + 2] = out[i * 7 + 2];
-      this.ribbonCol[i * 4] = out[i * 7 + 3]; this.ribbonCol[i * 4 + 1] = out[i * 7 + 4]; this.ribbonCol[i * 4 + 2] = out[i * 7 + 5]; this.ribbonCol[i * 4 + 3] = out[i * 7 + 6];
-    }
-    this.ribbonGeo.setDrawRange(0, verts);
-    (this.ribbonGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-    (this.ribbonGeo.getAttribute('aColor') as THREE.BufferAttribute).needsUpdate = true;
-    return verts;
-  }
-
-  render(env: FrameEnv, particles: Float32Array, particleCount: number) {
+  render(env: FrameEnv) {
     const cam = env.camera;
     this.lastT = env.time;
     // camera
@@ -543,32 +313,6 @@ export class ThreeRenderer implements RenderAPI {
     gr.uSat.value = 1.04 - env.finalBlow * 0.35;
     gr.uContrast.value = 1.03 + env.finalBlow * 0.05;
     gr.uVignette.value = 0.42 + env.finalBlow * 0.2;
-
-    // finalize instance buckets
-    for (const b of this.buckets.values()) { if (allowEnv) b.finalize(); else { b.count = 0; b.finalize(); } }
-
-    // particles
-    if (this.particleMesh) {
-      const n = Math.min(particleCount, PARTICLE_MAX);
-      if (n > 0) {
-        const pa = this.particlePos.array as Float32Array, ca = this.particleCol.array as Float32Array;
-        for (let i = 0; i < n; i++) {
-          const s = i * 8, d = i * 4;
-          pa[d] = particles[s]; pa[d + 1] = particles[s + 1]; pa[d + 2] = particles[s + 2]; pa[d + 3] = particles[s + 3];
-          ca[d] = particles[s + 4]; ca[d + 1] = particles[s + 5]; ca[d + 2] = particles[s + 6]; ca[d + 3] = particles[s + 7];
-        }
-        this.particlePos.needsUpdate = true; this.particleCol.needsUpdate = true;
-        this.particleGeo.instanceCount = n;
-        const e = this.camera.matrixWorld.elements;
-        const u = (this.particleMesh.material as THREE.ShaderMaterial).uniforms;
-        u.uCamR.value.set(e[0], e[1], e[2]); u.uCamU.value.set(e[4], e[5], e[6]);
-        this.particleMesh.visible = true;
-      } else this.particleMesh.visible = false;
-    }
-    if (this.ribbonMesh) {
-      const v = this.buildRibbonData(cam.pos);
-      this.ribbonMesh.visible = v > 0;
-    }
 
     if (allowEnv) this.arena.renderMirror(this.scene, this.camera, [this.rain, this.arena.group]);
     this.composer.render();
