@@ -3,6 +3,7 @@ import { MatchState, BREAK_COST, awakenMaxTicks, dashCooldown } from './sim';
 import { CharId, CHAR_DESCS, CHAR_NAMES, CHAR_STATS, CHAR_TAGS, MOVES, moveTotal } from './game/moves';
 import { audio } from './audio';
 import type { BattleOpts } from './bg/hud';
+import { TRACKS } from './music';
 
 export interface UIActions {
   onStartAI(p1: number, p2: number): void;
@@ -15,7 +16,7 @@ export interface UIActions {
   onMenu(): void;
   onToggleSound(): void;
   onToggleRain(): void;
-  onNextBeat(): void;
+  onPickBeat(track: number): void;
   onToggleArena(): void;
   onStartRoam(p1: number): void;
   onStartBattle(o: BattleOpts): void;
@@ -47,8 +48,16 @@ const TEMPLATE = `
     <div class="mm-opts"><label>Bots <select id="mm-bots"><option>1</option><option>3</option><option selected>5</option><option>7</option></select></label><label>Skill <select id="mm-level"><option value="0">Easy</option><option value="1" selected>Normal</option><option value="2">Brutal</option></select></label><label>Time <select id="mm-time"><option value="3">3 min</option><option value="5" selected>5 min</option><option value="8">8 min</option></select></label><label>Crane <select id="mm-haz"><option value="1" selected>On</option><option value="0">Off</option></select></label></div>
     <nav class="mm-more" aria-label="Other ways to play"><button id="btn-practice" data-sfx="confirm">Practice</button><button id="btn-ai" data-sfx="confirm">One on one</button><button id="btn-local" data-sfx="confirm">Two players</button><button id="btn-online" data-sfx="confirm">Online</button><button id="btn-roam" data-sfx="confirm">Walk the plaza</button></nav>
   </div>
-  <div class="mm-foot"><button id="menu-beat" title="Next beat"></button><button id="menu-rain"></button><button id="menu-arena"></button><button id="menu-sound">Sound: on</button></div>
+  <div class="mm-foot"><button id="menu-beat" title="Open the soundtrack"></button><button id="menu-rain"></button><button id="menu-arena"></button><button id="menu-sound">Sound: on</button></div>
 </section>
+
+<!-- ============ SOUNDTRACK ============ -->
+<div class="overlay hidden" id="ost-panel">
+  <div class="panel ost" role="dialog" aria-modal="true" aria-labelledby="ost-title">
+    <div class="panel-head"><h2 id="ost-title">Soundtrack</h2><button class="panel-close" id="ost-close" aria-label="Close soundtrack">${CLOSE_ICON}<span class="esc">ESC</span> Close</button></div>
+    <ol class="ost-list" id="ost-list">${TRACKS.map((t, i) => `<li><button data-t="${i}" aria-pressed="false"><b>${t.name}</b><span>${t.by}</span><i>${t.style}</i></button></li>`).join('')}</ol>
+  </div>
+</div>
 
 <!-- ============ ONLINE PANEL ============ -->
 <div class="overlay hidden" id="online-panel">
@@ -307,7 +316,8 @@ export class UI {
     this.codeInput.addEventListener('input', () => { this.codeInput.value = this.codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); });
     this.$('btn-copy-code').addEventListener('click', () => this.copyCode());
     this.$('hud-sound').addEventListener('click', () => this.actions.onToggleSound());
-    this.$('menu-rain').addEventListener('click', () => this.actions.onToggleRain()); this.$('menu-beat').addEventListener('click', () => this.actions.onNextBeat());
+    this.$('menu-rain').addEventListener('click', () => this.actions.onToggleRain()); this.$('menu-beat').addEventListener('click', () => this.openOst()); this.$('ost-close').addEventListener('click', () => this.closeOst());
+    this.$('ost-panel').addEventListener('click', (e) => { const el = e.target as HTMLElement, b = el.closest<HTMLElement>('[data-t]'); if (b) this.actions.onPickBeat(+b.dataset.t!); else if (el.id === 'ost-panel') this.closeOst(); });
     this.$('menu-sound').addEventListener('click', () => this.actions.onToggleSound());
     this.$('hud-exit').addEventListener('click', () => this.actions.onMenu());
     this.$('btn-rematch').addEventListener('click', () => this.actions.onRematch());
@@ -325,7 +335,10 @@ export class UI {
     if (!quiet) this.actions.onPreview(c, this.selectPick[1]);
   }
   setRain(on: boolean) { this.$('menu-rain').textContent = on ? 'Rain: on' : 'Rain: off'; }
-  setBeat(name: string) { this.$('menu-beat').textContent = 'Beat: ' + name; }
+  setBeat(track: number) { this.$('menu-beat').textContent = 'Soundtrack: ' + TRACKS[track].name; for (const b of this.$('ost-list').querySelectorAll<HTMLElement>('[data-t]')) b.setAttribute('aria-pressed', String(+b.dataset.t! === track)); }
+  ostOpen = false;
+  openOst() { this.ostOpen = true; this.$('ost-panel').classList.remove('hidden'); this.$('ost-list').querySelector<HTMLElement>('[aria-pressed="true"]')?.focus(); }
+  closeOst() { if (!this.ostOpen) return; this.ostOpen = false; this.$('ost-panel').classList.add('hidden'); this.$('menu-beat').focus(); }
   setArenaLabel(variant: string) {
     const el = this.$('menu-arena');
     const label = 'Duel stage: ' + variant;
