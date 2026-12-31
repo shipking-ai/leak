@@ -39,7 +39,7 @@ export type SoundEvent =
 export interface PlayOptions {
   power?: number;
   pan?: number;
-  char?: 'rook' | 'cable' | 'blastforge' | 'cipher';
+  char?: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking';
 }
 
 type AnyAudioContext = AudioContext;
@@ -839,7 +839,7 @@ export class AudioEngine {
   }
 
   /** Rook hits are darker and tighter; Cable hits are snappier with live sparks. */
-  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | 'cipher' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
+  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
     if (char === 'rook') {
       const mul = size === 'light' ? 0.4 : size === 'medium' ? 0.7 : 1;
       this.tone(v, t, 'triangle', 76, 46, 0.24 * mul + 0.08, { gain: 0.2 * amp * mul, attack: 0.01 });
@@ -855,6 +855,12 @@ export class AudioEngine {
       this.noise(v, t + 0.003, 0.16, { type: 'bandpass', f0: 720, f1: 240, q: 0.9, gain: 0.24 * amp * mul, attack: 0.01 });
       const count = size === 'light' ? 2 : size === 'medium' ? 4 : 7;
       this.crackle(v, t + 0.01, size === 'light' ? 0.06 : 0.12, count, 0.11 * amp);
+    } else if (char === 'bloodking') {
+      // Mailed fist: a low thud, plate ringing off it, something wet underneath.
+      const mul = size === 'light' ? 0.45 : size === 'medium' ? 0.75 : 1;
+      this.tone(v, t, 'sine', 84, 36, 0.26 * mul + 0.08, { gain: 0.28 * amp * mul, attack: 0.006 });
+      this.noise(v, t + 0.012, 0.13, { type: 'lowpass', f0: 1500, f1: 260, q: 3.2, gain: 0.2 * amp * mul, attack: 0.012 });
+      this.metalRing(v, t, [610, 1130], 0.1 + 0.1 * mul, 0.035 * amp * mul);
     } else if (char === 'cipher') {
       // Glassy crack and a short digital chirp so CIPHER hits read sharp and synthetic.
       const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;

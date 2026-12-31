@@ -9,7 +9,7 @@ import { clamp } from './game/anim';
 import type { UI } from './ui';
 
 const v = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z), UP = v(0, 1);
-export const audChar = (c: CharId) => (['rook', 'cable', 'blastforge', 'cipher'] as const)[c];
+export const audChar = (c: CharId) => (['rook', 'cable', 'blastforge', 'cipher', 'bloodking'] as const)[c];
 /** Hit weight per move: drives effects, camera and sound together. */
 const WEIGHT = { light1: 0.12, light2: 0.35, light3: 0.8, heavy: 1.25, launcher: 1, throw: 0.95, air: 0.55 } as const;
 

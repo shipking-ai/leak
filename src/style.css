@@ -269,7 +269,7 @@ kbd {
 .select-col h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-family: var(--mono); font-size: 14.175px; font-weight: 700; letter-spacing: 0; color: var(--dim); }
 .select-col h3::before { content: ''; width: 8px; height: 8px; background: var(--cy); flex: 0 0 auto; }
 .select-col + .select-col h3::before { background: var(--pink); }
-.pick-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.pick-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; }
 .pick-btn {
   pointer-events: auto; min-height: 54px; padding: 0 4px; min-width: 0;
   font-family: var(--mono); font-size: 14.175px; font-weight: 800; letter-spacing: 0; white-space: nowrap; text-transform: none;
@@ -1000,3 +1000,9 @@ kbd {
 .btn.primary, .btn.cyan { background: var(--pink) !important; color: #fff !important; box-shadow: none !important; } .pick-btn.on { background: var(--cream) !important; color: var(--ink) !important; border-color: var(--cream) !important; box-shadow: none !important; }
 .stat-bar i { background: var(--cream) !important; }
 @media (pointer: coarse) { .hotbar { display: none !important; } }
+
+/* Blood King */
+.pick-btn[data-char="4"], .pick-btn[data-ochar="4"] { --c0: #e0432a; }
+.pick-info.c4 { --accent: #e0432a; }
+.fpanel.p1.char4 .hp-track { border-left-color: #e0432a; }
+.fpanel.p2.char4 .hp-track { border-right-color: #6f7dff; }

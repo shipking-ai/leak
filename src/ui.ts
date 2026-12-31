@@ -56,7 +56,7 @@ const TEMPLATE = `
       <button class="panel-close" id="online-close" aria-label="Close online panel">${CLOSE_ICON}<span class="esc">ESC</span> Close</button>
     </div>
     <p class="lede">Pick your fighter, then open a room or enter a friend's code. The server runs the match. Host plays as Player 1; the player who joins is Player 2.</p>
-    <div class="online-pick"><span>Your fighter</span><div class="pick-row" id="online-pick-row"><button class="pick-btn on" data-ochar="0">ROOK</button><button class="pick-btn" data-ochar="1">CABLE</button><button class="pick-btn" data-ochar="2">BLASTFORGE</button><button class="pick-btn" data-ochar="3">CIPHER</button></div></div>
+    <div class="online-pick"><span>Your fighter</span><div class="pick-row" id="online-pick-row">${CHAR_NAMES.map((n, i) => `<button class="pick-btn${i ? '' : ' on'}" data-ochar="${i}">${n}</button>`).join('')}</div></div>
     <div class="online-grid">
       <div class="online-box">
         <h3>Create room</h3>
@@ -90,12 +90,12 @@ const TEMPLATE = `
     <div class="select-cols">
       <div class="select-col" id="sel-col-0">
         <h3 id="sel-title-0">Your fighter</h3>
-        <div class="pick-row" id="sel-row-0"><button class="pick-btn on" data-side="0" data-char="0">ROOK</button><button class="pick-btn" data-side="0" data-char="1">CABLE</button><button class="pick-btn" data-side="0" data-char="2">BLASTFORGE</button><button class="pick-btn" data-side="0" data-char="3">CIPHER</button></div>
+        <div class="pick-row" id="sel-row-0">${CHAR_NAMES.map((n, i) => `<button class="pick-btn${i === 0 ? ' on' : ''}" data-side="0" data-char="${i}">${n}</button>`).join('')}</div>
         <div class="pick-info" id="sel-info-0"></div>
       </div>
       <div class="select-col" id="sel-col-1">
         <h3 id="sel-title-1">AI opponent</h3>
-        <div class="pick-row" id="sel-row-1"><button class="pick-btn" data-side="1" data-char="0">ROOK</button><button class="pick-btn on" data-side="1" data-char="1">CABLE</button><button class="pick-btn" data-side="1" data-char="2">BLASTFORGE</button><button class="pick-btn" data-side="1" data-char="3">CIPHER</button></div>
+        <div class="pick-row" id="sel-row-1">${CHAR_NAMES.map((n, i) => `<button class="pick-btn${i === 1 ? ' on' : ''}" data-side="1" data-char="${i}">${n}</button>`).join('')}</div>
         <div class="pick-info" id="sel-info-1"></div>
       </div>
     </div>
@@ -658,10 +658,11 @@ export class UI {
     this.last.chars = key;
     this.$('name-p1').textContent = CHAR_NAMES[c1] ?? 'ROOK'; this.$('tag-p1').textContent = CHAR_TAGS[c1] ?? CHAR_TAGS[0];
     this.$('name-p2').textContent = CHAR_NAMES[c2] ?? 'CABLE';
-    this.$('tag-p2').textContent = c2 === 2 ? 'Blue furnace' : c2 === 3 ? 'Magenta glass' : (CHAR_TAGS[c2] ?? CHAR_TAGS[1]);
+    this.$('tag-p2').textContent = c2 === 2 ? 'Blue furnace' : c2 === 3 ? 'Magenta glass' : c2 === 4 ? 'Cold blood' : (CHAR_TAGS[c2] ?? CHAR_TAGS[1]);
     const p1 = this.$('hud-p1'), p2 = this.$('hud-p2');
     p1.classList.toggle('char2', c1 === 2);
     p2.classList.toggle('char2', c2 === 2);
+    p1.classList.toggle('char4', c1 === 4); p2.classList.toggle('char4', c2 === 4);
     p1.classList.toggle('char3', c1 === 3);
     p2.classList.toggle('char3', c2 === 3);
     p2.classList.toggle('forge-blue', c2 === 2);
