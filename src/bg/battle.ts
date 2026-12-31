@@ -41,9 +41,9 @@ export class Battle {
     this.world = createWorld([{ char: o.char, name: 'You', bot: false }, ...chars.map((char, i) => ({ char, name: o.training ? 'Dummy' : names[i], bot: !o.training, level: o.level }))], (Date.now() & 0xffffff) | 1, { minutes: o.minutes, training: o.training, hazards: o.hazards && !o.training });
     this.view.me = 0; this.view.setup(this.world); this.roof.group.visible = true; this.acc = 0; this.paused = false; this.locked = -1; this.slow = 0; this.intro = 1; this.tap = {}; this.keys.clear(); this.stick = { x: 0, y: 0 };
     this.orbit.setLimits(2.6, 9, -0.25, 1.15); const f = this.world.f[0]; this.orbit.reset(Math.PI / 2 - f.yaw, 0.24, 5); this.camPos = [f.x * 2.4, 9, f.z * 2.4]; this.camTar = [0, 1.5, 0];
-    this.hud.show(this.world, o); audio.play('round_start', { power: 0.9 }); audio.setMusic(true);
+    this.hud.show(this.world, o); audio.play('round_start', { power: 0.9 });
   }
-  stop() { if (!this.world) return; audio.setMusic(false); this.world = null; this.view.clear(); this.roof.group.visible = false; this.hud.hide(); this.fx.reset(); if (document.pointerLockElement) document.exitPointerLock(); }
+  stop() { if (!this.world) return; audio.music.duck(false); this.world = null; this.view.clear(); this.roof.group.visible = false; this.hud.hide(); this.fx.reset(); if (document.pointerLockElement) document.exitPointerLock(); }
   pause(on: boolean) { if (!this.world || this.world.over) return; this.paused = on; this.hud.setPaused(on); if (on && document.pointerLockElement) { this.wasLocked = false; document.exitPointerLock(); } this.keys.clear(); this.held.block = this.held.atk = false; }
 
   // ------------------------------------------------------------------ controls
@@ -69,7 +69,7 @@ export class Battle {
 
   // ------------------------------------------------------------------ frame
   update(dt: number) {
-    const w = this.world; if (!w) return; const p = this.pad(dt), me = w.f[0]; if (this.paused) { audio.duck(true); this.view.update(w, 0, 1); return; }
+    const w = this.world; if (!w) return; const p = this.pad(dt), me = w.f[0]; if (this.paused) { audio.music.duck(true); this.view.update(w, 0, 1); return; }
     this.slow = Math.max(0, this.slow - dt); this.intro = Math.max(0, this.intro - dt * 0.75); const rate = w.over ? (w.over < 80 ? 0.3 : 1) : this.slow > 0 ? 0.28 : 1;
     this.acc = Math.min(this.acc + dt * rate, 0.1); this.view.ear.set(me.x, me.y, me.z);
     while (this.acc >= 1 / 60) {
@@ -78,7 +78,7 @@ export class Battle {
       for (const e of ev) { if (e.k === 'ko' && e.a === 0 && !w.over) this.slow = 0.32; if (e.k === 'over') { this.slow = 0; if (document.pointerLockElement) { this.wasLocked = false; document.exitPointerLock(); } } if (e.k === 'super' && e.id === 0) this.slow = 0.18; if (e.k === 'spawn' && e.id === 0) this.orbit.yaw = Math.PI / 2 - me.yaw; }
     }
     this.view.update(w, dt * rate, this.acc * 60); this.camera(dt); this.hud.frame(w, dt, this.locked >= 0 ? w.f[this.locked] : null, (x, y, z) => this.project(x, y, z));
-    let heat = 0; for (const f of w.f) if (f !== me && alive(f) && Math.hypot(f.x - me.x, f.z - me.z) < 7) heat += 0.16; audio.setIntensity(clamp(0.25 + heat + (me.ult > 0 ? 0.35 : 0) + (!w.training && w.left < 3600 ? 0.3 : 0), 0, 1)); audio.duck(this.paused || w.over > 0);
+    let heat = 0; for (const f of w.f) if (f !== me && alive(f) && Math.hypot(f.x - me.x, f.z - me.z) < 7) heat += 0.16; audio.setIntensity(clamp(0.25 + heat + (me.ult > 0 ? 0.35 : 0) + (!w.training && w.left < 3600 ? 0.3 : 0), 0, 1)); audio.music.duck(this.paused || w.over > 0);
   }
   private dummy(i: number): Inp { const w = this.world!, f = w.f[i], g = this.hud.dummy; if (f.hp < 30 && f.st === 'free') f.hp = 100; return { ...idle(f.yaw), block: g === 'guard', atk: g === 'attack' && Math.hypot(w.f[0].x - f.x, w.f[0].z - f.z) < 2.2 && w.tick % 40 === 0, aim: Math.atan2(w.f[0].x - f.x, w.f[0].z - f.z) }; }
   private _p = new THREE.Vector3();

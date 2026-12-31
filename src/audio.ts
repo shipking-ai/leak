@@ -7,6 +7,8 @@
  * game code: audio.registerSample('hit_heavy', '/sounds/hit_heavy.webm').
  */
 
+import { Music } from './music';
+
 export type SoundEvent =
   | 'hit_light'
   | 'hit_medium'
@@ -182,7 +184,7 @@ export class AudioEngine {
         if (!this.graphReady) this.buildGraph();
         this.startIntensityLayer();
         if (this.wantAmbience) this.startAmbience();
-        if (this.musicOn) this.startMusic();
+        if (this.dryBus) this.music.attach(this.ctx, this.dryBus);
         void this.loadPendingSamples();
       }
     } catch {
@@ -965,42 +967,16 @@ export class AudioEngine {
     if (ctx && this.intensityGain) {
       const t = ctx.currentTime;
       this.intensityGain.gain.cancelScheduledValues(t);
-      this.intensityGain.gain.setTargetAtTime(this.intensity * 0.075, t, 0.25);
+      this.intensityGain.gain.setTargetAtTime(this.music.playing ? 0 : this.intensity * 0.075, t, 0.25);
     }
   }
 
   // ----------------------------------------------------------------------- music
 
-  private musicOn = false; private musicVol = 0.6; private musicGain: GainNode | null = null; private musicFilter: BiquadFilterNode | null = null; private musicTimer = 0; private step = 0; private nextAt = 0; private ducked = false;
-  /** The fight track: a 96 bpm break with a bass line, scheduled a little ahead of the clock. Fights bring in more of the kit. */
-  setMusic(on: boolean): void { this.musicOn = on; if (on) this.startMusic(); else this.stopMusic(); }
-  setMusicVolume(v: number): void { this.musicVol = clamp(v, 0, 1); this.musicLevel(); }
-  /** Pull the track behind a wall while the game is paused or finished. */
-  duck(on: boolean): void { if (on === this.ducked) return; this.ducked = on; const c = this.ctx; if (c && this.musicFilter) this.musicFilter.frequency.setTargetAtTime(on ? 320 : 15000, c.currentTime, 0.12); this.musicLevel(); }
-  private musicLevel(): void { const c = this.ctx; if (c && this.musicGain) this.musicGain.gain.setTargetAtTime(this.musicVol * (this.ducked ? 0.3 : 0.5), c.currentTime, 0.1); }
-  private startMusic(): void {
-    const c = this.ctx; if (!c || !this.graphReady || !this.dryBus || this.musicGain || c.state !== 'running') return;
-    const g = c.createGain(), f = c.createBiquadFilter(); g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = this.ducked ? 320 : 15000; f.connect(g); g.connect(this.dryBus); this.musicGain = g; this.musicFilter = f; this.musicLevel(); this.step = 0; this.nextAt = c.currentTime + 0.1; this.musicTimer = window.setInterval(() => this.pump(), 60);
-  }
-  private stopMusic(): void { window.clearInterval(this.musicTimer); const c = this.ctx, g = this.musicGain, f = this.musicFilter; this.musicGain = this.musicFilter = null; if (!c || !g) return; g.gain.cancelScheduledValues(c.currentTime); g.gain.setTargetAtTime(0, c.currentTime, 0.15); window.setTimeout(() => { g.disconnect(); f?.disconnect(); }, 900); }
-  private pump(): void {
-    const c = this.ctx; if (!c || !this.musicGain) return; if (this.nextAt < c.currentTime - 0.2) this.nextAt = c.currentTime + 0.05; // the tab was asleep
-    while (this.nextAt < c.currentTime + 0.18) { this.beat(this.step, this.nextAt); const s = 60 / 96 / 4; this.nextAt += this.step % 2 ? s * 0.84 : s * 1.16; this.step++; }
-  }
-  private beat(n: number, t: number): void {
-    const s = n % 16, bar = Math.floor(n / 16), h = this.intensity, turn = bar % 4 === 3, root = [43.65, 43.65, 51.91, 38.89][Math.floor(bar / 2) % 4];
-    if (s === 0 || s === 10 || (s === 7 && bar % 2) || (turn && s === 13)) { this.mTone('sine', 128, 44, t, 0.3, 0.95); this.mNoise('lowpass', 1800, t, 0.014, 0.35); }
-    if (s === 4 || s === 12 || (turn && s === 15)) { const a = s === 15 ? 0.3 : 0.62; this.mNoise('bandpass', 1750, t, 0.17, a); this.mTone('triangle', 220, 150, t, 0.1, a * 0.55); }
-    if (s % 2 === 0 || h > 0.62) this.mNoise('highpass', 7600, t, s === 14 ? 0.15 : 0.035, (s % 4 === 2 ? 0.2 : 0.11) * (0.5 + h * 0.6));
-    const line: Record<number, number> = { 0: 1, 3: 1, 6: 1.189, 8: 1, 11: turn ? 1.335 : 0.891, 14: 1.498 }; if (line[s] && (bar > 0 || s === 0)) { this.mTone('sawtooth', root * line[s], root * line[s], t, s === 0 ? 0.34 : 0.17, 0.34, 210 + h * 380); this.mTone('sine', root * line[s], root * line[s], t, 0.24, 0.4); }
-    if (h > 0.42 && bar % 2 === 1 && (s === 0 || s === 6)) for (const k of [4, 4.757, 5.993]) this.mTone('sawtooth', root * k, root * k * 0.995, t, 0.16, 0.075, 1500 + h * 1500);
-  }
-  private mTone(type: OscillatorType, f0: number, f1: number, t: number, dur: number, gain: number, cut = 0): void {
-    const c = this.ctx!, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.45); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + 0.005); g.gain.exponentialRampToValueAtTime(0.001, t + dur); let out: AudioNode = o; if (cut) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(cut * 2, t); f.frequency.exponentialRampToValueAtTime(cut, t + dur); f.Q.value = 3; o.connect(f); out = f; } out.connect(g); g.connect(this.musicFilter!); o.start(t); o.stop(t + dur + 0.03);
-  }
-  private mNoise(type: BiquadFilterType, freq: number, t: number, dur: number, gain: number): void {
-    const c = this.ctx!, n = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); n.buffer = this.noiseBuf; f.type = type; f.frequency.value = freq; f.Q.value = 0.7; g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); n.connect(f); f.connect(g); g.connect(this.musicFilter!); n.start(t, Math.random() * 2); n.stop(t + dur + 0.02);
-  }
+  readonly music = new Music();
+  private rainLevel = 1; private rainNode: GainNode | null = null;
+  /** Match the rain you hear to the rain you see. */
+  setRain(level: number): void { if (level === this.rainLevel) return; this.rainLevel = level; if (this.ctx && this.rainNode) this.rainNode.gain.setTargetAtTime(level * 0.7, this.ctx.currentTime, 0.6); }
 
   private makeRainBuffer(seconds: number): AudioBuffer {
     const ctx = this.ctx!;
@@ -1070,7 +1046,8 @@ export class AudioEngine {
       lp.frequency.value = 5600;
       lp.Q.value = 0.4;
       const rainGain = ctx.createGain();
-      rainGain.gain.value = 0.55;
+      rainGain.gain.value = this.rainLevel * 0.7;
+      this.rainNode = rainGain;
 
       // Slow stereo sway for the rain bed.
       const sway = ctx.createOscillator();

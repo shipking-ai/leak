@@ -14,6 +14,8 @@ export interface UIActions {
   onRematch(): void;
   onMenu(): void;
   onToggleSound(): void;
+  onToggleRain(): void;
+  onNextBeat(): void;
   onToggleArena(): void;
   onStartRoam(p1: number): void;
   onStartBattle(o: BattleOpts): void;
@@ -45,7 +47,7 @@ const TEMPLATE = `
     <div class="mm-opts"><label>Bots <select id="mm-bots"><option>1</option><option>3</option><option selected>5</option><option>7</option></select></label><label>Skill <select id="mm-level"><option value="0">Easy</option><option value="1" selected>Normal</option><option value="2">Brutal</option></select></label><label>Time <select id="mm-time"><option value="3">3 min</option><option value="5" selected>5 min</option><option value="8">8 min</option></select></label><label>Crane <select id="mm-haz"><option value="1" selected>On</option><option value="0">Off</option></select></label></div>
     <nav class="mm-more" aria-label="Other ways to play"><button id="btn-practice" data-sfx="confirm">Practice</button><button id="btn-ai" data-sfx="confirm">One on one</button><button id="btn-local" data-sfx="confirm">Two players</button><button id="btn-online" data-sfx="confirm">Online</button><button id="btn-roam" data-sfx="confirm">Walk the plaza</button></nav>
   </div>
-  <div class="mm-foot"><button id="menu-arena"></button><button id="menu-sound">Sound: on</button></div>
+  <div class="mm-foot"><button id="menu-beat" title="Next beat"></button><button id="menu-rain"></button><button id="menu-arena"></button><button id="menu-sound">Sound: on</button></div>
 </section>
 
 <!-- ============ ONLINE PANEL ============ -->
@@ -305,6 +307,7 @@ export class UI {
     this.codeInput.addEventListener('input', () => { this.codeInput.value = this.codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); });
     this.$('btn-copy-code').addEventListener('click', () => this.copyCode());
     this.$('hud-sound').addEventListener('click', () => this.actions.onToggleSound());
+    this.$('menu-rain').addEventListener('click', () => this.actions.onToggleRain()); this.$('menu-beat').addEventListener('click', () => this.actions.onNextBeat());
     this.$('menu-sound').addEventListener('click', () => this.actions.onToggleSound());
     this.$('hud-exit').addEventListener('click', () => this.actions.onMenu());
     this.$('btn-rematch').addEventListener('click', () => this.actions.onRematch());
@@ -321,6 +324,8 @@ export class UI {
     this.roomPick = [c, this.roomPick[1]]; this.selectPick = [c, c === 1 ? 0 : 1]; this.$('mm-line').textContent = CHAR_DESCS[c]; this.root.querySelectorAll<HTMLElement>('#mm-pick button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === c)));
     if (!quiet) this.actions.onPreview(c, this.selectPick[1]);
   }
+  setRain(on: boolean) { this.$('menu-rain').textContent = on ? 'Rain: on' : 'Rain: off'; }
+  setBeat(name: string) { this.$('menu-beat').textContent = 'Beat: ' + name; }
   setArenaLabel(variant: string) {
     const el = this.$('menu-arena');
     const label = 'Duel stage: ' + variant;

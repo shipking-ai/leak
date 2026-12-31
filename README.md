@@ -10,6 +10,10 @@ A 3D fighting game with free roaming on a bright city plaza. Round 6 moved the s
 
 The main mode is a free-for-all on a rooftop: you against up to seven bots, first to 15 knockouts or most when time runs out. Fighters have a four-hit string, a block with a late perfect block, a dash, a combo escape on a cooldown, four specials and an awakening with a finisher. Props break, red drums and gas bottles explode, and people can be thrown off.
 
+It rains on the roof, in the plaza and on the outdoor duel stages: streaks, splashes, puddle ripples, wet surfaces and distant lightning (`src/engine/rain.ts`). The title screen has a switch for it.
+
+The soundtrack is four original beats (`src/music.ts`): Roof 14 and Red Crown are rage, Static is jerk, Stay Down is plugg. Fights shuffle the first three; menus and the plaza play Stay Down. `python3 scripts/music/make_beats.py public/assets/music` rebuilds them and needs numpy, scipy and ffmpeg.
+
 The map is two rooftops. Roof 14 has the court, the plant deck and the stairhouse; the garden roof is one storey down across an alley.
 
 - **Walkway and crane:** a steel walkway joins the roofs. Every 30 seconds a horn sounds and a wrecking ball crosses it three times. The title screen has a switch to turn the crane off.

@@ -7,18 +7,13 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { Rain } from './rain';
 import { Stage3D } from './stage3d';
 import type { FrameEnv } from './renderApi';
 
 export type { FrameEnv } from './renderApi';
 
 const MAX_DYN_LIGHTS = 5;
-
-function h2(x: number, y: number, s: number): number {
-  let n = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 1442695041);
-  n = Math.imul(n ^ (n >>> 13), 1274126177);
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
-}
 
 // ------------------------------------------------------------------ post grade + FXAA
 const GradeShader = {
@@ -90,26 +85,7 @@ const FXAAShader = {
     }`,
 };
 
-const RAIN_VERT = /* glsl */`
-  attribute float aSeed;
-  attribute float aTip;
-  uniform float uTime;
-  varying float vA;
-  void main() {
-    float speed = 15.0 + aSeed * 9.0;
-    float len = 0.35 + aSeed * 0.5;
-    vec3 base = position;
-    float yy = mod(base.y - uTime * speed, 16.0);
-    float xx = mod(base.x - uTime * 1.3 - cameraPosition.x + 11.0, 22.0) - 11.0 + cameraPosition.x;
-    float zz = mod(base.z - cameraPosition.z + 11.0, 22.0) - 11.0 + cameraPosition.z;
-    vec3 p = vec3(xx, yy, zz);
-    if (aTip > 0.5) p += vec3(-0.09, len, 0.0);
-    vA = mix(0.3, 1.0, aSeed) * (aTip > 0.5 ? 0.35 : 1.0);
-    gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
-  }`;
-const RAIN_FRAG = /* glsl */`
-  uniform float uOpacity; uniform vec3 uColor; varying float vA;
-  void main() { gl_FragColor = vec4(uColor * uOpacity * vA, uOpacity * vA); }`;
+const CLOUD = new THREE.Color(0xbccbe0);
 
 export class ThreeRenderer {
   canvas: HTMLCanvasElement;
@@ -127,9 +103,8 @@ export class ThreeRenderer {
   private rimA!: THREE.DirectionalLight;
   private dynLights: THREE.PointLight[] = [];
   private sunVec = new THREE.Vector3();
-  private rain!: THREE.LineSegments;
+  private rain!: Rain;
   readonly lowPower: boolean;
-  private rainDrops = 1600;
   /** Effect cost tier: 0 = full, 1 = light, 2 = lightest. Render resolution never changes. */
   private quality = -1;
   private baseQuality = 0;
@@ -166,26 +141,7 @@ export class ThreeRenderer {
       this.scene.add(l); this.dynLights.push(l);
     }
 
-    // ---- rain streak lines (always around the camera)
-    const DROPS = this.lowPower ? 900 : 1600;
-    this.rainDrops = DROPS;
-    const rp = new Float32Array(DROPS * 2 * 3), rs = new Float32Array(DROPS * 2), rt = new Float32Array(DROPS * 2);
-    for (let i = 0; i < DROPS; i++) {
-      const x = (h2(i, 1, 9) - 0.5) * 22, y = h2(i, 2, 9) * 16, z = (h2(i, 3, 9) - 0.5) * 22;
-      for (let k = 0; k < 2; k++) { const o = i * 2 + k; rp[o * 3] = x; rp[o * 3 + 1] = y; rp[o * 3 + 2] = z; rs[o] = h2(i, 5, 9); rt[o] = k; }
-    }
-    const rg = new THREE.BufferGeometry();
-    rg.setAttribute('position', new THREE.BufferAttribute(rp, 3));
-    rg.setAttribute('aSeed', new THREE.BufferAttribute(rs, 1));
-    rg.setAttribute('aTip', new THREE.BufferAttribute(rt, 1));
-    const rainMat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { uTime: { value: 0 }, uOpacity: { value: 0.42 }, uColor: { value: new THREE.Color(0.62, 0.64, 0.68) } },
-      vertexShader: RAIN_VERT, fragmentShader: RAIN_FRAG,
-    });
-    this.rain = new THREE.LineSegments(rg, rainMat);
-    this.rain.frustumCulled = false; this.rain.renderOrder = 30;
-    this.scene.add(this.rain);
+    this.rain = new Rain(this.lowPower); this.scene.add(this.rain.group);
 
     // ---- post chain: HDR render -> bloom -> ACES/sRGB -> FXAA -> film grade
     this.composer = new EffectComposer(this.webgl);
@@ -218,8 +174,7 @@ export class ThreeRenderer {
   private applyQualitySizes() {
     const q = Math.max(0, this.quality);
     // fewer rain streaks on lighter tiers
-    const dropK = q === 0 ? 1 : q === 1 ? 0.55 : 0.3;
-    this.rain.geometry.setDrawRange(0, Math.max(120, Math.round(this.rainDrops * dropK)) * 2);
+    this.rain.budget(q === 0 ? 1 : q === 1 ? 0.65 : 0.4);
     // bloom glow is blurry by nature: blur it at half resolution on lighter tiers (same look, less fill cost)
     if (this.bloom) {
       const bk = q === 0 ? 1 : 0.5;
@@ -263,9 +218,11 @@ export class ThreeRenderer {
     // ---- stage light
     const def = this.arena.def, tgt = this.sun.target.position;
     if (this.scene.environment !== this.arena.envMap) this.scene.environment = this.arena.envMap;
-    this.scene.environmentIntensity = def.env * env.dim;
+    // rain clouds over an open sky take the warmth and half the power out of the sun; lightning briefly gives it back
+    const wet = def.rain * env.rain, over = 'sky' in def.shape ? wet : 0, sky = env.dim * (1 - 0.42 * over) * (1 + env.bolt * 1.6);
+    this.scene.environmentIntensity = def.env * env.dim * (1 - 0.18 * over) * (1 + env.bolt);
     tgt.set(env.focus[0], 0.6, env.focus[1]); this.sun.target.updateMatrixWorld();
-    this.sun.color.setHex(def.key.color); this.sun.intensity = def.key.power * env.dim;
+    this.sun.color.setHex(def.key.color).lerp(CLOUD, over * 0.6); this.sun.intensity = def.key.power * env.dim * (1 - 0.5 * over);
     this.arena.dirFrom(def.key.yaw, def.key.elev, this.sunVec);
     this.sun.position.copy(this.sunVec).multiplyScalar(30).add(tgt);
     this.rimA.color.setHex(def.rim.color); this.rimA.intensity = def.rim.power * env.dim;
@@ -276,7 +233,7 @@ export class ThreeRenderer {
     const allowEnv = this.stage === '' || this.stage === 'inst';
     this.arena.group.visible = allowEnv && this.arena.envMap !== null;
     this.arena.soft = env.soft;
-    this.arena.update(env.time, env.dim, [env.shadows[0], env.shadowY[0], env.shadows[1], env.shadowY[1]]);
+    this.arena.update(env.time, sky, [env.shadows[0], env.shadowY[0], env.shadows[1], env.shadowY[1]]);
 
     // impact and power lights from the main loop
     const lights = env.lights;
@@ -298,10 +255,7 @@ export class ThreeRenderer {
       this.dynLights[MAX_DYN_LIGHTS - 1].intensity = Math.max(this.dynLights[MAX_DYN_LIGHTS - 1].intensity, env.flash * 10);
     }
 
-    // ---- rain
-    (this.rain.material as THREE.ShaderMaterial).uniforms.uTime.value = env.time;
-    (this.rain.material as THREE.ShaderMaterial).uniforms.uOpacity.value = 0.34 * def.rain * (this.lowPower ? 0.85 : 1);
-    this.rain.visible = allowEnv && def.rain > 0.02 && this.stage !== 'fx';
+    this.rain.update(env.time, allowEnv ? wet : 0, env.ground, this.camera, this.height, 0.55 + 0.45 * env.dim + env.bolt);
 
     // ---- bloom + post uniforms
     this.bloom.strength = def.bloom + env.bloom;
@@ -314,7 +268,7 @@ export class ThreeRenderer {
     gr.uContrast.value = 1.03 + env.finalBlow * 0.05;
     gr.uVignette.value = 0.42 + env.finalBlow * 0.2;
 
-    if (allowEnv) this.arena.renderMirror(this.scene, this.camera, [this.rain, this.arena.group]);
+    if (allowEnv) this.arena.renderMirror(this.scene, this.camera, [this.rain.group, this.arena.group]);
     this.composer.render();
   }
 }
