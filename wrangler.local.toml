@@ -1,0 +1,12 @@
+# Local-only Wrangler config for exercising the referee (server/worker.ts) on your machine.
+# Not used for deploys: the live site deploys through sites.manifest.json (Freebuff Sites).
+#   npm run build
+#   npx wrangler dev --config wrangler.local.toml --port 8787 --ip 127.0.0.1 --persist-to /tmp/leak-d1
+name = "leak-local"
+main = "dist/worker/index.js"
+compatibility_date = "2026-10-13"   # newest date the locally installed workerd supports; the deploy manifest uses 2026-12-16
+
+[[d1_databases]]
+binding = "DB"
+database_name = "leak-local"
+database_id = "00000000-0000-0000-0000-000000000000"
