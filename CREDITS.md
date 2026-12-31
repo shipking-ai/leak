@@ -42,6 +42,6 @@ License files:
 - Rooftop props, surfaces and the sky and stage panoramas: Poly Haven (polyhaven.com), CC0.
 - Fighter animation clips: Mesh2Motion asset library, CC0.
 - Barlow Condensed typeface by Jeremy Tribby: SIL Open Font License 1.1 (via @fontsource/barlow-condensed).
-- Music: original, synthesised by scripts/music/make_beats.py. No samples or loops.
+- Music: original, written and mixed by scripts/music/make_beats.py. No loops or sampled songs. Synths are Surge XT (GPL-3.0 software, used only to render; not shipped) with its bundled presets. Drum one-shots come from the Sonic Pi sample set (CC0, https://github.com/sonic-pi-net/sonic-pi/tree/dev/etc/samples). Congas, cowbell, shaker, toms and the upright piano come from the Versilian Community Sample Library (CC0, https://github.com/sgossner/VCSL).
 - Garden roof planks and lawn (weathered_planks, leafy_grass): Poly Haven (polyhaven.com), CC0.
 - Downtown facades, cars, street lamps, planters and street furniture: Poly Haven (polyhaven.com), CC0.

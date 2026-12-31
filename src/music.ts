@@ -1,10 +1,11 @@
-// Soundtrack player. The four beats are our own, rendered by scripts/music/make_beats.py. Each file carries a quarter
+// Soundtrack player. The five beats are our own, produced by scripts/music/make_beats.py. Each file carries a quarter
 // second of wrapped audio at both ends, so looping on exact points stays seamless whatever padding a decoder leaves.
 export interface Track { id: string; name: string; loop: number }
 export const TRACKS: Track[] = [
-  { id: 'roof14', name: 'Roof 14', loop: 61.538458 }, { id: 'redcrown', name: 'Red Crown', loop: 64.864875 }, { id: 'static', name: 'Static', loop: 63.157891 }, { id: 'staydown', name: 'Stay Down', loop: 61.714286 },
+  { id: 'beltway', name: 'Beltway', loop: 66 }, { id: 'greenline', name: 'Green Line', loop: 64 }, { id: 'redcrown', name: 'Red Crown', loop: 71.351361 },
+  { id: 'roof14', name: 'Roof 14', loop: 67.692313 }, { id: 'georgia', name: 'Georgia Ave', loop: 58.77551 },
 ];
-const PAD = 0.25, CALM = 3, ROUNDS = 2;
+const PAD = 0.25, CALM = 4, ROUNDS = 2;
 export type Scene = 'calm' | 'fight';
 
 export class Music {
@@ -27,7 +28,7 @@ export class Music {
   duck(on: boolean) { if (on === this.low) return; this.low = on; if (this.ctx && this.filter) this.filter.frequency.setTargetAtTime(on ? 380 : 20000, this.ctx.currentTime, 0.12); this.level(); }
 
   private level() { if (this.ctx && this.out) this.out.gain.setTargetAtTime(this.vol * (this.low ? 0.55 : 0.8), this.ctx.currentTime, 0.1); }
-  private draw() { if (!this.bag.length) { this.bag = [0, 1, 2].sort(() => Math.random() - 0.5); if (this.bag[2] === this.track) this.bag.reverse(); } return this.bag.pop()!; }
+  private draw() { if (!this.bag.length) { this.bag = [0, 1, 2, 3].sort(() => Math.random() - 0.5); if (this.bag[3] === this.track) this.bag.reverse(); } return this.bag.pop()!; }
   private load(t: number): Promise<AudioBuffer> {
     let b = this.bufs.get(t); if (b) return b;
     b = fetch(`${import.meta.env.BASE_URL}assets/music/${TRACKS[t].id}.mp3`).then((r) => { if (!r.ok) throw new Error(`music ${r.status}`); return r.arrayBuffer(); }).then((a) => new Promise<AudioBuffer>((ok, no) => { void this.ctx!.decodeAudioData(a, ok, no)?.catch?.(no); }));
