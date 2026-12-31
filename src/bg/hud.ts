@@ -1,6 +1,7 @@
 // Battlegrounds screen furniture: health, specials, standings, kill feed, pause and results. Plain DOM, updated
 // only when a value changes.
 import { audio } from '../audio';
+import { icon } from '../icons';
 import { CHAR_NAMES, CharId } from '../game/moves';
 import { CRANE } from './map';
 import { BF, craneAt, Ev, EVADE_CD, kit, ranking, World } from './sim';
@@ -13,11 +14,13 @@ const NAME = { heal: 'Medkit', charge: 'Battery', fury: 'Heavy gloves' }, TOOK =
 const STREAK = ['', '', 'Double', 'Triple', 'Rampage', 'Unstoppable'];
 
 export class BattleHud {
+  /** A small aiming dot, only while looking through the fighter's eyes. */
+  first(on: boolean) { const d = this.c.get('dot')!; if (d.hidden === on) d.hidden = !on; }
   sens = Number(localStorageGet('leak.sens')) || 1; dummy: 'stand' | 'guard' | 'attack' = 'stand';
   private el: HTMLElement; private c = new Map<string, HTMLElement>(); private last = new Map<string, string>(); private callT = 0; private comboT = 0; private lag = 1; private touch = false; private hurtT = 0;
   constructor(root: HTMLElement, private h: Hooks) {
     this.el = document.createElement('div'); this.el.className = 'bg'; this.el.hidden = true; root.appendChild(this.el);
-    this.el.innerHTML = `<div class="bg-hurt" data-e="hurt"></div><div class="bg-lock" data-e="lock" hidden></div>${[0, 1, 2].map((i) => `<div class="bg-item" data-e="it${i}" hidden><b></b><span></span></div>`).join('')}<div class="bg-warn" data-e="warn" hidden>Crane</div><div class="bg-buff" data-e="buff" hidden>Heavy gloves</div>
+    this.el.innerHTML = `<div class="bg-hurt" data-e="hurt"></div><i class="bg-dot" data-e="dot" hidden></i><div class="bg-lock" data-e="lock" hidden></div>${[0, 1, 2].map((i) => `<div class="bg-item" data-e="it${i}" hidden><b></b><span></span></div>`).join('')}<div class="bg-warn" data-e="warn" hidden>Crane</div><div class="bg-buff" data-e="buff" hidden>Heavy gloves</div>
       <div class="bg-top"><div class="bg-clock" data-e="clock">5:00</div><div class="bg-goal" data-e="goal"></div></div>
       <ol class="bg-rank" data-e="rank"></ol><ul class="bg-feed" data-e="feed"></ul><div class="bg-call" data-e="call"></div>
       <div class="bg-combo" data-e="combo"><b data-e="cn"></b><span>hits</span><i data-e="cd"></i></div>
@@ -26,10 +29,10 @@ export class BattleHud {
         <div class="bg-skills" data-e="skills"></div></div>
       <div class="bg-moves" data-e="moves"><span data-m="dash"><kbd>Q</kbd>Dash</span><span data-m="evade"><kbd>Q</kbd>Escape a combo</span></div>
       <button class="bg-menu" data-a="pause" aria-label="Pause"><i></i><i></i></button>
-      <div class="bg-touch" data-e="touch" hidden><div class="bg-stick" data-e="stick"><i data-e="knob"></i></div><button data-t="atk" class="t-atk">Hit</button><button data-t="jump" class="t-jump">Jump</button><button data-t="dash" class="t-dash">Dash</button><button data-t="block" class="t-block">Block</button></div>
+      <div class="bg-touch" data-e="touch" hidden><div class="bg-stick" data-e="stick"><i data-e="knob"></i></div><button data-t="jump" class="t-jump" aria-label="Jump">${icon('jump')}</button><button data-t="dash" class="t-dash" aria-label="Dash">${icon('dash')}</button><button data-t="block" class="t-block" aria-label="Block">${icon('block')}</button><p class="bg-tip" data-e="tip">Tap to hit, hold to keep swinging. Drag to look.</p></div>
       <div class="bg-sheet" data-e="pause" hidden><div class="bg-panel"><h2 data-e="ph">Paused</h2><div class="bg-acts"><button data-a="resume">Resume</button><button data-a="restart">Restart</button><button data-a="exit">Leave the roof</button></div>
         <label class="bg-row">Mouse speed <input type="range" id="bg-sens" min="0.3" max="2.5" step="0.1" data-e="sens"></label><label class="bg-row">Music <input type="range" min="0" max="1" step="0.05" data-e="mus"></label><div class="bg-row">Beat <b data-e="beat"></b><span class="bg-seg"><button data-a="beat">Next beat</button></span></div><div class="bg-row" data-e="dum" hidden>Dummy <span class="bg-seg"><button data-d="stand" class="on">Stands</button><button data-d="guard">Guards</button><button data-d="attack">Attacks</button></span></div>
-        <dl class="bg-keys"><div><dt>WASD</dt><dd>Move</dd></div><div><dt>Mouse</dt><dd>Look</dd></div><div><dt>Left click / J</dt><dd>Attack, four in a string</dd></div><div><dt>Hold Space on hit 4</dt><dd>Uppercut</dd></div><div><dt>Hit 4 in the air</dt><dd>Slam down</dd></div><div><dt>Right click / F</dt><dd>Block. Tap late for a perfect block</dd></div><div><dt>Q / Shift</dt><dd>Dash. Forward dash hits</dd></div><div><dt>Q while hit</dt><dd>Escape, every 25 s</dd></div><div><dt>1 2 3 4</dt><dd>Specials</dd></div><div><dt>G</dt><dd>Awaken. Again for the finisher</dd></div><div><dt>Tab</dt><dd>Lock on</dd></div><div><dt>Step on a fan</dt><dd>Ride it to the other roof</dd></div><div><dt>Throw them at a wall twice</dt><dd>It gives way</dd></div><div><dt>Gamepad</dt><dd>Works too</dd></div></dl></div></div>
+        <dl class="bg-keys"><div><dt>WASD</dt><dd>Move</dd></div><div><dt>Mouse</dt><dd>Look</dd></div><div><dt>Left click / J</dt><dd>Attack, four in a string</dd></div><div><dt>Hold Space on hit 4</dt><dd>Uppercut</dd></div><div><dt>Hit 4 in the air</dt><dd>Slam down</dd></div><div><dt>Right click / F</dt><dd>Block. Tap late for a perfect block</dd></div><div><dt>Q / Shift</dt><dd>Dash. Forward dash hits</dd></div><div><dt>Q while hit</dt><dd>Escape, every 25 s</dd></div><div><dt>1 2 3 4</dt><dd>Specials</dd></div><div><dt>G</dt><dd>Awaken. Again for the finisher</dd></div><div><dt>Tab</dt><dd>Lock on</dd></div><div><dt>V, or zoom all the way in</dt><dd>First person</dd></div><div><dt>Step on a fan</dt><dd>Ride it to the other roof</dd></div><div><dt>Throw them at a wall twice</dt><dd>It gives way</dd></div><div><dt>Gamepad</dt><dd>Works too</dd></div></dl></div></div>
       <div class="bg-sheet bg-end" data-e="end" hidden><div class="bg-panel"><h2 data-e="eh"></h2><p data-e="ep"></p><table data-e="et"></table><div class="bg-acts"><button data-a="restart">Run it back</button><button data-a="exit">Leave the roof</button></div></div></div>`;
     this.el.querySelectorAll<HTMLElement>('[data-e]').forEach((e) => this.c.set(e.dataset.e!, e));
     this.el.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; const a = b.dataset.a; if (a === 'resume') h.resume(); if (a === 'restart') h.restart(); if (a === 'exit') h.exit(); if (a === 'pause') h.pause(); if (a === 'beat') audio.music.next(); if (b.dataset.d) { this.dummy = b.dataset.d as 'stand'; this.el.querySelectorAll('[data-d]').forEach((x) => x.classList.toggle('on', x === b)); } });
@@ -49,7 +52,7 @@ export class BattleHud {
   show(w: World, o: BattleOpts) {
     this.last.clear(); this.lag = 1; this.touch = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch'); this.el.hidden = false; this.el.classList.toggle('is-touch', this.touch); this.el.dataset.c = String(o.char); this.c.get('touch')!.hidden = !this.touch; for (const k of ['pause', 'end', 'dead']) this.c.get(k)!.hidden = true; this.c.get('feed')!.innerHTML = ''; this.c.get('call')!.className = 'bg-call'; this.c.get('combo')!.classList.remove('on'); this.c.get('dum')!.hidden = !o.training;
     const K = kit(w.f[0]); this.set('nm', CHAR_NAMES[o.char]); this.beat(audio.music.name); this.set('goal', o.training ? 'Practice' : `First to ${w.goal}`);
-    this.c.get('skills')!.innerHTML = [...K.skills.map((s, i) => `<button data-s="${i + 1}" class="bg-sk"><i></i><kbd>${i + 1}</kbd><b>${s.name}</b><em></em></button>`), `<button data-s="5" class="bg-sk bg-g"><i></i><kbd>G</kbd><b>Awaken</b><em></em></button>`].join('');
+    this.c.get('skills')!.innerHTML = [...K.skills.map((s, i) => `<button data-s="${i + 1}" class="bg-sk" aria-label="${s.name}"><i></i><kbd>${i + 1}</kbd><b>${s.name}</b><em></em></button>`), `<button data-s="5" class="bg-sk bg-g" aria-label="Awaken"><i></i><kbd>G</kbd><b>Awaken</b><em></em></button>`].join('');
     this.call(o.training ? 'Practice' : 'Brawl', 1.6);
   }
   hide() { this.el.hidden = true; }

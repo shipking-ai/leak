@@ -514,26 +514,17 @@ kbd {
 }
 .stick-ring { position: absolute; inset: 12px; border-radius: 50%; border: 1px dashed rgba(242, 239, 230, .28); }
 .stick-knob { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 4px; pointer-events: none; background: var(--cy); border: 2px solid var(--navy); box-shadow: 3px 3px 0 rgba(15, 13, 11, .55); will-change: transform; }
-.stick-label { position: absolute; left: 0; right: 0; bottom: -15px; text-align: center; font-family: var(--mono); font-size: 11.475px; font-weight: 700; letter-spacing: 0; color: var(--cream); text-shadow: 0 1px 2px var(--ink); pointer-events: none; }
 .pad {
-  position: absolute; right: calc(14px + var(--sar)); bottom: calc(16px + var(--sab));
-  display: grid; grid-template-columns: 52px 52px 72px; grid-template-rows: 50px 50px 52px; gap: 7px;
-  grid-template-areas: "awaken dash light" "break block light" "heavy heavy heavy"; pointer-events: none; touch-action: none;
+  position: absolute; right: calc(16px + var(--sar)); bottom: calc(20px + var(--sab)); display: grid; grid-template-columns: repeat(3, 66px); grid-auto-rows: 66px; gap: 10px; align-items: center; justify-items: center;
+  grid-template-areas: ". awaken break" "dash block heavy"; pointer-events: none; touch-action: none;
 }
-.tbtn {
-  --bg: var(--ink3); --bd: rgba(242, 239, 230, .2); --fg: var(--cream); --sh: rgba(15, 13, 11, .7);
-  pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center; padding: 0; margin: 0;
-  font-family: var(--mono); font-weight: 800; font-size: 13.5px; letter-spacing: 0; line-height: 1; color: var(--fg);
-  background: var(--bg); border: 1px solid var(--bd); border-radius: 3px; box-shadow: 0 3px 0 var(--sh);
-  user-select: none; -webkit-user-select: none; transition: transform .05s ease, box-shadow .05s ease, filter .05s ease;
+.tbtn, .touch-layer.roam .roam-fight, .touch-layer.roam .roam-emote-btn {
+  pointer-events: auto; touch-action: none; display: grid; place-items: center; width: 66px; height: 66px; padding: 0; margin: 0; border: 0; border-radius: 50%; color: var(--cream);
+  background: rgba(18, 15, 13, .58); box-shadow: inset 0 0 0 3px rgba(243, 238, 227, .45); user-select: none; -webkit-user-select: none; transition: transform .06s ease;
 }
-.tbtn.down, .tbtn:active { transform: translateY(3px); box-shadow: 0 0 0 var(--sh); filter: brightness(1.14); }
-.t-light { grid-area: light; font-size: 18.9px; --bg: var(--rook); --bd: var(--rook2); --fg: #150629; --sh: #4D1FA8; }
-.t-heavy { grid-area: heavy; font-size: 18.9px; --bg: var(--forge); --bd: var(--forge2); --fg: #250A00; --sh: #9C2A05; }
-.t-dash { grid-area: dash; --bg: var(--cy); --bd: #C4F7FF; --fg: #04161E; --sh: #0D6D85; }
-.t-block { grid-area: block; --bg: var(--ice); --bd: #B9E2FF; --fg: #041524; --sh: #17558F; }
-.t-awaken { grid-area: awaken; font-size: 12.15px; --bg: var(--pink); --bd: #FFC2E2; --fg: #220513; --sh: #93194F; }
-.t-break { grid-area: break; font-size: 12.825px; --bg: var(--amber); --bd: #FFE6AE; --fg: #241600; --sh: #996200; }
+.tbtn.down, .tbtn:active { transform: scale(.93); background: var(--cream); color: var(--ink); }
+.t-heavy { grid-area: heavy; width: 78px; height: 78px; background: rgba(232, 72, 44, .85); }
+.t-dash { grid-area: dash; } .t-block { grid-area: block; } .t-awaken { grid-area: awaken; } .t-break { grid-area: break; }
 
 /* ============ ROAM ============ */
 .roam-hud { position: absolute; inset: 0; z-index: 26; pointer-events: none; font-family: var(--mono); color: var(--cream); }
@@ -563,17 +554,9 @@ kbd {
 .touch-ui .roam-btns, .touch-ui .roam-hint { display: none; }
 .touch-ui .emote-panel { bottom: calc(176px + var(--sab)); }
 .touch-layer .roam-fight, .touch-layer .roam-emote-btn, .touch-layer .roam-cam { display: none; }
-.touch-layer.roam .roam-fight, .touch-layer.roam .roam-emote-btn, .touch-layer.roam .roam-cam {
-  display: flex; align-items: center; justify-content: center; position: absolute; pointer-events: auto; touch-action: none;
-  font-family: var(--mono); font-weight: 800; letter-spacing: 0; border-radius: 3px;
-  transition: transform .06s ease, filter .06s ease;
-}
-.touch-layer.roam .roam-fight {
-  right: calc(18px + var(--sar)); bottom: calc(26px + var(--sab)); width: 104px; height: 104px;
-  color: #1A0410; font-size: 15px; background: var(--pink); border: 1px solid #FFC2E2;
-  box-shadow: 4px 4px 0 #93194F; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%);
-}
-.touch-layer.roam .roam-emote-btn { right: calc(22px + var(--sar)); bottom: calc(146px + var(--sab)); width: 92px; height: 44px; font-size: 16.2px; color: var(--ink); background: var(--cy); border: 1px solid var(--cy); box-shadow: 3px 3px 0 rgba(0,0,0,.45); }
+.touch-layer.roam .roam-fight, .touch-layer.roam .roam-emote-btn { position: absolute; right: calc(20px + var(--sar)); }
+.touch-layer.roam .roam-fight { bottom: calc(26px + var(--sab)); width: 92px; height: 92px; background: rgba(232, 72, 44, .88); }
+.touch-layer.roam .roam-emote-btn { right: calc(122px + var(--sar)); bottom: calc(26px + var(--sab)); }
 .touch-layer.roam .roam-cam { left: calc(24px + var(--sal)); bottom: calc(172px + var(--sab)); width: 68px; height: 40px; font-size: 14.85px; color: var(--cream); background: var(--ink2); border: 1px solid var(--line2); box-shadow: 3px 3px 0 rgba(15, 13, 11, .6); }
 .touch-layer.roam .roam-fight:active, .touch-layer.roam .roam-emote-btn:active, .touch-layer.roam .roam-cam:active { transform: translateY(2px); filter: brightness(1.1); }
 .touch-layer .roam-fight:focus-visible, .touch-layer .roam-emote-btn:focus-visible, .touch-layer .roam-cam:focus-visible { outline: 2px solid var(--cream); outline-offset: 3px; }
@@ -733,11 +716,8 @@ kbd {
   .ld-meta { display: none; }
   .stick { width: 104px; height: 104px; left: calc(10px + var(--sal)); }
   .stick-knob { width: 40px; height: 40px; margin: -20px 0 0 -20px; }
-  .stick-label { bottom: -13px; font-size: 10.8px; }
-  .pad { grid-template-columns: 46px 46px 64px; grid-template-rows: 44px 44px 46px; gap: 6px; right: calc(8px + var(--sar)); bottom: calc(12px + var(--sab)); }
+  .pad { grid-template-columns: repeat(3, 58px); grid-auto-rows: 58px; gap: 8px; } .tbtn { width: 58px; height: 58px; } .t-heavy { width: 66px; height: 66px; }
   .stick { bottom: calc(24px + var(--sab)); }
-  .tbtn { font-size: 12.15px; }
-  .t-light, .t-heavy { font-size: 16.875px; }
   .t-awaken { font-size: 10.8px; }
   .t-break { font-size: 11.475px; }
   #ui.touch-ui .hotbar { bottom: calc(174px + var(--sab)); }
@@ -755,7 +735,7 @@ kbd {
   .center-hud { min-width: 46px; }
   .hud { gap: 4px; padding-left: calc(5px + var(--sal)); padding-right: calc(5px + var(--sar)); }
   .stick { width: 94px; height: 94px; }
-  .pad { grid-template-columns: 42px 42px 58px; grid-template-rows: 42px 42px 44px; gap: 5px; }
+  .pad { grid-template-columns: repeat(3, 58px); grid-auto-rows: 58px; gap: 8px; } .tbtn { width: 58px; height: 58px; } .t-heavy { width: 66px; height: 66px; }
   #ui.touch-ui .hotbar { gap: 4px; }
   #ui.touch-ui .hslot { width: 39px; height: 44px; }
   #ui.touch-ui .hname { display: none; }
@@ -813,9 +793,7 @@ kbd {
   /* touch layout: stick left, pad right, hotbar in the free middle strip */
   .stick { width: 100px; height: 100px; left: calc(14px + var(--sal)); bottom: calc(10px + var(--sab)); }
   .stick-knob { width: 40px; height: 40px; margin: -20px 0 0 -20px; }
-  .stick-label { bottom: -12px; font-size: 10.8px; }
-  .pad { grid-template-columns: 46px 46px 64px; grid-template-rows: 44px 44px 46px; gap: 6px; right: calc(14px + var(--sar)); bottom: calc(10px + var(--sab)); }
-  .t-light, .t-heavy { font-size: 16.875px; }
+  .pad { grid-template-columns: repeat(3, 58px); grid-auto-rows: 58px; gap: 8px; } .tbtn { width: 58px; height: 58px; } .t-heavy { width: 66px; height: 66px; }
   .t-awaken { font-size: 10.8px; }
   .t-break { font-size: 11.475px; }
   #ui.touch-ui .hotbar { left: calc(124px + var(--sal)); right: calc(190px + var(--sar)); bottom: calc(10px + var(--sab)); transform: none; justify-content: center; gap: 4px; }
@@ -866,8 +844,6 @@ kbd {
   .roam-btns { bottom: calc(12px + var(--sab)); }
   .roam-btns .btn { min-height: 40px; padding: 0 16px; font-size: 15.525px; }
   .roam-btns .btn-small { min-height: 36px; }
-  .touch-layer.roam .roam-fight { width: 84px; height: 84px; font-size: 17.55px; right: calc(16px + var(--sar)); bottom: calc(18px + var(--sab)); }
-  .touch-layer.roam .roam-emote-btn { right: calc(18px + var(--sar)); bottom: calc(116px + var(--sab)); width: 80px; height: 40px; font-size: 14.85px; }
   .touch-layer.roam .roam-cam { left: calc(20px + var(--sal)); bottom: calc(158px + var(--sab)); width: 58px; height: 36px; font-size: 13.5px; }
   .roam-target { top: calc(44px + var(--sat)); font-size: 13.5px; padding: 6px 9px; }
   .emote-panel { bottom: calc(104px + var(--sab)); gap: 6px; padding: 8px 9px; }
@@ -996,7 +972,6 @@ kbd {
 .fpanel .hp-fill { background: var(--cream) !important; box-shadow: none !important; } .fpanel .hp-lag { background: var(--pink) !important; } .hp-track::after { display: none; } .hp-num { color: var(--ink); }
 .fpanel .aw-fill, .fpanel .aw-track.active .aw-fill { background: var(--pink) !important; box-shadow: none !important; }
 .hslot { border-color: transparent !important; color: var(--cream) !important; background: rgb(18 15 13/.8) !important; } .hslot svg { stroke: var(--cream) !important; }
-.tbtn { background: rgb(18 15 13/.6) !important; color: var(--cream) !important; border: 2px solid rgb(243 238 227/.4) !important; box-shadow: none !important; } .tbtn.t-heavy { background: rgb(216 67 43/.85) !important; }
 .btn.primary, .btn.cyan { background: var(--pink) !important; color: #fff !important; box-shadow: none !important; } .pick-btn.on { background: var(--cream) !important; color: var(--ink) !important; border-color: var(--cream) !important; box-shadow: none !important; }
 .stat-bar i { background: var(--cream) !important; }
 @media (pointer: coarse) { .hotbar { display: none !important; } }

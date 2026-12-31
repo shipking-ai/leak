@@ -9,7 +9,7 @@ export type Ground = 'flat' | 'roof';
 
 /** Ripple rings as a normal offset. Needs gh() from surface(). */
 export const RIPPLES = /* glsl */`
-  vec2 ripples(vec2 p){ vec2 n = vec2(0.0); for (int i = 0; i < 2; i++) { vec2 q = p * (i == 0 ? 2.3 : 3.7) + float(i) * 17.3, c = floor(q); float h = gh(c), t = uRainT * (0.9 + h * 0.5) + h * 7.0, k = fract(t); vec2 o = vec2(gh(c + floor(t)), gh(c.yx + floor(t) + 5.0)) * 0.5 + 0.25, d = fract(q) - o; float r = length(d) + 1e-4, w = r - k * 0.42; n += d / r * sin(w * 62.0) * exp(-abs(w) * 26.0) * (1.0 - k) * smoothstep(0.5, 0.3, max(abs(fract(q.x) - 0.5), abs(fract(q.y) - 0.5))); } return n; }`;
+  vec2 ripples(vec2 p){ vec2 n = vec2(0.0); for (int i = 0; i < 2; i++) { vec2 q = p * (i == 0 ? 6.1 : 9.3) + float(i) * 17.3, c = floor(q); float h = gh(c), t = uRainT * (0.9 + h * 0.5) + h * 7.0, k = fract(t); vec2 o = vec2(gh(c + floor(t)), gh(c.yx + floor(t) + 5.0)) * 0.5 + 0.25, d = fract(q) - o; float r = length(d) + 1e-4, w = r - k * 0.42; n += d / r * sin(w * 62.0) * exp(-abs(w) * 26.0) * (1.0 - k) * smoothstep(0.5, 0.3, max(abs(fract(q.x) - 0.5), abs(fract(q.y) - 0.5))); } return n; }`;
 
 const DROP_V = /* glsl */`
   attribute vec4 aDrop; uniform float uTime, uPx; varying float vA; varying float vU;
@@ -31,7 +31,7 @@ const SPLASH_V = /* glsl */`
     float t = uTime * (2.1 + aDrop.w) + aDrop.y, c = floor(t); vK = fract(t); vUv = uv - 0.5; vRing = step(0.45, aDrop.w); const float span = 17.0;
     vec2 g = vec2(h1(vec2(c, aDrop.x)), h1(vec2(aDrop.z, c + 3.0))) * span; g = mod(g - cameraPosition.xz + span * 0.5, span) - span * 0.5 + cameraPosition.xz;
     float y = 0.0; if (uRoof > 0.5) y = abs(g.x) < ${HALF.x.toFixed(2)} && abs(g.y) < ${HALF.z.toFixed(2)} ? 0.0 : g.x > ${LOW.x0.toFixed(2)} && g.x < ${LOW.x1.toFixed(2)} && g.y > ${LOW.z0.toFixed(2)} && g.y < ${LOW.z1.toFixed(2)} ? ${LOW.y.toFixed(2)} + 0.035 : -900.0;
-    vec3 p = vec3(g.x, y + 0.014, g.y); float s = vRing > 0.5 ? 0.05 + vK * 0.24 : 0.1 + vK * 0.07; vec3 right = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]));
+    vec3 p = vec3(g.x, y + 0.014, g.y); float s = vRing > 0.5 ? 0.03 + vK * 0.1 : 0.1 + vK * 0.07; vec3 right = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]));
     p += vRing > 0.5 ? vec3(vUv.x, 0.0, vUv.y) * s * 2.0 : right * vUv.x * s * 1.3 + vec3(0.0, uv.y * s * 1.15, 0.0);
     vA = smoothstep(9.5, 5.0, distance(p, cameraPosition)); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
   }`;

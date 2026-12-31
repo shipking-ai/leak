@@ -66,7 +66,7 @@ const HIT_FORCE: Record<MoveId, [number, number]> = { light1: [0.55, 0.9], light
 
 export interface LobbyCtx {
   playerX: number; playerZ: number; playerYaw: number; playerSpeed: number; playerMoving: boolean;
-  playerEmote: EmoteId | null; playerEmoteT: number; playerFirstPerson: boolean;
+  playerEmote: EmoteId | null; playerEmoteT: number; /** first person: the way the player looks, which can differ from the way they walk */ playerFace: number | null;
   actors: LobbyActor[]; duelActive: boolean; hiddenId: string | null;
 }
 export interface StageCtx {
@@ -131,7 +131,7 @@ export class FighterStage {
     if (b) b.setAlt(b.char === a.char);
     this.lobbyWalkers(lobby, dt);
     if (roam && lobby) {
-      a.visible = !lobby.playerFirstPerson; a.at(lobby.playerX, 0, lobby.playerZ, lobby.playerYaw);
+      a.at(lobby.playerX, 0, lobby.playerZ, lobby.playerFace ?? lobby.playerYaw);
       if (lobby.playerEmote) a.loop(EMOTE_CLIP[lobby.playerEmote], 1, 0.25);
       else if (lobby.playerSpeed > 0.45) a.gait(Math.sin(lobby.playerYaw) * lobby.playerSpeed, Math.cos(lobby.playerYaw) * lobby.playerSpeed);
       else a.loop('idle', 1, 0.25);

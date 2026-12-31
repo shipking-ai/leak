@@ -33,15 +33,19 @@ export interface OnlineHooks {
 export interface OnlineDeps {
   ui: UI; input: InputManager; onEnterMatch: () => void;
   lobbyLocal?: () => { x: number; z: number; yaw: number; emote: string | null; emoteT: number };
+  /** An admin moved us, or sent everyone a message. */
+  lobbyWarp?: (x: number, z: number) => void; lobbyNotice?: (text: string) => void;
 }
 
-export interface LobbyPlayerInfo { id: string; name: string; char: CharId; x: number; z: number; yaw: number; emote: string | null; emoteT: number; duel: 0 | 1 | null; }
+export interface LobbyPlayerInfo { admin?: boolean; id: string; name: string; char: CharId; x: number; z: number; yaw: number; emote: string | null; emoteT: number; duel: 0 | 1 | null; }
 export interface LobbyDuelInfo {
   mine: boolean; ended: boolean; youAre: 0 | 1; oppId: string; oppName: string; oppChar: CharId; youChar: CharId;
   youSideChar: CharId;
 }
 export interface LobbyInfo {
   online: boolean; status: 'OFFLINE' | 'LOBBY' | 'DUEL' | 'CONNECTING'; ping: number;
+  /** admin weather for everyone in the plaza */
+  rain?: 'on' | 'off'; seat: string | null;
   you: string | null; name: string | null; char: CharId; players: LobbyPlayerInfo[]; duel: LobbyDuelInfo | null;
 }
 
@@ -85,6 +89,7 @@ interface LobbySession { id: string; token: string; name: string; char: CharId; 
 interface LobbySnap {
   ok: boolean; error?: string; you?: string;
   players?: LobbyPlayerInfo[];
+  notice?: { n: number; text: string }; rain?: 'on' | 'off'; warp?: { n: number; x: number; z: number };
   duel?: { a: string; b: string; sim: MatchState; seq: number; endedAt: number | null; events?: { n: number; ev: SimEvent }[] } | null;
 }
 interface LobbyDuelPred {
@@ -105,6 +110,7 @@ let lobTimer = 0;
 let lobFails = 0;
 let lobPendingChallenge = '';
 let ld: LobbyDuelPred | null = null;
+let lobWarp = 0, lobNotice = -1, lobRain: 'on' | 'off' | undefined;
 
 function clearLobbyTimers() { if (lobTimer) { clearTimeout(lobTimer); lobTimer = 0; } }
 
@@ -130,6 +136,7 @@ function lobbyLocalSnapshot(): LobbyInfo {
   }
   return {
     online: !!lobSess, status: lobOffline ? 'OFFLINE' : lobStatus, ping: Math.round(lobPing),
+    rain: lobSess ? lobRain : undefined, seat: lobSess?.token ?? null,
     you: lobSess?.id ?? null, name: lobSess?.name ?? null, char: lobSess?.char ?? 0,
     players: lobPlayers.filter((p) => p.id !== lobSess?.id), duel,
   };
@@ -144,6 +151,8 @@ function scheduleLobby(delay: number) {
 function lobbyKick() { if (lobSess && !lobBusy) scheduleLobby(0); }
 
 function applyLobbySnapshot(snap: LobbySnap) {
+  lobRain = snap.rain; if (snap.warp && snap.warp.n !== lobWarp) { lobWarp = snap.warp.n; deps?.lobbyWarp?.(snap.warp.x, snap.warp.z); }
+  const n = snap.notice?.n ?? 0; if (lobNotice >= 0 && n > lobNotice && snap.notice) deps?.lobbyNotice?.(snap.notice.text); lobNotice = n;
   lobPlayers = Array.isArray(snap.players) ? snap.players : [];
   const prev = lobDuelRaw;
   const next = snap.duel ?? null;
@@ -196,7 +205,7 @@ async function lobbyTick(g: number): Promise<void> {
     ld.sent = ld.localHeld | sentPress; ld.sentCount++;
   } else {
     const loc = deps?.lobbyLocal?.() ?? { x: 0, z: 10.6, yaw: Math.PI, emote: null, emoteT: 0 };
-    body = { id: sess.id, token: sess.token, x: loc.x, z: loc.z, yaw: loc.yaw, emote: loc.emote, emoteT: loc.emoteT, since: 0 };
+    body = { id: sess.id, token: sess.token, x: loc.x, z: loc.z, yaw: loc.yaw, emote: loc.emote, emoteT: loc.emoteT, since: 0, warp: lobWarp };
     if (lobPendingChallenge) { body.challenge = lobPendingChallenge; lobPendingChallenge = ''; }
   }
   let ok = false;
@@ -245,7 +254,7 @@ async function lobbyJoinSession(char: number): Promise<boolean> {
   if (prev) { void fetch('/api/lobby/leave', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: prev.id, token: prev.token }), keepalive: true }).catch(() => {}); }
   resetLobbyLocal();
   lobOffline = false; lobStatus = 'CONNECTING'; lobFails = 0;
-  lobPlayers = []; lobDuelRaw = null; ld = null; lobSess = null;
+  lobPlayers = []; lobDuelRaw = null; ld = null; lobSess = null; lobWarp = 0; lobNotice = -1;
   const g = lobGen;
   try {
     const data = await postJson('/api/lobby/join', { char }) as unknown as LobbySnap & { id?: string; token?: string; name?: string; char?: CharId };
@@ -253,6 +262,7 @@ async function lobbyJoinSession(char: number): Promise<boolean> {
       if (data.ok && data.id && data.token) void fetch('/api/lobby/leave', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: data.id, token: data.token }), keepalive: true }).catch(() => {});
       return false;
     }
+    if (data.error && /admin removed|banned/.test(data.error)) deps?.ui.toast(data.error, 'breaker', 4000);
     if (!data.ok || !data.id || !data.token) { lobOffline = true; lobStatus = 'OFFLINE'; return false; }
     lobSess = { id: data.id, token: data.token, name: data.name ?? 'FIGHTER', char: data.char ?? (char as CharId) };
     lobStatus = 'LOBBY';

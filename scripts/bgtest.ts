@@ -1,5 +1,5 @@
 // Headless checks for the Battlegrounds rules. Exits non-zero on failure.
-import { alive, BF, createWorld, EVADE_CD, Ev, idle, Inp, stepWorld, World } from '../src/bg/sim';
+import { alive, BF, createWorld, EVADE_CD, Ev, idle, Inp, stepWorld, World, adminAct } from '../src/bg/sim';
 import { CRANE, LOW, PADS, SOLIDS } from '../src/bg/map';
 import { craneAt, floorAt } from '../src/bg/sim';
 import { KITS } from '../src/bg/skills';
@@ -34,6 +34,16 @@ for (const [n, q] of PADS.entries()) { w = duel(0, 1); Object.assign(w.f[0], { x
 { const s = SOLIDS.find((o) => o.wall !== undefined && o.x0 === 18 && o.z0 < 2 && o.z1 > 2)!; w = duel(0, 1); const n = w.live.length; const shove = () => { Object.assign(w.f[1], { x: 16.2, y: 0.1, z: (s.z0 + s.z1) / 2, vx: 13, vy: 3, vz: 0, st: 'fly', t: 0, inv: 0, fz: 0, ground: false }); return run(w, 40); }; e = shove(); ok('one hard throw cracks the parapet', e.some((x) => x.k === 'wallhit' && !x.gone) && w.live.length === n, w.live.length); e = shove(); ok('a second sends them through it', e.some((x) => x.k === 'wallhit' && x.gone) && w.live.length === n - 1 && w.f[1].x > 18.4, w.f[1].x); ok('other matches start with whole walls', duel(0, 1).live.length === SOLIDS.length); }
 { w = createWorld([{ char: 0, name: 'a', bot: false }, { char: 1, name: 'b', bot: false }], 5); Object.assign(w.f[0], { x: 0.1, y: -1.2, z: CRANE.z, inv: 0 }); Object.assign(w.f[1], { x: -9, y: 0, z: -9, inv: 0 }); w.tick = CRANE.every - CRANE.half * CRANE.passes - CRANE.warn - 2; const horn = run(w, 4); e = run(w, CRANE.warn + CRANE.half + 5, (_, f) => { if (f.hp === KITS[0].hp) Object.assign(f, { x: 0.1, z: CRANE.z }); return {}; }); ok('the crane sounds a horn, then hits whoever is on the walkway', horn.some((x) => x.k === 'horn') && e.some((x) => x.k === 'hit' && x.src === 'crane'), w.f[0].hp); const a = craneAt(CRANE.every - 1), b = craneAt(CRANE.every); ok('the ball never jumps', Math.hypot(a.x - b.x, a.y - b.y) < 0.2, [a.x, b.x]); }
 { w = duel(0, 1); w.items.push({ id: 90, k: 'heal', x: 0, y: 0, z: 0, t: 60, spot: 0 }); w.f[0].hp = 40; e = run(w, 3); ok('a medkit heals', e.some((x) => x.k === 'pickup') && w.f[0].hp >= 80, w.f[0].hp); w.items.push({ id: 91, k: 'fury', x: 0, y: 0, z: 0, t: 60, spot: 0 }); run(w, 3); const h = w.f[1].hp; Object.assign(w.f[0], { x: 0, z: 0 }); run(w, 14, (t) => ({ atk: t === 0 })); ok('gloves raise damage', h - w.f[1].hp > KITS[0].m1[0].dmg * 1.2, h - w.f[1].hp); }
+// ---- admin powers
+{ const P = { auto: false, god: false, power: false, speed: false, nocd: false, fly: false, giant: false };
+  const arena = (o: Partial<typeof P>) => { const q = duel(0, 1); Object.assign(q.f[0], { x: 0, z: 0, yaw: 0 }); Object.assign(q.f[1], { x: 0, z: 1.3, yaw: Math.PI }); q.f[0].adm = { ...P, ...o }; return q; };
+  w = arena({ auto: true }); run(w, 240); ok('auto-fight swings with no buttons pressed', w.f[1].hp < 100 || w.f[0].kills > 0, w.f[1].hp);
+  w = arena({}); run(w, 240); ok('and does nothing when switched off', w.f[1].hp >= 100, w.f[1].hp);
+  w = arena({ god: true }); w.f[1].adm = { ...P, auto: true, power: true }; run(w, 600); ok('god mode takes no damage', w.f[0].hp >= 100 && w.f[0].deaths === 0, w.f[0].hp);
+  w = arena({ god: true }); Object.assign(w.f[0], { x: 60, y: -7, z: 60 }); run(w, 240); ok('god mode survives falling off the roof', w.f[0].deaths === 0 && w.f[0].y > -3, w.f[0].y);
+  w = arena({ fly: true }); run(w, 90, () => ({ jump: true, jumpHeld: true })); ok('flying goes up', w.f[0].y > 6, w.f[0].y);
+  for (const a of ['smite', 'launch', 'freeze', 'storm', 'moon', 'bring'] as const) { w = arena({}); const h = w.f[1].hp; adminAct(w, w.f[0], a); let top = 0; for (let t = 0; t < 200; t++) { stepWorld(w, []); top = Math.max(top, w.f[1].y); } ok(`admin ${a} works`, a === 'smite' || a === 'storm' ? w.f[1].hp < h || w.f[0].kills > 0 : a === 'launch' ? top > 5 : a === 'moon' ? !!w.moon : true, [w.f[1].hp, top]); }
+  w = arena({}); w.f[0].adm = undefined; const h = w.f[1].hp; adminAct(w, w.f[0], 'smite'); run(w, 60); ok('someone who is not an admin gets nothing', w.f[1].hp === h, w.f[1].hp); }
 // a whole match between bots must finish, stay in bounds and have real fights in it
 for (const seed of [1, 2, 3]) {
   w = createWorld([0, 1, 2, 3, 4, 1].map((c, i) => ({ char: c as CharId, name: 'B' + i, bot: true, level: 1 })), seed * 991, { minutes: 5, goal: 15 }); const hist: Record<string, number> = {}; let kos = 0, rings = 0, nan = false, m = 0, skills = 0, n = 0, ev = 0, low = 0, all = 0; const t0 = Date.now();

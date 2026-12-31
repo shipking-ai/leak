@@ -19,7 +19,7 @@ interface Body { f: Fighter; key: string; tag: NameTag; px: number; py: number; 
 
 export class BattleView {
   readonly bodies: Body[] = []; private grow = new Set<number>(); private pool = new Map<string, Fighter>(); private balls = new Map<number, THREE.Object3D>(); private group = new THREE.Group();
-  private q = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private tmp = v(); me = 0; ear = v(); private shardG = new THREE.OctahedronGeometry(0.16, 0).scale(0.45, 0.45, 2.6); private shardM = new THREE.MeshStandardMaterial({ color: 0x0b2a22, roughness: 0.08, metalness: 0.2, emissive: 0x1fae84, emissiveIntensity: 1.4 });
+  private q = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private tmp = v(); me = 0; /** first person: the player's body squares up to where they look */ aim: number | null = null; ear = v(); private shardG = new THREE.OctahedronGeometry(0.16, 0).scale(0.45, 0.45, 2.6); private shardM = new THREE.MeshStandardMaterial({ color: 0x0b2a22, roughness: 0.08, metalness: 0.2, emissive: 0x1fae84, emissiveIntensity: 1.4 });
   private slagM = new THREE.MeshStandardMaterial({ color: 0x140a06, roughness: 0.9, emissive: 0xff5a12, emissiveIntensity: 2.6 }); private slagG = new THREE.IcosahedronGeometry(0.3, 1);
   constructor(private stage: FighterStage, private fx: VFX, private scene: THREE.Scene, private roof: Roof, private lite: boolean) { scene.add(this.group); }
 
@@ -97,7 +97,7 @@ export class BattleView {
       if (entered && s.st !== 'fly' && s.st !== 'down') b.tilt = 0;
       const lay = (tilt: number, h: number, yaw: number) => { this.q.setFromAxisAngle(UP, yaw).multiply(this.q2.setFromAxisAngle(this.tmp.set(1, 0, 0), -tilt * rad)); r.hang(v(b.x, b.y + h, b.z), this.q, yaw); };
       const moving = Math.hypot(s.vx, s.vz);
-      if (s.st !== 'fly' && s.st !== 'down' && s.st !== 'held') r.at(b.x, b.y, b.z, s.yaw);
+      if (s.st !== 'fly' && s.st !== 'down' && s.st !== 'held') r.at(b.x, b.y, b.z, i === this.me && this.aim !== null && (s.st === 'free' || s.st === 'block' || s.st === 'land') ? this.aim : s.yaw);
       switch (s.st) {
         case 'free': case 'block': case 'land':
           if (w.over > 30 && w.winner === i && s.ground) { r.loop(WIN_CLIP[s.char], 1, 0.35); break; }
@@ -115,7 +115,7 @@ export class BattleView {
         case 'rise': r.once('ri' + n, 'getup', 0.46, { ease: 'io', blend: 0.16 }); if (entered) r.at(b.x, b.y, b.z, b.yaw); break;
         case 'spawn': r.loop('jump_air', 1, 0.1); break;
       }
-      r.tick(dt, s.fz > 0); if (s.ult > 0 && dt > 0) fx.aura(r, dt);
+      r.size(s.adm?.giant ? 1.75 : 1, dt); r.tick(dt, s.fz > 0); if (s.ult > 0 && dt > 0) fx.aura(r, dt);
       r.setShadows((s.x - this.ear.x) ** 2 + (s.z - this.ear.z) ** 2 < 260);
     });
     this.site(w, dt, alpha); for (const q of w.balls) this.ball(q, alpha, dt);
