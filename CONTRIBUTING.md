@@ -6,6 +6,7 @@ LEAK is a browser 3D fighting game built with TypeScript, three.js, Vite and one
 
 ```bash
 npm ci               # install from the lockfile
+npm run hooks:install # git config core.hooksPath scripts/git-hooks — install the commit guard once per clone
 npm run dev          # http://localhost:3000 (client only; /api/* needs Wrangler)
 npx tsc --noEmit     # typecheck (there is no linter)
 npm run build        # dist/client + dist/worker/index.js
@@ -27,8 +28,9 @@ Blender model pipeline (Linux only): `scripts/blender-setup.sh` once, then `scri
 ## Rules in one line each
 
 - Do not push, deploy or merge without the owner's explicit yes.
-- Commits are authored and committed as `Ship King <227889443+shipking-ai@users.noreply.github.com>`.
-- No AI co-author line on routine changes; only on genuinely hard or substantial work.
+- Commits are authored and committed as `Ship King <227889443+shipking-ai@users.noreply.github.com>`. This applies to every AI agent, model and tool (Claude, Codex, Copilot, Freebuff and any other): no commit may be authored or committed by an AI name.
+- No `Co-Authored-By` or `Generated with` line of any agent on routine work; Claude, Codex, Copilot and every other agent must never add one. The only permitted trailer is `Co-Authored-By: Freebuff <noreply@freebuff.com>`, only on genuinely hard or substantial work.
+- Install the commit guard once per clone: `git config core.hooksPath scripts/git-hooks` (`npm run hooks:install`). `npm run check:commits` checks the commits in a range.
 - Do not change gameplay, controls, hitboxes, balance, the simulation or UI behaviour unless the task asks for it.
 - Free assets only (CC0 or original), with the licence text in `public/assets/licenses/` and a row in `CREDITS.md`.
 - Every model load needs a fallback; the loader must always finish and the menu must always open.

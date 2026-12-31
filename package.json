@@ -9,6 +9,8 @@
     "build:client": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/test.mjs",
+    "hooks:install": "git config core.hooksPath scripts/git-hooks",
+    "check:commits": "bash scripts/check-commits.sh",
     "preview": "vite preview --host 0.0.0.0 --port 4173"
   },
   "devDependencies": {

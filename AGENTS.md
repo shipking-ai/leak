@@ -27,6 +27,7 @@ LEAK is a browser 3D fighting game: five fighters (`ROOK`, `CABLE`, `BLASTFORGE`
 | `scripts/simtest.ts` | Headless simulation checks (run with esbuild + node) |
 | `scripts/apitest.mjs`, `bfonline.mjs`, `lobbytest.mjs`, `cipheronline.mjs`, `bot.mjs` | Online referee tests and a room bot. Every test script takes the base URL as the first argument |
 | `scripts/blender-setup.sh`, `scripts/blender/*.py` | Headless Blender pipeline (setup, CIPHER build, joint rebase, Cycles renders) |
+| `scripts/check-commits.sh`, `scripts/git-hooks/commit-msg` | Commit rules check (`npm run check:commits`) and the local commit guard (`npm run hooks:install`) |
 | `scripts/assets/build_assets.mjs`, `build_fighters.mjs` | Old asset builders for `clips.glb` and the three Quaternius fighter GLBs. Need `sharp` and downloaded source packs (not committed) |
 | `shots/` | Screenshots and renders. `shots/blender-cipher-sheet.png` + `shots/blender-cipher/` are the CIPHER Cycles renders; `shots/cipher-*.png` are the in-game CIPHER shots |
 | `docs/` | `docs/AI-HANDOFF.md` (state, open work). Add short docs here |
@@ -39,6 +40,7 @@ Verified on Linux x86_64, Node v24.22.1, npm 11.19.1 (timings from a 2-core clou
 
 ```bash
 npm ci                 # ~9 s (network) — install from the lockfile only
+npm run hooks:install  # git config core.hooksPath scripts/git-hooks — install the commit guard once per clone
 npx tsc --noEmit       # ~4 s  — typecheck (npm run typecheck). This is the only "lint": there is no eslint/prettier
 npm run build          # ~2 s  — dist/client + dist/worker/index.js (prints the client bundle hash, e.g. assets/index-BdS17_eF.js)
 npm run dev            # Vite on http://localhost:3000. Static client only: /api/* does NOT exist here
@@ -83,8 +85,9 @@ git -c credential.helper='!f() { echo username=x-access-token; echo password="$G
 ## Hard rules
 
 - **Never push, deploy, merge, force-push or rewrite history without the owner's explicit yes in the current request.** A yes from an earlier round is not a yes for this round. Local commits on `main` are fine unless the task says otherwise.
-- **Commit identity:** author and committer `Ship King <227889443+shipking-ai@users.noreply.github.com>` (already set in the repo's local git config). Never change the existing history.
-- **AI co-author trailer:** none on routine changes. Add `Co-Authored-By: Freebuff <noreply@freebuff.com>` as the last trailer only on genuinely hard or substantial work (as its own line after the message). Match the owner's style of short, factual commit messages.
+- **Commit identity — applies to every agent, model and tool** (Claude, Codex, Copilot, Freebuff, Gemini, Cursor and any other): every commit is authored and committed as `Ship King <227889443+shipking-ai@users.noreply.github.com>` (already set in the repo's local git config). No commit may be authored or committed by an AI name — Claude, Codex, Copilot or any other. Never change the existing history.
+- **AI trailers on routine work are banned — for every agent, model and tool.** No `Co-Authored-By` or `Generated with` line of any agent may appear on routine work, and Claude, Codex, Copilot or any other agent must never add one. The only permitted trailer is `Co-Authored-By: Freebuff <noreply@freebuff.com>`, as its own last line, and only on genuinely hard or substantial work. Match the owner's style of short, factual commit messages.
+- **Commit guard and commit check.** Install the hook once per clone: `git config core.hooksPath scripts/git-hooks` (or `npm run hooks:install`). `scripts/git-hooks/commit-msg` rejects a commit whose author or committer is not Ship King and strips any other agent's trailer. `scripts/check-commits.sh [RANGE]` (or `npm run check:commits`, default range `origin/main..HEAD`) checks the author, committer and trailers of every commit in the range.
 - **Do not touch gameplay, controls, carry/inspect logic, hitboxes, balance, the simulation, or UI behaviour unless the task asks for it.** Visual, model or doc tasks stay visual, model or doc tasks. If a change would alter timing, damage, movement or a control, stop and say so.
 - **Free assets only.** CC0 or original work. No hotlinks, no paid or non-commercial-use assets. New assets go under `public/assets/` with the licence text in `public/assets/licenses/` and a row in `CREDITS.md`.
 - **Always keep a fallback when an asset fails to load.** `FighterStage.load()` uses `Promise.allSettled`: a missing or broken fighter GLB falls back to that fighter's old body and gear path; a missing `clips.glb` leaves the stage on the old path (no rigs, FX still draw). The loader must always finish and the menu must always open. Never let one asset block the menu.
