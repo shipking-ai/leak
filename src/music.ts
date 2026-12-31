@@ -6,7 +6,7 @@ export const TRACKS: Track[] = [
   { id: 'twoam', name: '2 AM', loop: 82.285714 }, { id: 'frontstreet', name: 'Front Street', loop: 78.904104 }, { id: 'halo', name: 'Halo', loop: 53.333333 },
 ];
 // Bump REV and rename the files whenever the beats are rendered again, so nobody hears a cached copy.
-const REV = 3;
+const REV = 4;
 const PAD = 0.25, CALM = 5, ROUNDS = 2;
 export type Scene = 'calm' | 'fight';
 
