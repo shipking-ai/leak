@@ -55,7 +55,7 @@ const TEMPLATE = `
 <div class="overlay hidden" id="ost-panel">
   <div class="panel ost" role="dialog" aria-modal="true" aria-labelledby="ost-title">
     <div class="panel-head"><h2 id="ost-title">Soundtrack</h2><button class="panel-close" id="ost-close" aria-label="Close soundtrack">${CLOSE_ICON}<span class="esc">ESC</span> Close</button></div>
-    <ol class="ost-list" id="ost-list">${TRACKS.map((t, i) => `<li><button data-t="${i}" aria-pressed="false"><b>${t.name}</b><span>${t.by}</span><i>${t.style}</i></button></li>`).join('')}</ol>
+    <ol class="ost-list" id="ost-list">${TRACKS.map((t, i) => `<li><button data-t="${i}" aria-pressed="false"><b>${t.name}</b><i>${t.style}</i></button></li>`).join('')}</ol>
   </div>
 </div>
 

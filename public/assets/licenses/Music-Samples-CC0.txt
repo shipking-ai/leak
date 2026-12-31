@@ -1,5 +1,5 @@
 Recordings used in the soundtrack:
-- Full beats on Freesound: 706475, 791237, 859524, 790927, 790948, 790942, 790949, 788641 (https://freesound.org/s/<id>)
+- Melodies in eight of our beats: 792880, 647805, 705257, 852268, 713120, 549330, 474961, 557218 (https://freesound.org/s/<id>)
 - Freesound sounds 574346, 845263, 826335, 859529, 577828, 816250, 685680, 501553, 517297, 437273, 582403, 338905, 239906, 349503, 46446, 731551, 442847, 361491, 221528, 29671, 859526, 705498 (https://freesound.org/s/<id>)
 - Sonic Pi sample set, https://github.com/sonic-pi-net/sonic-pi/tree/dev/etc/samples
 All are released under CC0 1.0, reproduced below.

@@ -12,7 +12,7 @@ The main mode is a free-for-all on a rooftop: you against up to seven bots, firs
 
 It rains on the roof, in the plaza and on the outdoor duel stages: streaks, splashes, puddle ripples, wet surfaces and distant lightning (`src/engine/rain.ts`). The title screen has a switch for it.
 
-The soundtrack is 14 beats (`src/music.ts`): eight CC0 beats by VinnyElGoat, kontraamusic and NotMeat2020, cut into loops with `scripts/music/cut_beats.py`, and six of our own from `scripts/music/make_beats.py`. Fights shuffle everything except Halo, which plays in the menu and the plaza. Click the beat name on the title screen to open the full list and pick one.
+The soundtrack is 14 beats (`src/music.ts`), all made by `scripts/music/make_beats.py`, which flips CC0 recordings and adds its own drums, 808s and arrangement. Fights shuffle everything except Halo, which plays in the menu and the plaza. Click the beat name on the title screen to open the full list and pick one.
 
 The map is two rooftops. Roof 14 has the court, the plant deck and the stairhouse; the garden roof is one storey down across an alley.
 
