@@ -2,8 +2,8 @@
 // second of wrapped audio at both ends, so looping on exact points stays seamless whatever padding a decoder leaves.
 export interface Track { id: string; name: string; loop: number }
 export const TRACKS: Track[] = [
-  { id: 'beltway', name: 'Beltway', loop: 66 }, { id: 'greenline', name: 'Green Line', loop: 64 }, { id: 'redcrown', name: 'Red Crown', loop: 71.351361 },
-  { id: 'roof14', name: 'Roof 14', loop: 67.692313 }, { id: 'georgia', name: 'Georgia Ave', loop: 58.77551 },
+  { id: 'construction', name: 'Construction Site', loop: 77.837846 }, { id: 'sundown', name: 'Sundown', loop: 77.837846 }, { id: 'moshpit', name: 'Moshpit', loop: 79.448277 },
+  { id: 'twoam', name: '2 AM', loop: 82.285714 }, { id: 'halo', name: 'Halo', loop: 53.333333 },
 ];
 const PAD = 0.25, CALM = 4, ROUNDS = 2;
 export type Scene = 'calm' | 'fight';
@@ -27,7 +27,7 @@ export class Music {
   /** Behind a wall while the game is paused or over. */
   duck(on: boolean) { if (on === this.low) return; this.low = on; if (this.ctx && this.filter) this.filter.frequency.setTargetAtTime(on ? 380 : 20000, this.ctx.currentTime, 0.12); this.level(); }
 
-  private level() { if (this.ctx && this.out) this.out.gain.setTargetAtTime(this.vol * (this.low ? 0.55 : 0.8), this.ctx.currentTime, 0.1); }
+  private level() { if (this.ctx && this.out) this.out.gain.setTargetAtTime(this.vol * (this.low ? 0.5 : 0.7), this.ctx.currentTime, 0.1); }
   private draw() { if (!this.bag.length) { this.bag = [0, 1, 2, 3].sort(() => Math.random() - 0.5); if (this.bag[3] === this.track) this.bag.reverse(); } return this.bag.pop()!; }
   private load(t: number): Promise<AudioBuffer> {
     let b = this.bufs.get(t); if (b) return b;

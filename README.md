@@ -12,7 +12,7 @@ The main mode is a free-for-all on a rooftop: you against up to seven bots, firs
 
 It rains on the roof, in the plaza and on the outdoor duel stages: streaks, splashes, puddle ripples, wet surfaces and distant lightning (`src/engine/rain.ts`). The title screen has a switch for it.
 
-The soundtrack is five original beats (`src/music.ts`). Beltway and Green Line are DMV street beats, Red Crown and Roof 14 are rage; fights shuffle those four. Menus and the plaza play Georgia Ave, a go-go pocket. `scripts/music/make_beats.py` produces them with the free Surge XT synth, recorded CC0 drums, congas and piano, and Spotify's Pedalboard for the mix; its header lists the setup.
+The soundtrack is five beats (`src/music.ts`), built by flipping CC0 recordings. Construction Site and Sundown are DMV crank, Moshpit is rage, 2 AM is dark trap with a beat switch; fights shuffle those four. Menus and the plaza play Halo, ambient crank. `scripts/music/make_beats.py` produces them; its header lists the setup.
 
 The map is two rooftops. Roof 14 has the court, the plant deck and the stairhouse; the garden roof is one storey down across an alley.
 

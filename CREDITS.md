@@ -42,6 +42,9 @@ License files:
 - Rooftop props, surfaces and the sky and stage panoramas: Poly Haven (polyhaven.com), CC0.
 - Fighter animation clips: Mesh2Motion asset library, CC0.
 - Barlow Condensed typeface by Jeremy Tribby: SIL Open Font License 1.1 (via @fontsource/barlow-condensed).
-- Music: original, written and mixed by scripts/music/make_beats.py. No loops or sampled songs. Synths are Surge XT (GPL-3.0 software, used only to render; not shipped) with its bundled presets. Drum one-shots come from the Sonic Pi sample set (CC0, https://github.com/sonic-pi-net/sonic-pi/tree/dev/etc/samples). Congas, cowbell, shaker, toms and the upright piano come from the Versilian Community Sample Library (CC0, https://github.com/sgossner/VCSL).
+- Music: beats made by scripts/music/make_beats.py from the recordings below, all CC0 on freesound.org (open `freesound.org/s/<id>`).
+  - Melodies and voices: dark piano 574346 (deadrobotmusic), Jazzmaster loop 845263 (Billyguiro), guitar 826335 (harrisonlace), bells and synths 859529 (NotMeat2020), vocal pad 577828 (lunaowwwww), soul vocal 816250 (CVLTIV8R, sung by Kait Ryan), humming 685680 (xkeril).
+  - Drums and effects: 501553 and 517297 (muffin3k), 437273 (derickgtwk), 582403 (sparkbaby), 338905 (ToxemicCarton), 239906 (deleted user), 349503 (cabled_mess), 46446 (user 394391), 731551 (Teyloh), 442847 (krucifix), 361491 (FartBiscuit1700), 221528 (unfa), 29671 (hello_flowers), plus a few one-shots from the Sonic Pi sample set (CC0).
+  - Synths: Vital and Surge XT. Both were used only to render; neither ships with the game.
 - Garden roof planks and lawn (weathered_planks, leafy_grass): Poly Haven (polyhaven.com), CC0.
 - Downtown facades, cars, street lamps, planters and street furniture: Poly Haven (polyhaven.com), CC0.
