@@ -1010,6 +1010,6 @@ kbd {
 /* Soundtrack list */
 .ost { max-width: 860px; } .ost-list { list-style: none; counter-reset: t; margin: 14px 0 0; padding: 0; columns: 2; column-gap: 36px; } .ost-list li { break-inside: avoid; counter-increment: t; }
 .ost-list button { width: 100%; min-height: 52px; display: grid; grid-template-columns: 30px 1fr auto; align-items: center; column-gap: 8px; padding: 6px 10px 6px 0; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--cream); text-align: left; cursor: pointer; font-family: var(--display); }
-.ost-list button::before { content: counter(t); grid-row: 1 / 3; font-size: 18px; color: var(--mute); text-align: center; } .ost-list b { font-size: 22px; font-weight: 700; line-height: 1.1; } .ost-list span { grid-column: 2; font-size: 15px; color: var(--dim); } .ost-list i { grid-column: 3; grid-row: 1 / 3; font-style: normal; font-size: 16px; color: var(--dim); }
-.ost-list button:hover { background: rgba(242, 239, 230, .08); } .ost-list button[aria-pressed="true"] { background: var(--pink); color: #fff; } .ost-list button[aria-pressed="true"] :is(span, i), .ost-list button[aria-pressed="true"]::before { color: #fff; }
+.ost-list button::before { content: counter(t); font-size: 18px; color: var(--mute); text-align: center; } .ost-list b { font-size: 22px; font-weight: 700; line-height: 1.1; } .ost-list i { font-style: normal; font-size: 16px; color: var(--dim); }
+.ost-list button:hover { background: rgba(242, 239, 230, .08); } .ost-list button[aria-pressed="true"] { background: var(--pink); color: #fff; } .ost-list button[aria-pressed="true"] i, .ost-list button[aria-pressed="true"]::before { color: #fff; }
 @media (max-width: 680px) { .ost-list { columns: 1; } }

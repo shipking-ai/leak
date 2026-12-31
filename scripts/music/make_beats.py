@@ -128,7 +128,7 @@ def master(s, parts, out, push, lufs=-9.5):
     def save(z):
         z = np.concatenate([z[:, -q:], z, z[:, :q]], 1)
         with wave.open(wav, 'wb') as w: w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((np.clip(z, -1, 1).T * 32767).astype('<i2').tobytes())
-    save(m * .9); r = subprocess.run(['ffmpeg', '-hide_banner', '-i', wav, '-af', 'ebur128', '-f', 'null', '-'], capture_output=True, text=True).stderr; now = float(r.rsplit('I:', 1)[1].split('LUFS')[0]); m = m * .9 * min(10 ** ((lufs - now) / 20), .93 / .9 / np.abs(m).max()); save(m); subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', wav, '-c:a', 'libmp3lame', '-b:a', '160k', out], check=True); os.remove(wav); return now
+    save(m * .9); r = subprocess.run(['ffmpeg', '-hide_banner', '-i', wav, '-af', 'ebur128', '-f', 'null', '-'], capture_output=True, text=True).stderr; now = float(r.rsplit('I:', 1)[1].split('LUFS')[0]); m = m * .9 * min(10 ** ((lufs - now) / 20), .93 / .9 / np.abs(m).max()); save(m); subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', wav, *([] if out.endswith('.wav') else ['-c:a', 'libmp3lame', '-b:a', '160k']), out], check=True); os.remove(wav); return now
 
 # ---------------------------------------------------------------- DMV
 def construction(out):
@@ -219,7 +219,62 @@ def twoam(out):
     rv = K['crash'][:, ::-1]; [s.put('fx', rv, s.at(b, 0) - rv.shape[1] / SR, .5) for b in (8, 24, 28)]; [s.put('fx', K['crash'], s.at(b, 0), .4) for b in (8, 28)]; s.put('fx', K['siren'], s.at(24, 0), .16, .3); p = shot('elec_wood', 5, .1); [s.hit('perc', p, b, st, .5, .4) for b in (*range(8, 23), *range(28, 48)) for st in (3, 6, 13)]; s.rollin(K, 27); B = s.bus; no = np.resize(load('vinyl_hiss')[0], s.n); d = clip(B['kick'] * .8 + B['clap'] * .8, 1.3); w = a + c
     return s, master(s, [s.duck(w, .3) * 1.1, s.wobble(w, 3, .6, .003) * .3, s.fx(w, HighpassFilter(300), Reverb(.92, .3, 1, 0, 1)) * .16, dr * 10 ** (-24 / 20) / rms(dr), s.duck(org, .3) * .8, B['808'] * .62, d * .8, s.fx(B['clap'], HighpassFilter(350), Reverb(.6, .4, 1, 0, 1)) * .12, B['hats'] * HATS * .9, hp * .1, s.wobble(vx) * .3, s.fx(vx, HighpassFilter(300), Reverb(.85, .4, .5, .7, 1)) * .3, B['perc'] * .16, B['fx'] * .4, np.vstack([no, no]) * .025], out, 1.8)
 
-TRACKS = {'construction': construction, 'frontstreet': frontstreet, 'sundown': sundown, 'moshpit': moshpit, 'twoam': twoam, 'halo': halo}
+# ---------------------------------------------------------------- album beats
+def trap(out, seed, bpm, src, sbpm, sbars, roots, kicks, hats, rolls, swing=.5, tone=(), dark=900, mel=1.0, low=1.0, long=.8, slide={}, snare=(), tri=(), opens=(), chops=None, vox=None, wob=0.0, bars=48, off=.027, perc=(), k=None, tune=0.0):
+    """One recorded melody, a snare that never moves, few kicks and an 808 that carries the record. roots: one MIDI note per half bar of the source."""
+    s = Song(bpm, bars, seed, swing); K = kit(**(k or {})); g, up = s.flip(src, sbpm, sbars, -17, 0, off); L = lambda b, st: roots[(b % sbars) * 2 + (st >= 8)] + up + tune  # tune: how far the recording sits from concert pitch, in semitones
+    A, B1, B2, C = 4, bars // 2 - 4, bars // 2, bars - 8  # drop, break, second drop, stripped part
+    y = s.fx(s.lay(g, [(0, bars)], sbars, chops), HighpassFilter(190), *tone); y *= 10 ** (-16 / 20) / rms(y)
+    y = s.env(y, [(0, dark), (3.5, dark * 2.2), (4, 13000), (B1 - .01, 13000), (B1, dark * .7), (B2 - .3, dark * 3), (B2, 14000), (bars - .01, 14000)], .1); y = s.lift(s.stop(y, B1), 2.5, (0, A), (B1, B2))
+    for b in range(A, bars):
+        if B1 <= b < B2: continue
+        thin = C <= b < C + 4  # drums and 808 alone with scraps of the melody
+        s.drums([b], K, kicks, L, (8,), snare, hats[b % len(hats)], {} if thin else rolls, tri if not thin else (), opens if b >= A + 4 else (), slide=slide, long=long)
+        for st in perc if b >= B2 else (): s.hit('perc', K['perc'], b, st, .5, .35)
+    s.rollin(K, B2 - 1); y = s.mute(y, *[(b + a, b + e) for b in range(C, C + 4) for a, e in (((.25, .5), (.625, 1)) if b % 2 else ((.375, 1),))])
+    for b in (A, B2): s.put('fx', K['crash'], s.at(b, 0), .4)
+    rv = K['crash'][:, ::-1]; [s.put('fx', rv, s.at(b, 0) - rv.shape[1] / SR, .35) for b in (A, B2)]
+    if vox: vx = s.sing([(b + q, st, ln, m + up, v) for b in range(B2, bars, 4) if not C <= b < C + 4 for q, st, ln, m, v in vox]); vx = s.fx(s.duck(vx, .3), HighpassFilter(350), Reverb(.7, .45, .4, .8, 1))
+    else: vx = np.zeros((2, s.n))
+    B = s.bus; Z = np.zeros((2, s.n)); cut = ((A + 7.75, A + 8), (B2 + 7.75, B2 + 8), (bars - .25, bars)); d = clip(s.mute(B['kick'], *cut) * .95 + s.mute(B['clap'], *cut) * .8, 1.35)
+    return s, master(s, [s.duck(y, .45) * .62 * mel, s.wobble(y) * wob, s.fx(y, HighpassFilter(500), Reverb(.6, .5, 1, 0, 1)) * .06, vx * .2, s.mute(B['808'], *cut) * .92 * low, d * .84, s.fx(B['clap'], HighpassFilter(500), Reverb(.25, .6, 1, 0, 1)) * .05, s.mute(B['hats'], *cut) * HATS * .62, B.get('tri', Z) * .26, B.get('perc', Z) * .3, B['fx'] * .4], out, 2.2)
+E8 = list(range(0, 16, 2)); H = lambda *x: [sorted(set(E8) | set(a)) for a in x]
+def redeye(out):
+    """152, B minor. An amp and a room mic: a sad electric guitar over the biggest 808 on the record."""
+    r = [x for x in (35, 33, 30, 31, 35, 33, 38, 31) * 2 for _ in (0, 1)]
+    return trap(out, 11, 152, 792880, 152, 16, r, [(0, 10), (3, 10, 14), (0, 7), (2, 10)], H((3,), (), (11,), (5, 7)), {1: [(14, 2, 4)], 3: [(12, 4, 9)]}, tone=(Distortion(6), LowpassFilter(7500)), dark=700, slide={(1, 2): (12, .4), (3, 1): (-5, .5)}, snare=[[], [(15, .4)], [], [(13, .4), (15, .6)]], opens=(6,), chops={11: [(8, 10, 0, 0), (10, 12, 0, 0), (12, 13, 0, 0), (13, 14, 0, 0), (14, 15, 0, 0), (15, 16, 0, 0)], 35: [(8, 16, 0, 1)]}, tune=0.06)
+def coldhands(out):
+    """144, E minor. Dream guitar through a dying tape echo, with a singer behind it."""
+    r = [x for x in (28, 28, 36, 28, 28, 28, 36, 33, 28, 28, 36, 36, 28, 28, 36, 33) for _ in (0, 1)]
+    return trap(out, 12, 144, 705257, 144, 16, r, [(0,), (6, 10), (0, 11), (3, 6)], H((), (13,), (), (3, 11)), {0: [(6, 2, 3)], 3: [(14, 2, 6)]}, swing=.53, tone=(Chorus(.5, .25), HighShelfFilter(4500, 3)), dark=1100, long=1.1, low=.95, wob=.14, slide={(2, 1): (7, .5)}, snare=[[], [], [], [(14, .5)]], k=dict(clap=layer((shot(CLAP, -1, .4), 1, 0), (shot(SNARE2, -2, .3), .5, 0))), vox=((0, 0, 6, 71, .45), (0, 8, 7, 67, .4), (2, 0, 6, 72, .45), (3, 4, 9, 71, .4)), chops={15: [(8, 16, 0, 1)], 31: [(0, 8, 0, 0), (8, 12, 0, 0), (12, 16, 0, 0)]})
+def bloodtax(out):
+    """165, E flat minor. The fast one, for the king: evil keys, stuttering kicks, 808 slides."""
+    r = [27, 27, 27, 27, 30, 27, 27, 34, 27, 27, 27, 25, 29, 34, 32, 29] * 2
+    return trap(out, 13, 165, 852268, 165, 16, r, [(0, 3, 12), (4, 10), (0, 3, 12), (4, 6, 14)], [list(range(16)), E8, [0, 2, 4, 5, 6, 8, 10, 12, 13, 14], E8], {1: [(12, 4, 6)], 3: [(8, 2, 3), (14, 2, 8)]}, tone=(Distortion(9), PeakFilter(1500, 2, .8), LowpassFilter(8000)), dark=600, long=.6, slide={(0, 2): (12, .35), (2, 2): (-12, .5), (3, 2): (12, .3)}, snare=[[], [(15, .5)], [(4, .25)], [(12, .4), (14, .55), (15, .7)]], opens=(10,), bars=56, k=dict(clap=layer((shot(SNARE2, 0, .25), 1, 0), (shot(CLAP2, 0, .25), .7, .003))), chops={19: [(8, 9, 0, 0), (9, 10, 0, 0), (10, 11, 0, 0), (11, 12, 0, 0), (12, 16, 0, 1)]})
+def verdict(out):
+    """140, D minor. Courtroom strings and brass, long sliding 808s, room for the snare to land."""
+    r = [38, 38, 38, 33, 31, 31, 38, 38]
+    return trap(out, 14, 140, 549330, 140, 4, r, [(0, 6), (3, 11), (0, 6, 13), (3, 10)], H((3, 7), (11,), (3, 7), (13, 15)), {1: [(14, 2, 3)], 3: [(4, 4, 6), (12, 4, 12)]}, tone=(Distortion(10), LowShelfFilter(300, -2)), dark=800, long=1.2, slide={(0, 1): (-5, .6), (1, 1): (12, .4), (2, 2): (12, .5), (3, 1): (-7, .6)}, snare=[[], [(4, .3)], [], [(6, .3), (14, .5)]], perc=(5, 13), k=dict(perc=shot('elec_wood', 3, .12)), chops={11: [(12, 14, 0, 0), (14, 16, 0, 0)], 31: [(8, 16, 0, 1)], 39: [(0, 4, 0, 0), (4, 8, 0, 0)]})
+def raindelay(out):
+    """148, F minor. A plucked lyre in the rain, hats out of time on purpose."""
+    r = [29, 29, 25, 25, 34, 29, 36, 36, 29, 29, 25, 34, 34, 34, 36, 36]
+    return trap(out, 15, 148, 474961, 148, 8, r, [(0, 7), (10,), (0, 7, 14), (4, 10)], H((), (7, 9), (), (1, 3)), {0: [(12, 2, 3)], 2: [(10, 2, 4), (14, 2, 3)]}, swing=.56, tone=(Compressor(-28, 3, 5, 120), LowpassFilter(6500), Chorus(.3, .2)), dark=1000, long=.9, wob=.1, slide={(2, 2): (7, .5)}, snare=[[(15, .3)], [], [(7, .3)], [(14, .45), (15, .6)]], tri=(0,), vox=((0, 0, 3, 68, .4), (0, 3, 3, 68, .4), (0, 6, 6, 72, .45), (2, 0, 6, 70, .4), (3, 0, 10, 67, .4)), chops={23: [(8, 16, 0, 1)], 35: [(12, 13, 0, 0), (13, 14, 0, 0), (14, 15, 0, 0), (15, 16, 0, 0)]})
+def lastbus(out):
+    """140, A minor. Worn-out tape piano, two kicks a bar, the ride home."""
+    r = [x for x in (29, 33, 26, 31, 29, 33, 31, 28) * 2 for _ in (0, 1)]
+    return trap(out, 16, 140, 647805, 140, 16, r, [(0, 10), (0, 7), (0, 10), (3, 11, 14)], H((), (3,), (), (11, 13)), {1: [(12, 2, 3)], 3: [(6, 2, 4)]}, swing=.55, tone=(Bitcrush(12), LowpassFilter(7000)), dark=900, long=1.0, low=.95, mel=1.1, slide={(3, 2): (12, .5)}, snare=[[], [(15, .35)], [], [(7, .25), (14, .45)]], opens=(14,), k=dict(clap=layer((shot(CLAP2, -1, .35), 1, 0), (shot(SNARE, -2, .2), .5, 0))), vox=((1, 0, 6, 72, .4), (1, 8, 6, 76, .4), (3, 0, 12, 71, .4)))
+def snakeoil(out):
+    """DMV crank, 146, D minor. A desert flute sped up two semitones, the ride on one and three, full-time claps at the end."""
+    r = [24 + 12] * 12 + [32, 32, 31, 31]
+    return trap(out, 17, 146, 713120, 130, 8, r, [(0, 6, 14), (3, 10), (0, 6, 14), (3, 6, 12)], H((), (5,), (), (7, 15)), {1: [(10, 2, 3)], 3: [(14, 2, 6)]}, swing=.53, tone=(Distortion(5), Delay(.3082, .3, .22), LowpassFilter(9000)), dark=1200, long=.55, slide={(0, 2): (12, .45), (3, 2): (-5, .4)}, snare=[[(4, .3)], [(14, .5)], [(4, .3)], [(13, .45), (14, .55), (15, .7)]], tri=(0, 8), perc=(3, 11), k=dict(perc=shot('elec_wood', 0, .1)), chops={15: [(12, 14, 0, 0), (14, 16, 0, 0)], 31: [(8, 16, 0, 1)]})
+def fireescape(out):
+    """160, F sharp minor and a bit. Guitar pushed up until it bounces, jerk drums underneath."""
+    r = [29, 29, 29, 27, 27, 27, 36, 36] * 4
+    return trap(out, 18, 160, 557218, 145, 16, r, [(0, 5, 11), (2, 6, 13), (0, 5, 11), (2, 6, 10, 14)], H((), (15,), (7,), ()), {0: [(14, 2, 3)], 2: [(12, 2, 3)], 3: [(4, 2, 4), (12, 4, 8)]}, tone=(Compressor(-26, 4, 4, 90), HighShelfFilter(4000, 4), Distortion(5)), dark=900, long=.45, slide={(1, 2): (12, .4)}, snare=[[(3, .25), (14, .4)], [(12, .35)], [(3, .25), (14, .4)], [(11, .35), (14, .5), (15, .6)]], opens=(4, 12), bars=56, vox=((0, 4, 2, 72, .45), (0, 6, 2, 72, .45), (0, 12, 4, 75, .45), (2, 4, 2, 70, .45), (2, 6, 2, 70, .45), (3, 0, 10, 67, .4)), tune=0.09)
+
+TRACKS = {'construction': construction, 'frontstreet': frontstreet, 'sundown': sundown, 'moshpit': moshpit, 'twoam': twoam, 'halo': halo, 'redeye': redeye, 'coldhands': coldhands, 'bloodtax': bloodtax, 'verdict': verdict, 'raindelay': raindelay, 'lastbus': lastbus, 'snakeoil': snakeoil, 'fireescape': fireescape}
 if __name__ == '__main__':
     os.makedirs(sys.argv[1], exist_ok=True)
-    for k in sys.argv[2:] or TRACKS: s, l = TRACKS[k](f'{sys.argv[1]}/{k}.mp3'); print(json.dumps({'track': k, 'loop': round(s.n / SR, 6), 'lufs_in': l}), flush=True)
+    for k in sys.argv[2:] or TRACKS:
+        s, l = TRACKS[k](f"{sys.argv[1]}/{k}.{os.environ.get('EXT', 'mp3')}")  # EXT=wav for album masters
+        print(json.dumps({'track': k, 'loop': round(s.n / SR, 6), 'lufs_in': l}), flush=True)
