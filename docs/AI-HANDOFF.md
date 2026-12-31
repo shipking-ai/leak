@@ -2,6 +2,19 @@
 
 Snapshot: 2026-12-31. Read [`AGENTS.md`](../AGENTS.md) first for rules, layout and commands. This page says what is done, what is live, what is only in git, and what is queued, so a new agent does not need the old chat.
 
+## Overhaul, 2026-12-31 (read this first)
+
+Merged from pull request 1. **Where a section below disagrees with this one, this one is right.**
+
+- **On `main`, live only after the next Freebuff deploy.** That deploy must include the Worker as well as the client: the duel rules changed and both sides run `src/sim.ts`.
+- **After the deploy**, `https://leak.freebuff.site/` should serve `assets/index-COThc8iy.js` if built from this commit, or whatever hash your own `npm run build` prints.
+- **New main mode:** Battlegrounds, a 3D rooftop brawl against bots (`src/bg/`). Offline only.
+- **Five fighters:** BLOOD KING is `CharId` 4. All five have Blender-built models from `scripts/blender/fighters_build.py`, so the notes about Quaternius bodies and code-built gear are history.
+- **Plaza:** a walkable 3D downtown (`src/game/city.ts`, `cityMap.ts`).
+- **Rain and music:** `src/engine/rain.ts`, `src/music.ts`. Beats are built by `scripts/music/`.
+- **Tests:** `npm test` runs every offline check and must end with no FAIL. The online scripts all pass against local Wrangler; run `lobbytest` and `cipheronline` one after the other, because they share one plaza.
+- **Not checked yet:** frame rate on real computers and phones, and gamepads.
+
 ## Where the code and the site stand
 
 | Thing | State |
