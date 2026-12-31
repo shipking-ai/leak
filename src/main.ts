@@ -1,3 +1,5 @@
+import { City } from './game/city';
+import { slide, reach as cityReach } from './game/cityMap';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
@@ -19,7 +21,7 @@ import { STAGES, STAGE_IDS, StageId } from './engine/stage3d';
 import { FighterStage } from './game/characters';
 import { CHAR_NAMES, CharId, MOVES } from './game/moves';
 import { attachOnline, LobbyInfo, OnlineHooks } from './online';
-import { Lobby, LobbyActor, CHALLENGE_RANGE, ROAM, EMOTE_DUR, isEmote, EmoteId, RemoteActor } from './lobby';
+import { Lobby, LobbyActor, CHALLENGE_RANGE, EMOTE_DUR, isEmote, EmoteId, RemoteActor } from './lobby';
 import * as Sim from './sim';
 
 type Mode = 'menu' | 'ai' | 'local' | 'online' | 'roam' | 'bg';
@@ -147,6 +149,7 @@ if (STAGE_PARAM && STAGE_PARAM in STAGES) stageId = STAGE_PARAM as StageId;
 const DPR_PARAM = parseFloat(QUERY.get('dpr') ?? '');
 const DEBUG_DPR = Number.isFinite(DPR_PARAM) ? Math.max(0.25, Math.min(MAX_DPR, DPR_PARAM)) : 0;
 
+const city = new City(renderer.lowPower); renderer.scene.add(city.group);
 const battle = new Battle(renderer, stage, fx, orbit, uiRoot, { exit: () => leaveMatch() });
 let homeStage: StageId = 'alley';
 /** The rooftop brawl. It brings its own simulation, camera and screen, so the duel state stays empty. */
@@ -172,7 +175,7 @@ const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 async function setStage(id: StageId, onProgress?: (f: number) => void): Promise<boolean> {
   stageId = id;
   fx.reset();
-  ui.setArenaLabel(STAGES[id].name);
+  if (id !== 'skyline') ui.setArenaLabel(STAGES[id].name);
   return renderer.arena.load(id, onProgress);
 }
 function toggleArena() {
@@ -236,8 +239,10 @@ function resetCamera() {
 }
 
 function startMatch(nextMode: 'ai' | 'local' | 'online', p1: CharId = 0, p2: CharId = 1, lobbyOpp?: LobbyDuelState) {
+  if (mode === 'roam') duelFrom = [roam.x, roam.z, roam.yaw];
   mode = nextMode;
   lobbyDuel = lobbyOpp ?? null;
+  if (lobbyDuel) lobby.clearCourt(lobbyDuel.actorId);
   if (!lobbyOpp) lobby.clear();
   if (nextMode === 'ai') aiChars = [p1, p2];
   if (nextMode === 'local') localChars = [p1, p2];
@@ -270,8 +275,15 @@ async function startMatchLoad(p1: CharId, p2: CharId) {
   updateTouchVisibility();
 }
 
-function startRoam(p1: CharId = 0) {
+async function startRoam(p1: CharId = 0) {
   if (loadingBusy) cancelLoading();
+  const run = ++loadRun; loadingBusy = true; if (stageId !== 'skyline') homeStage = stageId;
+  ui.showLoader(nextTip(), 6, 'Walking downtown');
+  try {
+    await Promise.all([setStage('skyline', (f) => { if (run === loadRun) ui.setLoader(6 + f * 40, 'Walking downtown'); }), city.load((f) => { if (run === loadRun) ui.setLoader(46 + f * 48, 'Walking downtown'); })]);
+  } catch (e) { console.error(e); if (run !== loadRun) return; loadingBusy = false; ui.hideLoader(); void setStage(homeStage); ui.toast('The streets did not load. Check your connection.', 'warn', 2600); return; }
+  if (run !== loadRun) return;
+  loadingBusy = false; city.group.visible = true; ui.hideLoader();
   if (mode === 'online') onlineHooks.cancel?.();
   mode = 'roam'; roamChar = p1;
   state = null; matchOverShown = false; acc = 0;
@@ -298,13 +310,14 @@ function startRoam(p1: CharId = 0) {
 }
 
 /** Back to free roam from a plaza / lobby duel (keeps the online lobby session alive). */
+let duelFrom: [number, number, number] = [0, 10.6, Math.PI];
 function resumeLobby() {
   mode = 'roam'; state = null; matchOverShown = false; acc = 0;
   lobbyDuel = null; playerEmote = null; playerEmoteT = 0;
   resetVisuals();
-  roam.x = 0; roam.z = 10.6; roam.yaw = Math.PI; roam.vx = 0; roam.vz = 0; roam.speed = 0; roam.moving = false;
+  roam.x = duelFrom[0]; roam.z = duelFrom[1]; roam.yaw = duelFrom[2]; roam.vx = 0; roam.vz = 0; roam.speed = 0; roam.moving = false;
   roamOrbitLimits();
-  orbit.reset(-Math.PI / 2, 0.22, touchUI ? 5.4 : 4.9);
+  orbit.reset(Math.PI / 2 - roam.yaw, 0.22, touchUI ? 5.4 : 4.9);
   input.clearPressed(); input.releaseTouch();
   ui.showRoam(); ui.closeEmotes(); ui.hideResult(); ui.setTouchMode(true);
   audio.setIntensity(0); lastIntensity = 0;
@@ -313,7 +326,8 @@ function resumeLobby() {
 
 function leaveMatch() {
   cancelLoading();
-  if (mode === 'bg') { battle.stop(); void setStage(homeStage); }
+  if (mode === 'bg') battle.stop();
+  city.group.visible = false; if (stageId === 'skyline') void setStage(homeStage);
   if (mode === 'online') onlineHooks.cancel?.();
   mode = 'menu'; state = null; matchOverShown = false; acc = 0;
   lobbyDuel = null; playerEmote = null; playerEmoteT = 0;
@@ -395,13 +409,12 @@ function updateRoam(dt: number) {
   const dx = fwdX * iy + rightX * ix;
   const dz = fwdZ * iy + rightZ * ix;
   const sprint = input.anyDown('ShiftLeft', 'ShiftRight');
-  const maxSpeed = sprint ? 6.0 : 4.8;
+  const maxSpeed = sprint ? 8.2 : 4.8;
   const tvx = mag > 0.04 ? dx * mag * maxSpeed : 0;
   const tvz = mag > 0.04 ? dz * mag * maxSpeed : 0;
   const k = 1 - Math.exp(-dt * (mag > 0.04 ? 11 : 14));
   roam.vx = lerp(roam.vx, tvx, k); roam.vz = lerp(roam.vz, tvz, k);
-  roam.x = clamp(roam.x + roam.vx * dt, ROAM.minX, ROAM.maxX);
-  roam.z = clamp(roam.z + roam.vz * dt, ROAM.minZ, ROAM.maxZ);
+  [roam.x, roam.z] = slide(roam.x + roam.vx * dt, roam.z + roam.vz * dt);
   roam.speed = Math.hypot(roam.vx, roam.vz);
   roam.moving = mag > 0.04 && roam.speed > 0.35;
   if (mag > 0.08) {
@@ -449,7 +462,7 @@ function update(dt: number, now: number) {
   if (lobbyDuel && mode !== 'menu') {
     refreshLobbyFromNet();
     const mx = state ? (state.f[0].x + state.f[1].x) / 2 : 0;
-    lobby.step(dt, { playerX: state ? state.f[0].x : roam.x, playerZ: state ? 0 : roam.z, avoid: { x: mx, z: 0, r: 4.1 }, frozenId: lobbyDuel.actorId });
+    lobby.step(dt, { playerX: state ? state.f[0].x : roam.x, playerZ: state ? 0 : roam.z, avoid: { x: mx, z: 0, r: 8.6 }, frozenId: lobbyDuel.actorId });
   }
   // ---- fixed step simulation ----
   const st = state;
@@ -565,16 +578,17 @@ function updateCamera(view: Sim.MatchState, dt: number, time: number) {
   let desPos: Vec3, desTar: Vec3, desRoll = 0, desFov = 42, speed = 8.5;
   if (mode === 'roam') {
     // free-look orbit camera: third person zoomed out, blending smoothly into first person when zoomed all the way in
-    const fp = clamp01((1.15 - orbit.dist) / 0.9);
     const cp = Math.cos(orbit.pitch), sp = Math.sin(orbit.pitch);
     const fx = Math.cos(orbit.yaw), fz = Math.sin(orbit.yaw);
+    const back = cityReach(roam.x, roam.z, -fx, -fz, orbit.dist * cp) / cp; // a wall behind the player pushes the camera in
+    const fp = clamp01((1.15 - orbit.dist) / 0.9), near = clamp01((2.6 - back) / 2) * (1 - fp); // and up over the shoulder
     const hx = Math.sin(roam.yaw), hz = Math.cos(roam.yaw);
     const tpPos: Vec3 = [
-      clamp(roam.x - fx * orbit.dist * cp, -15.2, 15.2),
-      Math.max(0.75, 1.55 + orbit.dist * sp + 0.35),
-      clamp(roam.z - fz * orbit.dist * cp, -6.05, 16.6),
+      roam.x - fx * back * cp,
+      Math.max(0.4, 1.55 + back * sp + 0.35) + near * 0.35,
+      roam.z - fz * back * cp,
     ];
-    const tpTar: Vec3 = [roam.x + hx * 1.1 + fx * 0.4, 1.4 + orbit.pitch * 0.2, roam.z + hz * 1.1 + fz * 0.4];
+    const reachOut = 1 - near, tpTar: Vec3 = [roam.x + hx * 1.1 * reachOut + fx * (0.4 + near * 5), 1.4 + orbit.pitch * 0.2 - near * 0.3, roam.z + hz * 1.1 * reachOut + fz * (0.4 + near * 5)];
     const lp = clamp(orbit.pitch * 0.85, -0.55, 0.95);
     const cl = Math.cos(lp), sl = Math.sin(lp);
     const fpPos: Vec3 = [roam.x, 1.6, roam.z];
@@ -643,6 +657,10 @@ function updateCamera(view: Sim.MatchState, dt: number, time: number) {
   }
   const k = 1 - Math.exp(-dt * speed);
   camPos = [lerp(camPos[0], desPos[0], k), lerp(camPos[1], desPos[1], k), lerp(camPos[2], desPos[2], k)];
+  if (mode === 'roam') { // the smoothed camera may lag behind a corner: never let it end up inside a wall
+    const dx = camPos[0] - roam.x, dz = camPos[2] - roam.z, d = Math.hypot(dx, dz);
+    if (d > 0.35) { const m = Math.min(d, 9, cityReach(roam.x, roam.z, dx / d, dz / d, d)); camPos[0] = roam.x + (dx / d) * m; camPos[2] = roam.z + (dz / d) * m; }
+  }
   camTarget = [lerp(camTarget[0], desTar[0], k), lerp(camTarget[1], desTar[1], k), lerp(camTarget[2], desTar[2], k)];
   camRoll = lerp(camRoll, desRoll, k);
   camFov = lerp(camFov, desFov, k);
@@ -655,6 +673,7 @@ let debugPaused = new URLSearchParams(location.search).has('pause');
 renderer.stage = new URLSearchParams(location.search).get('stage') ?? '';
 function animate(dt: number, time: number) {
   if (mode === 'bg') { battle.roof.update(time); return; }
+  city.update(mode === 'roam' ? roam.x : 0, mode === 'roam' ? roam.z : 0);
   const view = state ?? menuScene;
   if (state && mode !== 'menu' && mode !== 'roam' && state.hitstop <= 0) duelFrame(state, fx, stage, dt);
   // lobby walkers render in ROAM and keep walking behind a plaza duel
@@ -757,8 +776,9 @@ declare global {
     __LEAK__: {
       start: (m: 'ai' | 'local', p1?: number, p2?: number) => void; menu: () => void;
       startRoam: (p1?: number) => void; startFight: () => void; roamState: () => typeof roam;
-      lobby: () => Lobby; lobbyDuel: () => LobbyDuelState | null; lobbyInfo: () => LobbyInfo | null; lobbyDebug: () => unknown;
+      lobby: () => Lobby; city: City; lobbyDuel: () => LobbyDuelState | null; lobbyInfo: () => LobbyInfo | null; lobbyDebug: () => unknown;
       emote: (id: EmoteId) => void; challenge: (id?: string) => void; resumeLobby: () => void;
+      info: () => { render: { calls: number; triangles: number } };
       look: (yaw: number, pitch: number, dist: number) => void; resetCam: () => void;
       state: () => Sim.MatchState | null; view: () => Sim.MatchState;
       perf: () => { fps: number; ms: number; worstMs: number; frames: number; dpr: number; w: number; h: number };
@@ -781,7 +801,7 @@ window.__LEAK__ = {
   startRoam: (p1) => startRoam((p1 ?? 0) as CharId),
   startFight: () => { if (mode === 'roam') quickChallenge(); },
   roamState: () => roam,
-  lobby: () => lobby,
+  lobby: () => lobby, city,
   lobbyDuel: () => lobbyDuel,
   lobbyInfo: () => onlineHooks.lobbyInfo?.() ?? null,
   lobbyDebug: () => onlineHooks.lobbyDebug?.() ?? null,
@@ -793,6 +813,7 @@ window.__LEAK__ = {
     if (near) startLobbyDuel(near.actor);
   },
   resumeLobby: () => resumeLobby(),
+  info: () => renderer.webgl.info,
   look: (yaw, pitch, dist) => { orbit.yaw = yaw; orbit.pitch = Math.max(orbit.minPitch, Math.min(orbit.maxPitch, pitch)); orbit.setDist(dist); },
   resetCam: () => resetCamera(),
   state: () => state,

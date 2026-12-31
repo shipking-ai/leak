@@ -142,7 +142,7 @@ const TEMPLATE = `
 <!-- ============ ROAM HUD ============ -->
 <div class="roam-hud hidden" id="roam-hud">
   <div class="roam-top">
-    <span class="roam-kicker">Roam, plaza 09, <b id="roam-fighter">ROOK</b></span>
+    <span class="roam-kicker">Downtown,  <b id="roam-fighter">ROOK</b></span>
     <i class="roam-net" id="roam-net">AI walkers</i>
     <span class="roam-tip"><span class="tip-long">Walk up + attack (<kbd>J</kbd> / <kbd>K</kbd>) to fight</span><span class="tip-short">Attack up close to fight</span></span>
   </div>
@@ -176,7 +176,7 @@ const TEMPLATE = `
     <img class="result-seal" src="/leak-mark-mono.svg" alt="" width="40" height="40" />
     <div class="result-kicker" id="result-kicker">Match complete</div>
     <h2 class="result-title" id="result-title">ROOK wins</h2>
-    <p class="result-sub" id="result-sub">2 – 0, plaza 09</p>
+    <p class="result-sub" id="result-sub">2 – 0</p>
     <div class="result-btns">
       <button class="btn primary" id="btn-rematch" data-sfx="confirm">Rematch</button>
       <button class="btn ghost" id="btn-result-menu">Main menu</button>

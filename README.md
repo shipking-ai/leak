@@ -33,6 +33,7 @@ Open the live URL on a laptop or a phone. Click/tap **VS AI**, **ROAM**, **LOCAL
 ### Roam mode
 - `W` `A` `S` `D` or arrow keys walk, `Shift` sprints.
 - Drag with mouse or finger to orbit the free-look third-person camera; mouse wheel or pinch to zoom.
+- **Walk the plaza** opens a 150 m downtown district: a plaza, streets, alleys and twelve blocks of solid buildings. The layout and collision live in `src/game/cityMap.ts`, the 3D scene in `src/game/city.ts`, and `scripts/citytest.ts` checks that nobody can walk through a wall or off the map.
 - Walk into the glowing ring in the plaza, press `F` / `Enter`, or tap **FIGHT NOW** to start a match against the AI.
 - `Esc` or **MENU** returns to the title screen.
 
