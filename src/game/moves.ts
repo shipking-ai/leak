@@ -79,7 +79,7 @@ export const CHAIN: Record<MoveId, MoveId | null> = { light1: 'light2', light2: 
 export const THROW_RANGE = 1.6;
 export const moveTotal = (m: MoveDef) => m.startup + m.active + m.recovery;
 export const CHAR_NAMES = ['ROOK', 'CABLE', 'BLASTFORGE', 'CIPHER'] as const;
-export const CHAR_TAGS = ['SHADOW // VIOLET', 'STORM // WHITE-BLUE', 'FORGE // MOLTEN', 'GLITCH // GREEN'] as const;
+export const CHAR_TAGS = ['Shadow', 'Storm', 'Furnace', 'Broken glass'] as const;
 export const CHAR_STATS: { power: number; speed: number; reach: number; weight: number }[] = [
   { power: 62, speed: 92, reach: 86, weight: 40 },
   { power: 96, speed: 52, reach: 58, weight: 88 },
@@ -87,8 +87,8 @@ export const CHAR_STATS: { power: number; speed: number; reach: number; weight: 
   { power: 42, speed: 100, reach: 70, weight: 36 },
 ];
 export const CHAR_DESCS = [
-  'Fast light chains, a dash and a long-range tendril heavy. His Awakening fills the arena with violet shadow.',
-  'Slow, heavy hits and a leaping ground slam. His Awakening adds white-blue lightning.',
-  'Molten slam leaves a burning patch. Perfect parry is Core Flare. His Awakening, Core Removed, lasts 8 seconds and drains his HP.',
-  'Fastest movement and a three-hit shard chain. Rewrite Step teleports behind the opponent. Null Pointer swaps places on a perfect parry. Shattered Code echoes light hits.',
+  'Runaway with something living in his shadow. Quick hands, long reach, drags people across the floor.',
+  'Line worker who took the storm home. Slow, close and heavy. Loves a suplex.',
+  'A furnace that walked out of the foundry. Fire at range, and nobody holds the middle better.',
+  'Somebody broke, and the pieces kept moving. Teleports, counters, and cuts you from behind.',
 ];

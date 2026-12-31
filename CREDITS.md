@@ -35,3 +35,9 @@ License files:
 - `public/assets/licenses/Quaternius-Modular-Character-Outfits-CC0.txt`
 - `public/assets/licenses/Quaternius-Universal-Animation-Library-CC0.txt`
 - `public/assets/licenses/Quaternius-Universal-Animation-Library-2-CC0.txt`
+
+## Battlegrounds roof, stages and interface
+
+- Rooftop props, surfaces and the sky and stage panoramas: Poly Haven (polyhaven.com), CC0.
+- Fighter animation clips: Mesh2Motion asset library, CC0.
+- Barlow Condensed typeface by Jeremy Tribby: SIL Open Font License 1.1 (via @fontsource/barlow-condensed).

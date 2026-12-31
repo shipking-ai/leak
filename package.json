@@ -8,6 +8,7 @@
     "build": "node scripts/build.mjs",
     "build:client": "vite build",
     "typecheck": "tsc --noEmit",
+    "test": "node scripts/test.mjs",
     "preview": "vite preview --host 0.0.0.0 --port 4173"
   },
   "devDependencies": {
@@ -24,6 +25,7 @@
     "wrangler": "4.148.0"
   },
   "dependencies": {
+    "@fontsource/barlow-condensed": "^5.3.1",
     "three": "^0.170.0"
   }
 }

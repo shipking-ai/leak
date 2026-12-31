@@ -1,0 +1,86 @@
+// Battlegrounds move list. Frame data at 60 Hz, all of it data: the simulation interprets these tables and the
+// choreography file gives each entry its animation.
+import type { CharId } from '../game/moves';
+
+export interface HitDef {
+  /** first and last active frame */
+  at: number; to?: number;
+  /** centre of the volume ahead of the attacker, its radius, and optional reach that turns it into a line */
+  fwd: number; r: number; len?: number; y?: number;
+  dmg: number; stun: number;
+  /** horizontal and vertical launch speed; anything with `up` or kb over 8 sends the body flying */
+  kb: number; up: number;
+  /** goes through a guard */
+  brk?: boolean;
+  /** can hit a body lying on the floor */
+  otg?: boolean;
+  /** hit again every n frames */
+  every?: number;
+  /** drag the target in front of the attacker instead of pushing it away */
+  pull?: boolean;
+  /** start the skill's grab sequence on contact */
+  grab?: boolean;
+  /** push outward from the centre, not along the facing */
+  radial?: boolean;
+  w: number;
+}
+export interface Shot { at: number; speed: number; r: number; life: number; yaw?: number; dmg: number; stun: number; kb: number; up: number; boom?: number; kind: 'slag' | 'shard'; }
+export interface Blast { at: number; fwd: number; side?: number; r: number; dmg: number; stun: number; kb: number; up: number; brk?: boolean; seek?: boolean; kind: 'fire' | 'bolt' | 'glass' | 'shadow'; }
+export interface Grab { dur: number; rel: number; dmg: number; kb: number; up: number; back?: boolean; run?: number; /** victim path: frame, ahead, height */ path: [number, number, number][]; tick?: [number, number]; }
+export interface Skill {
+  id: string; name: string; dur: number; cd: number; range: number;
+  hits?: HitDef[]; shots?: Shot[]; blasts?: Blast[]; grab?: Grab;
+  /** forward speed over a frame window */
+  go?: [number, number, number][];
+  /** jump speed at a frame; `leap` steers so the landing meets the target, then `hits` with land:true fire */
+  hop?: [number, number]; leap?: { at: number; air: number; h: number }; land?: HitDef;
+  armor?: [number, number]; inv?: [number, number];
+  /** vanish at a and appear beside the target at b */
+  blink?: { a: number; b: number; how: 'under' | 'through' };
+  counter?: [number, number];
+}
+const h = (at: number, fwd: number, r: number, dmg: number, stun: number, kb: number, up: number, w: number, o: Partial<HitDef> = {}): HitDef => ({ at, fwd, r, dmg, stun, kb, up, w, ...o });
+
+export interface M1 { S: number; A: number; R: number; dmg: number; step: number; r: number; }
+const m = (S: number, A: number, R: number, dmg: number, step: number, r = 1): M1 => ({ S, A, R, dmg, step, r });
+export interface Kit { hp: number; run: number; sprint: number; weight: number; m1: [M1, M1, M1, M1]; skills: [Skill, Skill, Skill, Skill]; super: Skill; }
+
+export const KITS: Record<CharId, Kit> = {
+  0: { hp: 100, run: 5.6, sprint: 8.2, weight: 1, m1: [m(7, 3, 9, 4, 3.2), m(7, 3, 10, 4, 3.4), m(8, 3, 11, 5, 3.6), m(11, 4, 20, 8, 4.2, 1.15)],
+    skills: [
+      { id: 'reach', name: 'Long Reach', dur: 46, cd: 480, range: 8.5, hits: [h(17, 1, 0.75, 7, 38, 0, 0, 0.6, { to: 21, len: 7.8, pull: true })] },
+      { id: 'undertow', name: 'Undertow', dur: 66, cd: 720, range: 11, inv: [6, 32], blink: { a: 9, b: 31, how: 'under' }, hits: [h(33, 0.4, 1.7, 13, 30, 2, 12.5, 1, { to: 37, brk: true })] },
+      { id: 'flurry', name: 'Black Hands', dur: 88, cd: 600, range: 4, go: [[4, 58, 3.4]], hits: [h(11, 1.2, 1.15, 2, 22, 0.6, 0, 0.25, { to: 55, every: 6 }), h(65, 1.4, 1.35, 7, 30, 14, 4.5, 1.05, { to: 68 })] },
+      { id: 'drag', name: 'Floor Drag', dur: 44, cd: 900, range: 6.5, go: [[6, 22, 14]], hits: [h(8, 0.9, 1, 3, 30, 0, 0, 0.4, { to: 22, grab: true, brk: true })],
+        grab: { dur: 74, rel: 52, dmg: 13, kb: 15, up: 5.5, run: 11, tick: [8, 1], path: [[0, 0.9, 0.5], [10, 0.85, 0.05], [44, 0.85, 0.05], [52, 1.1, 1.0]] } },
+    ],
+    super: { id: 'allofit', name: 'Swallow', dur: 118, cd: 0, range: 15, armor: [0, 70], hits: [h(48, 2, 2.6, 5, 30, 0.5, 0, 0.7, { to: 66, len: 13, every: 6, brk: true, otg: true }), h(70, 2, 3, 24, 40, 19, 9, 1.6, { to: 74, len: 13, brk: true, otg: true })] } },
+  1: { hp: 112, run: 5.1, sprint: 7.5, weight: 1.2, m1: [m(8, 3, 10, 5, 3.0), m(9, 3, 11, 5, 3.2), m(9, 3, 12, 6, 3.4), m(13, 4, 23, 10, 4.2, 1.2)],
+    skills: [
+      { id: 'livewire', name: 'Live Wire', dur: 48, cd: 540, range: 7, hits: [h(18, 1, 0.9, 10, 52, 1, 0, 0.7, { to: 22, len: 6.4 })] },
+      { id: 'suplex', name: 'Suplex', dur: 38, cd: 780, range: 2.6, go: [[4, 14, 8]], hits: [h(9, 0.9, 1.05, 2, 30, 0, 0, 0.3, { to: 15, grab: true, brk: true })],
+        grab: { dur: 76, rel: 34, dmg: 17, kb: -4.5, up: 5.5, back: true, path: [[0, 0.75, 0], [12, 0.5, 0.15], [22, 0.0, 1.05], [32, -1.15, 0.25], [34, -1.25, 0.05]] } },
+      { id: 'charge', name: 'Line Breaker', dur: 72, cd: 660, range: 8, armor: [8, 52], go: [[13, 50, 13.5]], hits: [h(14, 0.8, 1.15, 13, 30, 15, 6.5, 1.1, { to: 50, brk: true })] },
+      { id: 'fault', name: 'Ground Fault', dur: 78, cd: 900, range: 7.5, leap: { at: 12, air: 32, h: 3.2 }, land: h(0, 0, 4, 18, 34, 5, 11.5, 1.35, { radial: true, brk: true, otg: true }) },
+    ],
+    super: { id: 'blackout', name: 'Blackout', dur: 130, cd: 0, range: 10, armor: [0, 110], blasts: [44, 54, 64, 74, 84].map((at, i) => ({ at, fwd: 3 + i, side: i % 2 ? 2 : -2, r: 2.5, dmg: 11, stun: 34, kb: 3, up: i === 4 ? 13 : 4, brk: true, seek: true, kind: 'bolt' as const })) } },
+  2: { hp: 120, run: 4.8, sprint: 7.1, weight: 1.35, m1: [m(9, 3, 11, 5, 2.8), m(10, 3, 11, 6, 3.0), m(10, 3, 13, 6, 3.2), m(14, 4, 25, 11, 4, 1.25)],
+    skills: [
+      { id: 'slag', name: 'Slag Shot', dur: 46, cd: 420, range: 15, shots: [{ at: 19, speed: 21, r: 0.55, life: 70, dmg: 12, stun: 26, kb: 10, up: 5.5, boom: 2.3, kind: 'slag' }] },
+      { id: 'fissure', name: 'Fissure', dur: 64, cd: 660, range: 9.5, blasts: [2.0, 4.2, 6.4, 8.6].map((fwd, i) => ({ at: 24 + i * 6, fwd, r: 1.6, dmg: 11, stun: 30, kb: 2, up: 11.5, brk: true, kind: 'fire' as const })) },
+      { id: 'grip', name: 'Furnace Grip', dur: 42, cd: 840, range: 3.4, go: [[5, 18, 9]], hits: [h(11, 0.9, 1.05, 2, 30, 0, 0, 0.3, { to: 18, grab: true, brk: true })],
+        grab: { dur: 84, rel: 54, dmg: 16, kb: 16, up: 6, tick: [10, 1], path: [[0, 0.8, 0], [14, 0.85, 0.55], [50, 0.85, 0.6], [54, 0.9, 0.6]] } },
+      { id: 'meteor', name: 'Meteor', dur: 104, cd: 1080, range: 12, inv: [16, 50], armor: [0, 70], leap: { at: 16, air: 48, h: 8 }, land: h(0, 0, 4.6, 22, 38, 8, 10.5, 1.55, { radial: true, brk: true, otg: true }) },
+    ],
+    super: { id: 'meltdown', name: 'Meltdown', dur: 150, cd: 0, range: 7, armor: [0, 120], hits: [h(30, 0, 5.5, 2, 20, -3, 0, 0.2, { to: 78, every: 12, radial: true, brk: true }), h(92, 0, 9, 38, 44, 19, 11, 1.6, { to: 97, radial: true, brk: true, otg: true })] } },
+  3: { hp: 92, run: 6.0, sprint: 8.8, weight: 0.9, m1: [m(6, 3, 8, 4, 3.4), m(6, 3, 9, 4, 3.6), m(7, 3, 10, 4, 3.8), m(10, 4, 19, 8, 4.6, 1.2)],
+    skills: [
+      { id: 'splinters', name: 'Splinters', dur: 38, cd: 420, range: 13, shots: [-0.26, -0.13, 0, 0.13, 0.26].map((yaw) => ({ at: 14, speed: 27, r: 0.35, life: 34, yaw, dmg: 4, stun: 24, kb: 2, up: 0, kind: 'shard' as const })) },
+      { id: 'through', name: 'Pass Through', dur: 56, cd: 600, range: 9, inv: [8, 22], blink: { a: 12, b: 18, how: 'through' }, hits: [h(30, -3.6, 1.5, 15, 42, 2, 7, 1, { to: 33, len: 7.2, brk: true })] },
+      { id: 'stance', name: 'Still Water', dur: 58, cd: 720, range: 3, counter: [4, 42], hits: [] },
+      { id: 'guillotine', name: 'Guillotine', dur: 78, cd: 840, range: 7.5, inv: [10, 26], leap: { at: 8, air: 40, h: 4.4 }, land: h(0, 0.5, 2.6, 18, 34, 4, -1, 1.25, { brk: true, otg: true }) },
+    ],
+    super: { id: 'panes', name: 'Thousand Cuts', dur: 140, cd: 0, range: 9, inv: [0, 118], hits: [h(28, 4.5, 5, 2, 26, 0, 0, 0.3, { to: 92, every: 6, brk: true, otg: true }), h(112, 4.5, 5.4, 22, 44, 15, 9, 1.6, { to: 115, brk: true, otg: true })] } },
+};
+/** Counter follow-up for Still Water. */
+export const RIPOSTE: Skill = { id: 'riposte', name: 'Still Water', dur: 46, cd: 0, range: 3, inv: [0, 16], hits: [h(13, 1.1, 1.6, 17, 40, 9, 9, 1.2, { to: 17, brk: true })] };

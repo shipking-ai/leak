@@ -250,10 +250,13 @@ export class Fighter {
     const lo = sp < j, k = lo ? clamp((sp - w * 1.25) / (j - w * 1.25), 0, 1) : clamp((sp - j) / (R * 1.25 - j), 0, 1);
     const A = lo ? 'walk' : 'jog', B = lo ? 'jog' : 'run';
     const stride = lerp((lo ? w : j) * this.lib.dur(A), (lo ? j : R) * this.lib.dur(B), k);
-    this.phase = (this.phase + dir * dt * clamp(sp / stride, 0.5, 2.5) + 1) % 1;
+    // past a full run the stride lengthens instead of the legs whirring
+    const over = Math.max(0, sp / R - 1), rate = clamp((sp / stride) * (1 + 0.38 * over) / (1 + over), 0.5, 2.5);
+    this.phase = (this.phase + dir * dt * rate + 1) % 1;
     this.pose.pair(A, B, ease('io', k), this.phase);
     const d = this.legYaw * 57.3, P = this.pose;
     P.rot('pelvis', 0, d, 0); P.rot('spine_01', 0, -d * 0.4, 0); P.rot('spine_02', 0, -d * 0.35, 0); P.rot('spine_03', 0, -d * 0.25, 0);
+    if (over > 0 && dir > 0) { const o = Math.min(1.5, over); P.add({ pelvis: [7, 0, 0], spine_01: [5, 0, 0], spine_02: [4, 0, 0], Head: [-9, 0, 0], lowerarm_l: [10, 0, 0], lowerarm_r: [10, 0, 0] }, o); P.place.y += 0.05 * o * Math.abs(Math.sin(this.phase * Math.PI * 2)); }
     if (this.char === 1) P.add({ spine_02: [6, 0, 0], upperarm_l: [0, 0, -10], upperarm_r: [0, 0, 10] }, 1);
     if (this.char === 2) P.add({ spine_01: [5, 0, 0], upperarm_l: [0, 0, -12], upperarm_r: [0, 0, 12] }, 1);
   }
