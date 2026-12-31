@@ -28,13 +28,13 @@ export class BattleHud {
       <button class="bg-menu" data-a="pause" aria-label="Pause"><i></i><i></i></button>
       <div class="bg-touch" data-e="touch" hidden><div class="bg-stick" data-e="stick"><i data-e="knob"></i></div><button data-t="atk" class="t-atk">Hit</button><button data-t="jump" class="t-jump">Jump</button><button data-t="dash" class="t-dash">Dash</button><button data-t="block" class="t-block">Block</button></div>
       <div class="bg-sheet" data-e="pause" hidden><div class="bg-panel"><h2 data-e="ph">Paused</h2><div class="bg-acts"><button data-a="resume">Resume</button><button data-a="restart">Restart</button><button data-a="exit">Leave the roof</button></div>
-        <label class="bg-row">Mouse speed <input type="range" id="bg-sens" min="0.3" max="2.5" step="0.1" data-e="sens"></label><label class="bg-row">Music <input type="range" min="0" max="1" step="0.05" data-e="mus"></label><div class="bg-row" data-e="dum" hidden>Dummy <span class="bg-seg"><button data-d="stand" class="on">Stands</button><button data-d="guard">Guards</button><button data-d="attack">Attacks</button></span></div>
+        <label class="bg-row">Mouse speed <input type="range" id="bg-sens" min="0.3" max="2.5" step="0.1" data-e="sens"></label><label class="bg-row">Music <input type="range" min="0" max="1" step="0.05" data-e="mus"></label><div class="bg-row">Beat <b data-e="beat"></b><span class="bg-seg"><button data-a="beat">Next beat</button></span></div><div class="bg-row" data-e="dum" hidden>Dummy <span class="bg-seg"><button data-d="stand" class="on">Stands</button><button data-d="guard">Guards</button><button data-d="attack">Attacks</button></span></div>
         <dl class="bg-keys"><div><dt>WASD</dt><dd>Move</dd></div><div><dt>Mouse</dt><dd>Look</dd></div><div><dt>Left click / J</dt><dd>Attack, four in a string</dd></div><div><dt>Hold Space on hit 4</dt><dd>Uppercut</dd></div><div><dt>Hit 4 in the air</dt><dd>Slam down</dd></div><div><dt>Right click / F</dt><dd>Block. Tap late for a perfect block</dd></div><div><dt>Q / Shift</dt><dd>Dash. Forward dash hits</dd></div><div><dt>Q while hit</dt><dd>Escape, every 25 s</dd></div><div><dt>1 2 3 4</dt><dd>Specials</dd></div><div><dt>G</dt><dd>Awaken. Again for the finisher</dd></div><div><dt>Tab</dt><dd>Lock on</dd></div><div><dt>Step on a fan</dt><dd>Ride it to the other roof</dd></div><div><dt>Throw them at a wall twice</dt><dd>It gives way</dd></div><div><dt>Gamepad</dt><dd>Works too</dd></div></dl></div></div>
       <div class="bg-sheet bg-end" data-e="end" hidden><div class="bg-panel"><h2 data-e="eh"></h2><p data-e="ep"></p><table data-e="et"></table><div class="bg-acts"><button data-a="restart">Run it back</button><button data-a="exit">Leave the roof</button></div></div></div>`;
     this.el.querySelectorAll<HTMLElement>('[data-e]').forEach((e) => this.c.set(e.dataset.e!, e));
-    this.el.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; const a = b.dataset.a; if (a === 'resume') h.resume(); if (a === 'restart') h.restart(); if (a === 'exit') h.exit(); if (a === 'pause') h.pause(); if (b.dataset.d) { this.dummy = b.dataset.d as 'stand'; this.el.querySelectorAll('[data-d]').forEach((x) => x.classList.toggle('on', x === b)); } });
+    this.el.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; const a = b.dataset.a; if (a === 'resume') h.resume(); if (a === 'restart') h.restart(); if (a === 'exit') h.exit(); if (a === 'pause') h.pause(); if (a === 'beat') audio.music.next(); if (b.dataset.d) { this.dummy = b.dataset.d as 'stand'; this.el.querySelectorAll('[data-d]').forEach((x) => x.classList.toggle('on', x === b)); } });
     const s = this.c.get('sens') as HTMLInputElement; s.value = String(this.sens); s.addEventListener('input', () => { this.sens = Number(s.value); try { localStorage.setItem('leak.sens', s.value); } catch { /* private window */ } });
-    const mu = this.c.get('mus') as HTMLInputElement; mu.value = localStorageGet('leak.music') ?? '0.6'; audio.setMusicVolume(Number(mu.value)); mu.addEventListener('input', () => { audio.setMusicVolume(Number(mu.value)); try { localStorage.setItem('leak.music', mu.value); } catch { /* private window */ } });
+    const mu = this.c.get('mus') as HTMLInputElement; mu.value = localStorageGet('leak.music') ?? '0.6'; audio.music.volume(Number(mu.value)); mu.addEventListener('input', () => { audio.music.volume(Number(mu.value)); try { localStorage.setItem('leak.music', mu.value); } catch { /* private window */ } });
     this.bindTouch();
   }
   private bindTouch() {
@@ -48,11 +48,13 @@ export class BattleHud {
 
   show(w: World, o: BattleOpts) {
     this.last.clear(); this.lag = 1; this.touch = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch'); this.el.hidden = false; this.el.classList.toggle('is-touch', this.touch); this.el.dataset.c = String(o.char); this.c.get('touch')!.hidden = !this.touch; for (const k of ['pause', 'end', 'dead']) this.c.get(k)!.hidden = true; this.c.get('feed')!.innerHTML = ''; this.c.get('call')!.className = 'bg-call'; this.c.get('combo')!.classList.remove('on'); this.c.get('dum')!.hidden = !o.training;
-    const K = kit(w.f[0]); this.set('nm', CHAR_NAMES[o.char]); this.set('goal', o.training ? 'Practice' : `First to ${w.goal}`);
+    const K = kit(w.f[0]); this.set('nm', CHAR_NAMES[o.char]); this.beat(audio.music.name); this.set('goal', o.training ? 'Practice' : `First to ${w.goal}`);
     this.c.get('skills')!.innerHTML = [...K.skills.map((s, i) => `<button data-s="${i + 1}" class="bg-sk"><i></i><kbd>${i + 1}</kbd><b>${s.name}</b><em></em></button>`), `<button data-s="5" class="bg-sk bg-g"><i></i><kbd>G</kbd><b>Awaken</b><em></em></button>`].join('');
     this.call(o.training ? 'Practice' : 'Brawl', 1.6);
   }
   hide() { this.el.hidden = true; }
+  /** Name of the beat on the pause screen. */
+  beat(name: string) { this.set('beat', name); }
   setPaused(on: boolean) { this.c.get('pause')!.hidden = !on; }
   private call(t: string, s: number, cls = '') { const e = this.c.get('call')!; e.className = 'bg-call'; void e.offsetWidth; e.textContent = t; e.className = `bg-call on ${cls}`; this.callT = s; }
 

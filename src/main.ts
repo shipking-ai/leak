@@ -56,6 +56,8 @@ const ui = new UI(uiRoot, {
   onRoamCam: () => resetCamera(),
   onMenu: () => leaveMatch(),
   onToggleSound: () => toggleSound(),
+  onToggleRain: () => setRain(!rainOn),
+  onNextBeat: () => audio.music.next(),
   onToggleArena: () => toggleArena(),
   onPreview: (p1, p2) => setMenuPreview(p1 as CharId, p2 as CharId),
 });
@@ -121,7 +123,7 @@ let koReal = 0;
 let awakenAmt = 0;
 let lastIntensity = -1;
 let touchUI = false;
-let stageId: StageId = 'alley';
+let stageId: StageId = 'square';
 let dispDt = 0;
 
 // ------- roam (free walk) state -------
@@ -151,7 +153,7 @@ const DEBUG_DPR = Number.isFinite(DPR_PARAM) ? Math.max(0.25, Math.min(MAX_DPR, 
 
 const city = new City(renderer.lowPower); renderer.scene.add(city.group);
 const battle = new Battle(renderer, stage, fx, orbit, uiRoot, { exit: () => leaveMatch() });
-let homeStage: StageId = 'alley';
+let homeStage: StageId = 'square';
 /** The rooftop brawl. It brings its own simulation, camera and screen, so the duel state stays empty. */
 async function startBattle(o: BattleOpts) {
   if (loadingBusy) cancelLoading();
@@ -687,6 +689,17 @@ function animate(dt: number, time: number) {
     } : null,
   });
 }
+// ------- weather and music -------
+let rainOn = true; try { rainOn = localStorage.getItem('leak.rain') !== '0'; } catch { /* private window */ }
+function setRain(on: boolean) { rainOn = on; ui.setRain(on); try { localStorage.setItem('leak.rain', on ? '1' : '0'); } catch { /* private window */ } }
+let boltT = 0, boltAt = 14, boltAge = 9;
+/** Distant lightning: one soft pulse every half minute or so, with the thunder a couple of seconds behind it. */
+function weather(dt: number): number {
+  const amount = rainOn ? STAGES[stageId].rain : 0; audio.setRain(amount); audio.music.scene(mode === 'menu' || (mode === 'roam' && !lobbyDuel) ? 'calm' : 'fight');
+  boltAge += dt; if (amount < 0.7 || !dt) return 0; boltT += dt;
+  if (boltT > boltAt) { boltT = 0; boltAt = 22 + Math.random() * 26; boltAge = 0; const far = 0.9 + Math.random() * 1.8; window.setTimeout(() => audio.play('thunder', { power: 0.75 - far * 0.18 }), far * 1000); }
+  return Math.min(1, boltAge * 14) * Math.exp(-boltAge * 5.5) * (reduceMotion.matches ? 0.15 : 0.55);
+}
 function render(now: number) {
   if (DEBUG_NO_RENDER) return;
   const time = now / 1000;
@@ -711,6 +724,7 @@ function render(now: number) {
     focus: bg ?? (mode === 'roam' ? [roam.x, roam.z] : [midX, 0]),
     exposure: 1, bloom: finalBlow * 0.12 + zoom * 0.04,
     finalBlow, dim: 1 - awakenAmt * 0.25 - finalBlow * 0.3, soft: mode === 'menu' ? 1.6 : 0.4, lights: fx.pointLights,
+    rain: rainOn ? 1 : 0, ground: bg ? 'roof' : 'flat', bolt: weather(dispDt),
   };
   if (dispDt > 0) animate(dispDt, time);
   renderer.render(env);
@@ -850,6 +864,7 @@ attachOnline(onlineHooks, {
 
 resize();
 ui.setArenaLabel(STAGES[stageId].name);
+ui.setRain(rainOn); audio.music.onTrack = (n) => { ui.setBeat(n); battle.hud.beat(n); }; ui.setBeat(audio.music.name);
 ui.showMenu();
 requestAnimationFrame(frame);
 

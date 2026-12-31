@@ -32,4 +32,9 @@ export interface FrameEnv {
   /** background softness in mip levels */
   soft: number;
   lights: PointLight[];
+  /** weather: 0 = dry, 1 = as wet as the location gets */
+  rain: number;
+  ground: 'flat' | 'roof';
+  /** distant lightning, 0..1 */
+  bolt: number;
 }

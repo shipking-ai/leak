@@ -6,6 +6,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GAP, HALF, PROP, PropKind, PROPS, SOLIDS, TANK } from './map';
 import { Yard } from './yard';
+import { RAIN_TIME, RIPPLES, WET } from '../engine/rain';
 
 const BASE = import.meta.env.BASE_URL;
 export const M = (x: number, y: number, z: number, ry = 0, s: number | [number, number, number] = 1, rx = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), Array.isArray(s) ? new THREE.Vector3(...s) : new THREE.Vector3(s, s, s));
@@ -22,15 +23,16 @@ export function box(x0: number, x1: number, y0: number, y1: number, z0: number, 
 export function surface(d: THREE.Texture, n: THREE.Texture, o: { tint?: number; rough?: number; metal?: number; grime?: number; wet?: number } = {}): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ map: d, normalMap: n, color: o.tint ?? 0xffffff, metalness: o.metal ?? 0, roughness: o.rough ?? 1 });
   m.onBeforeCompile = (s) => {
-    s.uniforms.uGrime = { value: o.grime ?? 0.35 };
+    s.uniforms.uGrime = { value: o.grime ?? 0.35 }; s.uniforms.uWetness = WET; s.uniforms.uRainT = RAIN_TIME;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vWp;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n varying vec3 vWp; uniform float uGrime;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n varying vec3 vWp; uniform float uGrime, uWetness, uRainT; float gUp;
       float gh(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-      float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(gh(i), gh(i+vec2(1,0)), f.x), mix(gh(i+vec2(0,1)), gh(i+vec2(1,1)), f.x), f.y); }`)
+      float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(gh(i), gh(i+vec2(1,0)), f.x), mix(gh(i+vec2(0,1)), gh(i+vec2(1,1)), f.x), f.y); } ${RIPPLES}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-        { float w = gn(vec2(vWp.x + vWp.z, vWp.y * 0.18) * 2.3) * 0.6 + gn(vWp.xz * 0.45 + vWp.y) * 0.4; float foot = smoothstep(0.55, 0.0, vWp.y) * 0.5; diffuseColor.rgb *= 1.0 - uGrime * clamp(w * 0.9 + foot, 0.0, 1.0); }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * texture2D(normalMap, vNormalMapUv).b;' + (o.wet ? ` float gWet = smoothstep(${(1 - o.wet).toFixed(2)}, ${(1.12 - o.wet).toFixed(2)}, gn(vWp.xz * 0.21) * 0.7 + gn(vWp.xz * 0.9) * 0.3); roughnessFactor = mix(roughnessFactor, 0.07, gWet * 0.85); diffuseColor.rgb *= 1.0 - gWet * 0.42;` : ''))
-      .replace('#include <normal_fragment_maps>', 'vec3 mapN; mapN.xy = (texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0) * normalScale' + (o.wet ? ' * (1.0 - gWet * 0.9)' : '') + '; mapN.z = sqrt(max(0.05, 1.0 - dot(mapN.xy, mapN.xy))); normal = normalize(tbn * mapN);');
+        { float w = gn(vec2(vWp.x + vWp.z, vWp.y * 0.18) * 2.3) * 0.6 + gn(vWp.xz * 0.45 + vWp.y) * 0.4; float foot = smoothstep(0.55, 0.0, vWp.y) * 0.5; diffuseColor.rgb *= 1.0 - uGrime * clamp(w * 0.9 + foot, 0.0, 1.0); gUp = smoothstep(0.6, 0.95, abs(normalize(cross(dFdx(vWp), dFdy(vWp))).y)); }`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= 1.0 - uWetness * mix(0.14, 0.34, gUp);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * texture2D(normalMap, vNormalMapUv).b; /*deck*/' + (o.wet ? ` float gWet = smoothstep(${(1 - o.wet).toFixed(2)}, ${(1.12 - o.wet).toFixed(2)}, gn(vWp.xz * 0.21) * 0.7 + gn(vWp.xz * 0.9) * 0.3); roughnessFactor = mix(roughnessFactor, 0.07, gWet * 0.85); diffuseColor.rgb *= 1.0 - gWet * 0.42;` : '') + ' roughnessFactor *= 1.0 - 0.4 * uWetness * gUp;')
+      .replace('#include <normal_fragment_maps>', 'vec3 mapN; mapN.xy = (texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0) * normalScale' + (o.wet ? ' * (1.0 - gWet * 0.9)' : '') + '; mapN.xy = mapN.xy * (1.0 - 0.35 * uWetness * gUp) + ripples(vWp.xz) * smoothstep(0.03, 0.008, length(fwidth(vWp.xz))) * uWetness * gUp * ' + (o.wet ? 'max(0.12, gWet)' : '0.12') + '; mapN.z = sqrt(max(0.05, 1.0 - dot(mapN.xy, mapN.xy))); normal = normalize(tbn * mapN);');
   };
   return m;
 }
@@ -89,8 +91,8 @@ export class Roof {
           vec3 con = texture2D(map, vMapUv).rgb * vec3(1.9, 1.82, 1.7) * (0.74 + 0.5 * gn(floor(wp / 4.5) * 3.1)) * (0.8 + 0.4 * gn(wp * 0.7 + 9.0)); vec3 tar = texture2D(uTar, wp * 0.42).rgb * 0.85;
           vec3 a = mix(con * (1.0 - joint * 0.75), tar, gTar); vec4 pm = texture2D(uPaint, vec2(wp.x / ${(HALF.x * 2).toFixed(1)} + 0.5, 0.5 - wp.y / ${(HALF.z * 2).toFixed(1)}));
           float wear = smoothstep(0.3, 0.62, gn(wp * 3.0) * 0.5 + gn(wp * 11.0) * 0.3 + gn(wp * 0.8) * 0.35); gInk = max(pm.r, pm.g) * mix(0.18, 0.92, wear); a = mix(a, pm.g > pm.r ? vec3(0.72, 0.19, 0.05) : vec3(0.72, 0.7, 0.64), gInk);
-          gPud = smoothstep(0.6, 0.72, gn(wp * 0.33 + 21.0) * 0.72 + gn(wp * 1.3) * 0.28); a *= mix(1.0, 0.5, gPud); float e = min(${HALF.x.toFixed(1)} - abs(wp.x), ${HALF.z.toFixed(1)} - abs(wp.y)); a *= mix(0.5, 1.0, smoothstep(0.0, 0.9, e)); diffuseColor.rgb = a;`)
-        .replace('float roughnessFactor = roughness * texture2D(normalMap, vNormalMapUv).b;', 'float roughnessFactor = mix(mix(texture2D(normalMap, vNormalMapUv).b, texture2D(uTarN, vWp.xz * 0.42).b, gTar), 0.62, gInk); roughnessFactor = mix(roughnessFactor, 0.07, gPud);')
+          gPud = smoothstep(0.6 - 0.1 * uWetness, 0.72 - 0.07 * uWetness, gn(wp * 0.33 + 21.0) * 0.72 + gn(wp * 1.3) * 0.28); a *= mix(1.0, 0.5, gPud); float e = min(${HALF.x.toFixed(1)} - abs(wp.x), ${HALF.z.toFixed(1)} - abs(wp.y)); a *= mix(0.5, 1.0, smoothstep(0.0, 0.9, e)); diffuseColor.rgb = a;`)
+        .replace('/*deck*/', 'roughnessFactor = mix(mix(texture2D(normalMap, vNormalMapUv).b, texture2D(uTarN, vWp.xz * 0.42).b, gTar), 0.62, gInk); roughnessFactor = mix(roughnessFactor, 0.07, gPud);').replace('* gUp * 0.12;', '* gUp * max(0.12, gPud);')
         .replace('mapN.xy = (texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0)', 'mapN.xy = (mix(texture2D(normalMap, vNormalMapUv).xy, texture2D(uTarN, vWp.xz * 0.42).xy, gTar) * 2.0 - 1.0) * (1.0 - 0.96 * gPud)');
     };
     put(box(-HALF.x, HALF.x, -0.5, 0, -HALF.z, HALF.z, 0.4), fm, false);

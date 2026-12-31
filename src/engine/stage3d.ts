@@ -38,13 +38,13 @@ export const STAGES: Record<StageId, StageDef> = {
     id: 'rooftop', name: 'Level Nine', place: 'Car park roof, dusk', yaw: 44, cam: [0, 1.75, 1.5],
     shape: { radius: 34 },
     key: { yaw: -152, elev: 42, color: 0xffe6cf, power: 2.6 }, rim: { yaw: 31, elev: 24, color: 0xfff0d8, power: 4.2 },
-    env: 1.25, exposure: 1.05, shade: 0.4, wet: 0.55, rain: 0.35, dust: 0, bloom: 0.34,
+    env: 1.25, exposure: 1.05, shade: 0.4, wet: 0.6, rain: 0.8, dust: 0, bloom: 0.34,
   },
   square: {
     id: 'square', name: 'Hansaplatz', place: 'City square, 1 AM', yaw: 196, cam: [0, 1.75, 1.5],
     shape: { radius: 38 },
     key: { yaw: 59, elev: 42, color: 0xffd09a, power: 2.4 }, rim: { yaw: 180, elev: 26, color: 0xffb871, power: 3.6 },
-    env: 1.2, exposure: 1.05, shade: 0.4, wet: 0.5, rain: 0.5, dust: 0, bloom: 0.36,
+    env: 1.2, exposure: 1.05, shade: 0.4, wet: 0.6, rain: 0.9, dust: 0, bloom: 0.36,
   },
   depot: {
     id: 'depot', name: 'Line 6 Depot', place: 'Closed bus garage, morning', yaw: 170, cam: [0, 1.75, 1.0],
@@ -65,10 +65,10 @@ export const STAGES: Record<StageId, StageDef> = {
     env: 1.1, exposure: 1.08, shade: 0.36, wet: 0.28, rain: 0, dust: 0.3, bloom: 0.24,
   },
   skyline: {
-    id: 'skyline', name: 'The Roof', place: 'Fourteen floors up, sundown', yaw: 20, cam: [0, 5, 0],
+    id: 'skyline', name: 'The Roof', place: 'Fourteen floors up, sundown rain', yaw: 20, cam: [0, 5, 0],
     shape: { radius: 400, sky: true },
     key: { yaw: 48, elev: 27, color: 0xffc592, power: 4.2 }, rim: { yaw: -120, elev: 35, color: 0x9fbcff, power: 1.5 },
-    env: 1.15, exposure: 1.05, shade: 0.4, wet: 0, rain: 0, dust: 0, bloom: 0.2,
+    env: 1.15, exposure: 1.05, shade: 0.4, wet: 0, rain: 1, dust: 0, bloom: 0.24,
   },
 };
 /** One-on-one locations; the skyline is the backdrop of the Battlegrounds roof. */
