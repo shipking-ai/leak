@@ -1,0 +1,81 @@
+# LEAK — AI handoff
+
+Snapshot: 2026-12-31. Read [`AGENTS.md`](../AGENTS.md) first for rules, layout and commands. This page says what is done, what is live, what is only in git, and what is queued, so a new agent does not need the old chat.
+
+## Where the code and the site stand
+
+| Thing | State |
+| --- | --- |
+| GitHub `shipking-ai/leak` `main` | `b251213` (docs + local Wrangler config), pushed 2026-12-31, with this handoff update on top |
+| Live site (production) | https://leak.freebuff.site — **live**, deployed 2026-12-31T01:12:46Z from `f498531`. Serves `assets/index-BdS17_eF.js`; `GET /assets/chars/cipher.glb` → 200, 938,296 bytes; `/api/health` ok on D1. Nothing was deployed after that |
+| Preview site | https://leak-zpmxpz-preview.freebuff.site — **stale**, last deployed 2026-12-30 (UI round `2c31709`, before CIPHER). Do not use it for current checks |
+| Freebuff Sites | site ID `ab3b0882-73a1-43dd-90ef-d1898899578a`, production environment is published. Deploy is owner-approved only, and only from Freebuff with the Sites tools after `npm run build` |
+| Local-only, not in git | `shots/live-cipher-select.png`, `shots/live-cipher-fight.png` (taken from the live site during the publish round). `.blender/`, `dist/`, `node_modules/` are gitignored |
+
+### Live versus local-only, by piece
+
+- **CIPHER in Blender: LIVE.** The model, the palette by material name, the own `cipher.glb`, the settled loader with fallback, the CIPHER sim kit and all CIPHER shots are in the production build from `f498531`.
+- **The docs: in git only, nothing to deploy.** `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `docs/AI-HANDOFF.md` and `wrangler.local.toml` are pushed to GitHub `main` (`b251213` + this update). They are not part of the game build and do not change the site.
+- **The queue below: not started, local only as a plan in this file.** None of the four open items is live. Each one becomes live only after it is built, checked, committed and deployed with the owner's yes.
+
+## What is done (in the live build)
+
+- **Four fighters**: ROOK (0), CABLE (1), BLASTFORGE (2), CIPHER (3). `src/game/moves.ts` holds `MOVES[char][move]`, names, stats, tags and descriptions. Each has a sim kit, touch/keyboard controls, AI, online support (room `chars: [p1, p2]`), HUD and FX.
+- **CIPHER end to end** (`12ef86d` sim, `d940b10` game/FX/UI, `c48873b` review, `f498531` model):
+  - Sim: true light chain 4/5/8 = 17 combo, Rewrite Step teleport heavy, air dive slam, Null Pointer parry, echo shards, SHATTERED CODE Awakening (480 ticks), AI usage. Covered by `scripts/simtest.ts` and `scripts/cipheronline.mjs`.
+  - Model: `public/assets/chars/cipher.glb`, built by `scripts/blender/cipher_build.py` from the owner's turnaround sheet: matte black long coat with split tails, lapels and belt, glyph lining inside the tails, cracked glowing side (front, back, tails), smooth mask with crest and no mouth, slit eye + X eye, harness, limbs and boots, four forearm glass blades, two shoulder shard rings. 14,108 triangles, 938,296 bytes, 9 materials named `cp_*`, baked coat atlas (base / emission / normal) + donor normal maps, 65-bone donor skeleton. `scripts/blender/cipher_rebase.py` re-bases the joints onto the donor joint frames so the shared `clips.glb` plays right. `scripts/blender-setup.sh` restores Blender 5.3.1 into the gitignored `.blender/` cache with one command.
+  - Game: `characters.ts` loads five GLBs (rook, cable, blastforge, cipher, clips) with `Promise.allSettled` and real byte metering (total 10,825,040 bytes). `applyCipherPalette(model, side)` sets the P1 green / P2 magenta palette by material name. CIPHER gets his own `cipher.glb`; Blastforge body reuse and `dressCipher` remain only as the fallback if `cipher.glb` fails. `clips.glb` failure falls back to the old path. Loader and menu always finish.
+  - Look verified with Cycles renders (`shots/blender-cipher-sheet.png`, `shots/blender-cipher/`) and in-game shots (`shots/cipher-select.png`, `cipher-p1-fight.png`, `cipher-p2-fight.png`, `cipher-awaken-echoes.png`, `cipher-fight-live.png`).
+- **UI restyle and loading screen** (`2c31709`), icon pack (`43ed4f0`), roam lobby (`c3ca452`), night rain-city renderer, four arenas/plaza, public lobby duels, emotes, 17 shared animation clips.
+- **Checks at `f498531`**: `npx tsc --noEmit` exit 0; `npm run build` exit 0 (`index-BdS17_eF.js`, 970.61 kB / 271.88 kB gzip); simtest 42 PASS, ends `CIPHER OK`; local Wrangler + D1: `apitest` exit 0, `bfonline` exit 0, `lobbytest` 16 PASS `LOBBYTEST OK`, `cipheronline` 10 PASS `CIPHERONLINE OK`; fallback tested with blocked network requests (cipher blocked → old body path with menu open; clips blocked → old path, error recorded, menu open).
+
+## The queue (owner's decisions, not started, nothing live yet)
+
+These are the owner's directions from earlier decisions. They are the agreed scope for the next rounds. None of them is built today.
+
+### 1. Mobile pass
+
+- Add touch **JUMP** and **air-dash** buttons (today both are keyboard-only on touch; touch has the stick and six buttons: LIGHT, HEAVY, DASH, BLOCK, AWAKEN, BREAK).
+- Bigger touch targets.
+- Respect phone safe areas (notch, rounded corners).
+- Auto-face the opponent (the fighter turns toward the opponent without a manual input).
+- Cleaner HUD on small screens.
+- Test at **360×640, 390×844, 740×360** and a **notched phone**.
+- Already live from earlier rounds: the low-resolution blur fix (`computeDpr`, native density capped at 3×) and the inverted joystick fix. Do not redo them.
+- Still needs a check on a **real phone**: frame rate and sharpness at DPR 3, touch stick feel, pinch zoom, click sound, iOS scroll. Do not claim these as verified from a desktop browser or emulator.
+- Existing phone evidence in `shots/`: `ui-*-360x640.png`, `ui-*-740x360.png`, `ui-*-768x1024.png`, `ui-*-390x844-notch.png`, older `resp-*` phone shots.
+
+### 2. Admin accounts
+
+- Sign in with **username + password** chosen by the owner. The owner sets the first admin password himself. Do not invent or commit a password, and do not ask for it in chat: tell the owner where to set it (a secret or a first-run hash), and never store plain-text passwords.
+- Checked on the **server only** (`server/worker.ts`). The client never decides who is admin.
+- **No third-party sign-in.**
+- Admin powers: **kick, ban, close rooms, change arena and weather, set own HP and meter, teleport, spectate, add and remove admins.**
+- Nothing exists yet: no login, no accounts, no auth. Online play uses per-room guest tokens in D1; the plaza lobby is open to anyone. Arena and weather are currently fixed by the match setup (arena is a menu choice), so the admin arena/weather switch and spectate need new plumbing in the Worker and the client.
+
+### 3. Fighter turnaround sheets
+
+- Only **CIPHER** and **BLASTFORGE** have turnaround sheets. They exist only as chat attachments and are **not in the repo yet**; add them to the repo when it is convenient (they are reference art, not loaded by the game).
+- **CIPHER is the one already built** in Blender (`public/assets/chars/cipher.glb`, `scripts/blender/cipher_build.py`). `shots/blender-cipher-sheet.png` is the render sheet of the built model, not the owner's sheet.
+- **ROOK and CABLE have no sheet yet.** Do not start Blender models for them until the owner provides sheets.
+- **BLASTFORGE** has a sheet but still uses the Quaternius outfit body plus code-built gear (`dressBlastforge` in `src/game/gear.ts`). Rebuilding him with the `scripts/blender/` pipeline (own GLB, baked textures, donor skeleton, joint rebase, palette by material name, old body as fallback) is the next Blender job. One fighter per round, with Cycles renders and in-game shots, and CIPHER remains the quality bar.
+
+### 4. "Run and name changes": drop "Rain City Battlegrounds", real README
+
+- Drop **"Rain City Battlegrounds"** from the title, the manifest (`public/site.webmanifest`), README and the menu meta (page title / meta description / social tags) so the game is just **LEAK**. Where it stands today: `index.html` has `<title>LEAK · Rain City Battlegrounds</title>` (and the built `dist/client/index.html` copies it); `public/site.webmanifest` already names the app just `LEAK`; README's heading is `# LEAK — Rooftop Protocol` and the phrase is not in it. Remove every remaining occurrence and add none. Do not rename the fighters, the modes or any control.
+- Turn the README from the ~50 KB (51,826 bytes) round-by-round dev log into a **proper front page** (what LEAK is, how to play, controls, run locally, project layout, links to docs and assets), and move the round-by-round dev log to a **docs file** (for example `docs/DEVLOG.md`), linked from the README. Do not delete history: every round entry moves, none is lost.
+- Docs and text only, no gameplay or UI behaviour change.
+
+## Good first tasks (small, low risk)
+
+- Add the CIPHER and BLASTFORGE turnaround sheets to the repo (for example `docs/sheets/`) once the owner supplies the files.
+- Commit the two local live screenshots (`shots/live-cipher-select.png`, `shots/live-cipher-fight.png`) after the owner says yes to a push.
+- Add a small stitching script for `shots/blender-cipher-sheet.png` (today the frames are stitched by hand with PIL).
+- Pick up the queue in the order the owner wants; item 4 is docs/text only and is the cheapest way in.
+
+## Working notes for the next agent
+
+- Confirm the live site before and after any deploy: `curl -s https://leak.freebuff.site/ | grep -o 'assets/index-[A-Za-z0-9_-]*\.js'` must print the hash from your `npm run build`, and `curl -s -o /dev/null -w '%{http_code}' https://leak.freebuff.site/assets/chars/cipher.glb` must print 200.
+- Never run `scripts/*online*.mjs` against production; they write to the live D1 database. Use `wrangler.local.toml` on port 8787.
+- The in-game debug API `window.__LEAK__` (see `src/main.ts`) drives the select screen, matches, pause, camera and Awakening for screenshots. On a slow software-rendered browser: interact at the default viewport, pause, set state and camera, then resize to 1280×720 for the shot.
+- README.md is the ~50 KB dev log for now (until queue item 4 moves it). Old rounds describe states that changed later; trust the code, `AGENTS.md` and this file.

@@ -6,3 +6,6 @@ dist/
 .DS_Store
 # headless Blender install, libraries and build cache (scripts/blender-setup.sh)
 .blender/
+# python bytecode from the Blender scripts (cipher_rebase is imported by cipher_build)
+__pycache__/
+*.pyc
