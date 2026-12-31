@@ -29,3 +29,7 @@
 @media (prefers-reduced-motion:reduce){.bg *{animation-duration:.01s!important}}
 @media (max-width:1040px){.bg-moves{display:none}}
 .bg.is-touch .bg-combo{right:auto;left:7%;top:24%;text-align:left}.bg.is-touch .bg-combo b{font-size:60px}.bg.is-touch .bg-combo span{font-size:22px}.bg.is-touch .bg-combo i{font-size:18px;margin-top:6px}
+.bg-item{position:absolute;left:0;top:0;width:0;height:0;white-space:nowrap}.bg-item b,.bg-item span{position:absolute;bottom:0;transform:translateX(-50%)}.bg-item b{bottom:17px;font-size:21px;font-weight:700;border-bottom:3px solid var(--c)}.bg-item span{font-size:16px;font-variant-numeric:tabular-nums;opacity:.85}.bg-item[data-k=heal]{--c:#35b56c}.bg-item[data-k=charge]{--c:#f0a02c}.bg-item[data-k=fury]{--c:var(--a)}
+.bg-warn{position:absolute;left:50%;top:104px;transform:translateX(-50%);font-size:34px;font-weight:800;line-height:1;padding:5px 20px;background:#e0a01c;color:var(--ink);text-shadow:none;animation:bgwarn .5s steps(2,jump-none) infinite}@keyframes bgwarn{to{background:var(--ink);color:#e0a01c}}
+.bg-buff{position:absolute;left:50%;bottom:158px;transform:translateX(-50%);font-size:22px;font-weight:700;padding:0 2px 5px}.bg-buff::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:calc(100%*var(--k,1));background:var(--a)}
+.bg.is-touch .bg-buff{bottom:auto;top:150px}.bg.is-touch .bg-warn{top:84px;font-size:26px}@media (max-height:460px){.bg-warn{top:58px;font-size:22px}.bg.is-touch .bg-buff{top:92px}}

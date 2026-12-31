@@ -42,4 +42,5 @@ License files:
 - Rooftop props, surfaces and the sky and stage panoramas: Poly Haven (polyhaven.com), CC0.
 - Fighter animation clips: Mesh2Motion asset library, CC0.
 - Barlow Condensed typeface by Jeremy Tribby: SIL Open Font License 1.1 (via @fontsource/barlow-condensed).
+- Garden roof planks and lawn (weathered_planks, leafy_grass): Poly Haven (polyhaven.com), CC0.
 - Downtown facades, cars, street lamps, planters and street furniture: Poly Haven (polyhaven.com), CC0.

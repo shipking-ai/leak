@@ -1,12 +1,15 @@
 // Battlegrounds screen furniture: health, specials, standings, kill feed, pause and results. Plain DOM, updated
 // only when a value changes.
+import { audio } from '../audio';
 import { CHAR_NAMES, CharId } from '../game/moves';
-import { BF, Ev, EVADE_CD, kit, ranking, World } from './sim';
+import { CRANE } from './map';
+import { BF, craneAt, Ev, EVADE_CD, kit, ranking, World } from './sim';
 import './bg.css';
 
-export interface BattleOpts { char: CharId; bots: number; level: number; minutes: number; training: boolean; }
+export interface BattleOpts { char: CharId; bots: number; level: number; minutes: number; training: boolean; hazards: boolean; }
 interface Hooks { resume(): void; restart(): void; exit(): void; pause(): void; tap(k: 'jump' | 'dash' | 'block' | 'atk' | 'skill', v: number | boolean): void; stick(x: number, y: number): void; }
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const NAME = { heal: 'Medkit', charge: 'Battery', fury: 'Heavy gloves' }, TOOK = { heal: 'Patched up', charge: 'Charged', fury: 'Heavy gloves' };
 const STREAK = ['', '', 'Double', 'Triple', 'Rampage', 'Unstoppable'];
 
 export class BattleHud {
@@ -14,7 +17,7 @@ export class BattleHud {
   private el: HTMLElement; private c = new Map<string, HTMLElement>(); private last = new Map<string, string>(); private callT = 0; private comboT = 0; private lag = 1; private touch = false; private hurtT = 0;
   constructor(root: HTMLElement, private h: Hooks) {
     this.el = document.createElement('div'); this.el.className = 'bg'; this.el.hidden = true; root.appendChild(this.el);
-    this.el.innerHTML = `<div class="bg-hurt" data-e="hurt"></div><div class="bg-lock" data-e="lock" hidden></div>
+    this.el.innerHTML = `<div class="bg-hurt" data-e="hurt"></div><div class="bg-lock" data-e="lock" hidden></div>${[0, 1, 2].map((i) => `<div class="bg-item" data-e="it${i}" hidden><b></b><span></span></div>`).join('')}<div class="bg-warn" data-e="warn" hidden>Crane</div><div class="bg-buff" data-e="buff" hidden>Heavy gloves</div>
       <div class="bg-top"><div class="bg-clock" data-e="clock">5:00</div><div class="bg-goal" data-e="goal"></div></div>
       <ol class="bg-rank" data-e="rank"></ol><ul class="bg-feed" data-e="feed"></ul><div class="bg-call" data-e="call"></div>
       <div class="bg-combo" data-e="combo"><b data-e="cn"></b><span>hits</span><i data-e="cd"></i></div>
@@ -25,12 +28,13 @@ export class BattleHud {
       <button class="bg-menu" data-a="pause" aria-label="Pause"><i></i><i></i></button>
       <div class="bg-touch" data-e="touch" hidden><div class="bg-stick" data-e="stick"><i data-e="knob"></i></div><button data-t="atk" class="t-atk">Hit</button><button data-t="jump" class="t-jump">Jump</button><button data-t="dash" class="t-dash">Dash</button><button data-t="block" class="t-block">Block</button></div>
       <div class="bg-sheet" data-e="pause" hidden><div class="bg-panel"><h2 data-e="ph">Paused</h2><div class="bg-acts"><button data-a="resume">Resume</button><button data-a="restart">Restart</button><button data-a="exit">Leave the roof</button></div>
-        <label class="bg-row">Mouse speed <input type="range" id="bg-sens" min="0.3" max="2.5" step="0.1" data-e="sens"></label><div class="bg-row" data-e="dum" hidden>Dummy <span class="bg-seg"><button data-d="stand" class="on">Stands</button><button data-d="guard">Guards</button><button data-d="attack">Attacks</button></span></div>
-        <dl class="bg-keys"><div><dt>WASD</dt><dd>Move</dd></div><div><dt>Mouse</dt><dd>Look</dd></div><div><dt>Left click / J</dt><dd>Attack, four in a string</dd></div><div><dt>Hold Space on hit 4</dt><dd>Uppercut</dd></div><div><dt>Hit 4 in the air</dt><dd>Slam down</dd></div><div><dt>Right click / F</dt><dd>Block. Tap late for a perfect block</dd></div><div><dt>Q / Shift</dt><dd>Dash. Forward dash hits</dd></div><div><dt>Q while hit</dt><dd>Escape, every 25 s</dd></div><div><dt>1 2 3 4</dt><dd>Specials</dd></div><div><dt>G</dt><dd>Awaken. Again for the finisher</dd></div><div><dt>Tab</dt><dd>Lock on</dd></div><div><dt>Gamepad</dt><dd>Works too</dd></div></dl></div></div>
+        <label class="bg-row">Mouse speed <input type="range" id="bg-sens" min="0.3" max="2.5" step="0.1" data-e="sens"></label><label class="bg-row">Music <input type="range" min="0" max="1" step="0.05" data-e="mus"></label><div class="bg-row" data-e="dum" hidden>Dummy <span class="bg-seg"><button data-d="stand" class="on">Stands</button><button data-d="guard">Guards</button><button data-d="attack">Attacks</button></span></div>
+        <dl class="bg-keys"><div><dt>WASD</dt><dd>Move</dd></div><div><dt>Mouse</dt><dd>Look</dd></div><div><dt>Left click / J</dt><dd>Attack, four in a string</dd></div><div><dt>Hold Space on hit 4</dt><dd>Uppercut</dd></div><div><dt>Hit 4 in the air</dt><dd>Slam down</dd></div><div><dt>Right click / F</dt><dd>Block. Tap late for a perfect block</dd></div><div><dt>Q / Shift</dt><dd>Dash. Forward dash hits</dd></div><div><dt>Q while hit</dt><dd>Escape, every 25 s</dd></div><div><dt>1 2 3 4</dt><dd>Specials</dd></div><div><dt>G</dt><dd>Awaken. Again for the finisher</dd></div><div><dt>Tab</dt><dd>Lock on</dd></div><div><dt>Step on a fan</dt><dd>Ride it to the other roof</dd></div><div><dt>Throw them at a wall twice</dt><dd>It gives way</dd></div><div><dt>Gamepad</dt><dd>Works too</dd></div></dl></div></div>
       <div class="bg-sheet bg-end" data-e="end" hidden><div class="bg-panel"><h2 data-e="eh"></h2><p data-e="ep"></p><table data-e="et"></table><div class="bg-acts"><button data-a="restart">Run it back</button><button data-a="exit">Leave the roof</button></div></div></div>`;
     this.el.querySelectorAll<HTMLElement>('[data-e]').forEach((e) => this.c.set(e.dataset.e!, e));
     this.el.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; const a = b.dataset.a; if (a === 'resume') h.resume(); if (a === 'restart') h.restart(); if (a === 'exit') h.exit(); if (a === 'pause') h.pause(); if (b.dataset.d) { this.dummy = b.dataset.d as 'stand'; this.el.querySelectorAll('[data-d]').forEach((x) => x.classList.toggle('on', x === b)); } });
     const s = this.c.get('sens') as HTMLInputElement; s.value = String(this.sens); s.addEventListener('input', () => { this.sens = Number(s.value); try { localStorage.setItem('leak.sens', s.value); } catch { /* private window */ } });
+    const mu = this.c.get('mus') as HTMLInputElement; mu.value = localStorageGet('leak.music') ?? '0.6'; audio.setMusicVolume(Number(mu.value)); mu.addEventListener('input', () => { audio.setMusicVolume(Number(mu.value)); try { localStorage.setItem('leak.music', mu.value); } catch { /* private window */ } });
     this.bindTouch();
   }
   private bindTouch() {
@@ -59,6 +63,8 @@ export class BattleHud {
         const a = e.a >= 0 ? w.f[e.a] : null, v = w.f[e.v], li = document.createElement('li'); li.className = e.a === 0 ? 'mine' : e.v === 0 ? 'lost' : ''; li.innerHTML = a ? `<b>${esc(a.name)}</b> ${e.ring ? 'threw' : 'dropped'} <b>${esc(v.name)}</b>${e.ring ? ' off the roof' : ''}` : `<b>${esc(v.name)}</b> fell off the roof`; const f = this.c.get('feed')!; f.prepend(li); while (f.children.length > 4) f.lastChild!.remove(); setTimeout(() => li.remove(), 6000);
         if (e.a === 0) this.call(e.streak > 1 ? STREAK[Math.min(5, e.streak)] : e.ring ? 'Off the roof' : 'Knockout', 1.3, 'ko'); if (e.v === 0) { this.set('dt', a ? `${a.name} got you` : 'You fell'); }
       }
+      if (e.k === 'last') this.call('Last minute', 1.5, 'bad'); if (e.k === 'pickup' && e.id === 0) this.call(TOOK[e.i.k], 1);
+      if (e.k === 'item' && e.i.k === 'fury') { const li = document.createElement('li'), f = this.c.get('feed')!; li.innerHTML = '<b>Heavy gloves</b> on the way down'; f.prepend(li); setTimeout(() => li.remove(), 5000); }
       if (e.k === 'hit' && e.a === 0 && e.combo > 1) { const c = this.c.get('combo')!; c.classList.add('on'); this.set('cn', String(e.combo)); this.set('cd', `${Math.round(me.comboDmg)} damage`); c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); this.comboT = 1.5; }
       if (e.k === 'hit' && e.v === 0) this.hurtT = Math.min(1, this.hurtT + 0.25 + e.w * 0.4);
       if (e.k === 'perfect' && e.v === 0) this.call('Perfect block', 0.9); if (e.k === 'guardbreak' && e.v === 0) this.call('Guard broken', 1, 'bad'); if (e.k === 'counter' && e.id === 0) this.call('Countered', 0.9); if (e.k === 'super' && e.id === 0) this.call(kit(me).super.name, 1.3, 'ko');
@@ -77,6 +83,8 @@ export class BattleHud {
     const r = ranking(w); this.set('rank', w.training ? '' : r.map((f) => `<li class="${f.id === 0 ? 'me' : ''}${f.st === 'dead' ? ' out' : ''}"><span>${esc(f.name)}</span><b>${f.kills}</b></li>`).join(''), true);
     if (this.callT > 0 && (this.callT -= dt) <= 0) this.c.get('call')!.classList.remove('on'); if (this.comboT > 0 && (this.comboT -= dt) <= 0) this.c.get('combo')!.classList.remove('on'); this.hurtT *= Math.exp(-dt * 3.2); this.css('hurt', 'opacity', (Math.max(this.hurtT, hp < 0.3 ? 0.34 : 0)).toFixed(2));
     const d = this.c.get('dead')!, dead = me.st === 'dead' && !w.over; if (d.hidden === dead) d.hidden = !dead; if (dead) this.set('ds', `Back in ${Math.max(1, Math.ceil((170 - me.t) / 60))}`);
+    const cr = craneAt(w.tick, w.hazards), W = this.c.get('warn')!, danger = (cr.warn || cr.live) && Math.abs(me.z - CRANE.z) < 9 && me.st !== 'dead' && !w.over; if (W.hidden === danger) W.hidden = !danger; const bf = this.c.get('buff')!; if (bf.hidden === me.fury > 0) bf.hidden = me.fury <= 0; if (me.fury > 0) bf.style.setProperty('--k', String(me.fury / 600));
+    for (let n = 0; n < 3; n++) { const q = w.items[n], E = this.c.get('it' + n)!, d = q ? Math.hypot(q.x - me.x, q.z - me.z) : 0; let on = !!q && !w.over && me.st !== 'dead' && d > 2.4; if (on) { const [x, y, ok] = project(q.x, q.y + 1.7, q.z); on = ok && x > 0 && x < innerWidth && y > 0; if (on) { E.style.transform = `translate(${x}px,${y}px)`; E.dataset.k = q.k; E.children[0].textContent = NAME[q.k]; E.children[1].textContent = `${Math.round(d)} m`; } } if (E.hidden === on) E.hidden = !on; }
     const L = this.c.get('lock')!; L.hidden = !lock; if (lock) { const [x, y, ok] = project(lock.x, lock.y + 1.15, lock.z); L.hidden = !ok; L.style.transform = `translate(${x}px,${y}px)`; }
   }
 }

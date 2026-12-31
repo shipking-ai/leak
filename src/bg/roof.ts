@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GAP, HALF, PROP, PropKind, PROPS, SOLIDS, TANK } from './map';
+import { Yard } from './yard';
 
 const BASE = import.meta.env.BASE_URL;
 export const M = (x: number, y: number, z: number, ry = 0, s: number | [number, number, number] = 1, rx = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), Array.isArray(s) ? new THREE.Vector3(...s) : new THREE.Vector3(s, s, s));
@@ -58,7 +59,7 @@ function poster(): THREE.CanvasTexture {
 }
 
 export class Roof {
-  readonly group = new THREE.Group(); ready = false;
+  readonly group = new THREE.Group(); ready = false; yard!: Yard;
   private inst: { m: THREE.InstancedMesh; local: THREE.Matrix4; ids: number[] }[] = [];
   private time = { value: 0 }; private bulbs!: THREE.InstancedMesh; readonly lamps: THREE.PointLight[] = [];
   constructor(private lite: boolean) { this.group.visible = false; }
@@ -66,14 +67,14 @@ export class Roof {
   async load(onProgress?: (f: number) => void) {
     if (this.ready) { onProgress?.(1); return; }
     const gl = new GLTFLoader(); gl.setMeshoptDecoder(MeshoptDecoder); gl.register((p) => { (p as unknown as { textureLoader: THREE.Loader }).textureLoader = new THREE.TextureLoader(); return { name: 'plain-images' }; });
-    const tl = new THREE.TextureLoader(), names = ['floor', 'tar', 'wall', 'metal', 'brick'], tex: Record<string, THREE.Texture> = {}; let done = 0; const tick = () => onProgress?.(++done / 11);
-    const [glb] = await Promise.all([gl.loadAsync(`${BASE}assets/roof/props.glb`).then((g) => { tick(); return g; }), document.fonts?.load('800 40px "Barlow Condensed"').catch(() => null), document.fonts?.load('600 40px "Barlow Condensed"').catch(() => null),
-      ...names.flatMap((n) => ['d', 'n'].map((s) => tl.loadAsync(`${BASE}assets/roof/${n}_${s}.webp`).then((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (s === 'd') t.colorSpace = THREE.SRGBColorSpace; tex[n + s] = t; tick(); })))]) as [Awaited<ReturnType<GLTFLoader['loadAsync']>>, ...unknown[]];
-    this.build(glb.scene, tex); this.ready = true;
+    const tl = new THREE.TextureLoader(), names = ['floor', 'tar', 'wall', 'metal', 'brick', 'deck', 'lawn'], tex: Record<string, THREE.Texture> = {}; let done = 0; const tick = () => onProgress?.(++done / 16);
+    const [glb, street] = await Promise.all([gl.loadAsync(`${BASE}assets/roof/props.glb`).then((g) => { tick(); return g; }), gl.loadAsync(`${BASE}assets/city/street.glb`).then((g) => { tick(); return g; }), document.fonts?.load('800 40px "Barlow Condensed"').catch(() => null), document.fonts?.load('600 40px "Barlow Condensed"').catch(() => null),
+      ...names.flatMap((n) => ['d', 'n'].map((s) => tl.loadAsync(`${BASE}assets/roof/${n}_${s}.webp`).then((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (s === 'd') t.colorSpace = THREE.SRGBColorSpace; tex[n + s] = t; tick(); })))]) as [Awaited<ReturnType<GLTFLoader['loadAsync']>>, Awaited<ReturnType<GLTFLoader['loadAsync']>>, ...unknown[]];
+    this.build(glb.scene, street.scene, tex); this.ready = true;
   }
 
-  private build(lib: THREE.Object3D, T: Record<string, THREE.Texture>) {
-    const G = this.group; lib.updateMatrixWorld(true);
+  private build(lib: THREE.Object3D, street: THREE.Object3D, T: Record<string, THREE.Texture>) {
+    const G = this.group; lib.updateMatrixWorld(true); street.updateMatrixWorld(true);
     const wall = surface(T.walld, T.walln, { tint: 0xb9b4ab, grime: 0.5 }), brick = surface(T.brickd, T.brickn, { tint: 0xd9c8bd, grime: 0.4 }), metal = surface(T.metald, T.metaln, { tint: 0xa9b3b0, metal: 0.55, rough: 0.8, grime: 0.55 }), cap = new THREE.MeshStandardMaterial({ color: 0x4a4b4a, metalness: 0.7, roughness: 0.55 }), dark = new THREE.MeshStandardMaterial({ color: 0x26272a, metalness: 0.6, roughness: 0.6 });
     const put = (g: THREE.BufferGeometry | THREE.BufferGeometry[], m: THREE.Material, shadow = true) => { const e = new THREE.Mesh(Array.isArray(g) ? mergeGeometries(g.map((x) => (x.index ? x.toNonIndexed() : x)))! : g, m); e.castShadow = shadow; e.receiveShadow = true; G.add(e); return e; };
 
@@ -97,7 +98,7 @@ export class Roof {
 
     // ---- structures from the collision map
     const by: Record<string, THREE.BufferGeometry[]> = { concrete: [], brick: [], metal: [], parapet: [] }, caps: THREE.BufferGeometry[] = [];
-    for (const s of SOLIDS) { by[s.mat].push(box(s.x0, s.x1, s.mat === 'parapet' ? -0.5 : 0, s.h - (s.mat === 'parapet' ? 0.07 : 0), s.z0, s.z1)); const o = s.mat === 'parapet' ? 0.07 : 0.09; caps.push(box(s.x0 - o, s.x1 + o, s.h - 0.07, s.h + (s.mat === 'parapet' ? 0 : 0.03), s.z0 - o, s.z1 + o)); }
+    for (const s of SOLIDS) { if (!by[s.mat] || s.mat === 'parapet') continue; by[s.mat].push(box(s.x0, s.x1, s.b ?? 0, s.h, s.z0, s.z1)); if (s.b === undefined || s.mat === 'brick') caps.push(box(s.x0 - 0.09, s.x1 + 0.09, s.h - 0.07, s.h + 0.03, s.z0 - 0.09, s.z1 + 0.09)); }
     put([...by.concrete, ...by.parapet], wall); put(by.brick, brick); put(by.metal, metal); put(caps, cap);
     // broken edge: ragged parapet ends, loose blocks and bent bars
     const rub = (x: number, y: number, z: number, s: number, r: number) => { const g = new THREE.DodecahedronGeometry(s, 0), p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * 1.2, p.getY(i) * 0.75, p.getZ(i)); g.rotateY(r).rotateX(r * 0.6).translate(x, y, z); return g; };
@@ -117,22 +118,24 @@ export class Roof {
     const deco: [string, THREE.Matrix4][] = [
       ['door', M(12.55, 0, -7.36, 0, [1.55, 1.05, 1])], ['lamp', M(11.2, 2.15, -7.33, 0, 1.3)], ['lamp', M(14.1, 2.15, -7.33, 0, 1.3)], ['power', M(9.42, 1.6, -8.2, -1.57, 1.3)], ['utility', M(15.75, 0, -11, 1.57, 1.1)],
       ['light', M(9.4, 3.1, -7.6, 0.6, 1.4)], ['light', M(15.3, 3.1, -7.6, -0.5, 1.4)], ['light', M(11.9, 2.1, 5.7, -2.4, 1.4)], ['light', M(-10.8, 1.1, -4.9, 0.8, 1.4)],
-      ['tyre', M(17.3, 0, 12.8, 0.4, 1.15, -1.57)], ['tyre', M(17.25, 0.17, 12.85, 1.4, 1.15, -1.57)], ['tyre', M(16.5, 0, 13.4, 0.1, 1.15, -1.57)], ['cement', M(-7.2, 0, 13.2, 0.4, 1.2)], ['cement', M(-7.1, 0.2, 13.2, 0.9, 1.2)], ['cement', M(-6.5, 0, 13.4, 1.3, 1.2)], ['cement', M(5.6, 0, 13.3, 0.2, 1.2)],
+      ['tyre', M(17.3, 0, 12.8, 0.4, 1.15, -1.57)], ['tyre', M(17.25, 0.17, 12.85, 1.4, 1.15, -1.57)], ['tyre', M(16.5, 0, 13.4, 0.1, 1.15, -1.57)], ['cement', M(-11, 0, 13.2, 0.4, 1.2)], ['cement', M(-10.9, 0.2, 13.2, 0.9, 1.2)], ['cement', M(-10.3, 0, 13.4, 1.3, 1.2)], ['cement', M(5.6, 0, 13.3, 0.2, 1.2)],
       ...[0, 1, 2].map((i): [string, THREE.Matrix4] => ['duct', M(-16.6, 1.1, -2.2 + i * 1.8, 0, 1)]), ...[0, 1, 2, 3].map((i): [string, THREE.Matrix4] => ['duct', M(-15.3 + i * 1.8, 0, -13.35, 1.57, 1)]), ...[0, 1, 2].map((i): [string, THREE.Matrix4] => ['duct', M(17.55, 0, -9.6 + i * 1.8, 0, 1)]),
       ...[0, 1, 2, 3].map((i): [string, THREE.Matrix4] => ['pipe', M(15.75, 0.4, 5.9 + i * 1.95, 0, 1, 1.57)]), ['pipe', M(9.35, 0, -7.55, 0, 1)], ['pipe', M(9.35, 1.95, -7.55, 0, [1, 0.6, 1])], ['pipe', M(-13.2, 0.35, 11.6, 0, 1, 1.57)],
     ];
     const cache = new Map<string, { g: THREE.BufferGeometry; m: THREE.Material; l: THREE.Matrix4 }[]>();
-    const parts = (n: string) => { let r = cache.get(n); if (!r) { r = []; const h = lib.getObjectByName(n); h?.traverse((o) => { const e = o as THREE.Mesh; if (e.isMesh) r!.push({ g: e.geometry, m: e.material as THREE.Material, l: e.matrixWorld.clone() }); }); cache.set(n, r); } return r; };
+    const parts = (n: string) => { let r = cache.get(n); if (!r) { r = []; const h = lib.getObjectByName(n) ?? street.getObjectByName(n); h?.traverse((o) => { const e = o as THREE.Mesh; if (e.isMesh) r!.push({ g: e.geometry, m: e.material as THREE.Material, l: e.matrixWorld.clone() }); }); cache.set(n, r); } return r; };
     const inst = (n: string, mats: THREE.Matrix4[], ids: number[]) => { for (const p of parts(n)) { const im = new THREE.InstancedMesh(p.g, p.m, mats.length); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; const t = new THREE.Matrix4(); mats.forEach((m, i) => im.setMatrixAt(i, t.multiplyMatrices(m, p.l))); G.add(im); if (ids.length) this.inst.push({ m: im, local: p.l, ids }); } };
     for (const n of new Set(deco.map((d) => d[0]))) inst(n, deco.filter((d) => d[0] === n).map((d) => d[1]), []);
     for (const k of new Set(PROPS.map((p) => p.k))) { const ids = PROPS.map((_, i) => i).filter((i) => PROPS[i].k === k); inst(k, ids.map((i) => this.propM(i)), ids); }
 
+    this.yard = new Yard(T, this.lite); this.yard.build((n, m) => inst(n, m, [])); G.add(this.yard.group);
+
     // ---- festoon lights
     const wires: THREE.BufferGeometry[] = [], pts: THREE.Vector3[] = [], span = (a: THREE.Vector3, b: THREE.Vector3, sag: number, n: number) => { const c = new THREE.QuadraticBezierCurve3(a, a.clone().lerp(b, 0.5).add(new THREE.Vector3(0, -sag, 0)), b); wires.push(new THREE.TubeGeometry(c, 20, 0.012, 4)); for (let i = 1; i < n; i++) pts.push(c.getPoint(i / n)); };
     const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), posts = [V(-9.8, 5, -8.6), V(-9.8, 5, 8.8), V(9.8, 5, 9.6)]; for (const p of posts) put(new THREE.CylinderGeometry(0.05, 0.07, 5, 8).translate(p.x, 2.5, p.z), dark);
-    span(posts[0], V(9.6, 4.6, -7.6), 1.1, 13); span(posts[0], posts[1], 1.2, 12); span(posts[1], posts[2], 1.3, 13); span(posts[2], V(9.6, 4.6, -7.6), 1.2, 12); put(new THREE.CylinderGeometry(0.04, 0.05, 1.6, 8).translate(9.6, 3.85, -7.6), dark); put(wires, dark, false);
+    span(posts[0], V(9.6, 4.6, -7.6), 1.1, 13); span(posts[0], posts[1], 1.2, 12); span(posts[1], posts[2], 1.3, 13); span(posts[2], V(9.6, 4.6, -7.6), 1.2, 12); put(new THREE.CylinderGeometry(0.04, 0.05, 1.6, 8).translate(9.6, 3.85, -7.6), dark); for (const p of [V(-12.7, 2.4, 20.2), V(12.7, 2.4, 20.2), V(12.7, 2.4, 34.7)]) put(new THREE.CylinderGeometry(0.05, 0.06, 4.8, 8).translate(p.x, 0, p.z), dark); { const a = V(-7.6, 0.6, 29.8), b = V(-12.7, 2.4, 20.2), c = V(12.7, 2.4, 20.2), d = V(12.7, 2.4, 34.7); span(b, c, 1, 22); span(c, d, 0.7, 13); span(a, c, 0.9, 18); span(a, d, 0.8, 18); span(b, a, 0.6, 9); } put(wires, dark, false);
     this.bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.075, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(5.2, 3.1, 1.35) }), pts.length); pts.forEach((p, i) => this.bulbs.setMatrixAt(i, M(p.x, p.y - 0.12, p.z))); this.bulbs.frustumCulled = false; G.add(this.bulbs);
-    for (const [x, y, z, i, c] of (this.lite ? [[12.6, 3, -6.5, 14, 0xffb670]] : [[12.6, 2.9, -6.4, 16, 0xffb670], [-9.4, 4.2, 0, 16, 0xffc182], [0, 4.2, -12.2, 26, 0xffd8ac]]) as number[][]) { const l = new THREE.PointLight(c, i, 15, 1.6); l.position.set(x, y, z); G.add(l); this.lamps.push(l); }
+    for (const [x, y, z, i, c] of (this.lite ? [[12.6, 3, -6.5, 14, 0xffb670], [0, 1.4, 27, 18, 0xffbd78]] : [[12.6, 2.9, -6.4, 16, 0xffb670], [-9.4, 4.2, 0, 16, 0xffc182], [0, 4.2, -12.2, 26, 0xffd8ac], [0, 1.6, 27.5, 24, 0xffbd78], [8.5, 1, 29, 12, 0xffb066]]) as number[][]) { const l = new THREE.PointLight(c, i, 15, 1.6); l.position.set(x, y, z); G.add(l); this.lamps.push(l); }
     this.city(T);
   }
 
@@ -140,14 +143,14 @@ export class Roof {
   private city(T: Record<string, THREE.Texture>) {
     let s = 20261; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; const list: [THREE.Matrix4, THREE.Color][] = [], cols = [0x8d7a68, 0xa09a8e, 0x6f6a66, 0x9c6e58, 0xb5a893, 0x5e6166];
     for (let gx = -7; gx <= 7; gx++) for (let gz = -7; gz <= 7; gz++) {
-      const x = gx * 44 + (r() - 0.5) * 8, z = gz * 38 + (r() - 0.5) * 8; if (Math.abs(gx) < 1 && Math.abs(gz) < 1) continue; const d = Math.hypot(x, z), w = 25 + r() * 11, l = 21 + r() * 9, near = d < 60;
+      const x = gx * 44 + (r() - 0.5) * 8, z = gz * 38 + (r() - 0.5) * 8; if (Math.abs(gx) < 1 && (gz === 0 || gz === 1)) continue; const d = Math.hypot(x, z), w = 25 + r() * 11, l = 21 + r() * 9, near = d < 60;
       const top = near ? -4 - r() * 17 : -7 - r() * 24; list.push([M(x, (top - 50) / 2, z, 0, [w, top + 50, l]), new THREE.Color(cols[Math.floor(r() * cols.length)]).multiplyScalar(0.34 + r() * 0.3)]);
       for (let i = 0, n = Math.floor(r() * 4); i < n; i++) list.push([M(x + (r() - 0.5) * w * 0.7, top + 1, z + (r() - 0.5) * l * 0.7, 0, [2 + r() * 5, 2 + r() * 3, 2 + r() * 4]), new THREE.Color(0x55524e)]);
     }
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.92 });
     mat.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vWp, vWn; varying float vId;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n { mat4 q = modelMatrix * instanceMatrix; vWp = (q * vec4(position, 1.0)).xyz; vWn = normal; vId = fract(instanceMatrix[3][0] * 0.137 + instanceMatrix[3][2] * 0.071); }');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n varying vec3 vWp, vWn; varying float vId; float ch(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } vec3 gLit;')
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vWp, vWn; flat varying float vId;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n { mat4 q = modelMatrix * instanceMatrix; vWp = (q * vec4(position, 1.0)).xyz; vWn = normal; vId = fract(instanceMatrix[3][0] * 0.137 + instanceMatrix[3][2] * 0.071); }');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n varying vec3 vWp, vWn; flat varying float vId; float ch(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } vec3 gLit;')
         .replace('#include <map_fragment>', `gLit = vec3(0.0); if (abs(vWn.y) < 0.5) { vec2 u = vec2(abs(vWn.x) > 0.5 ? vWp.z : vWp.x, vWp.y) / vec2(2.4 + vId * 1.6, 3.4); vec2 id = floor(u), f = fract(u); vec2 aa = fwidth(u) * 1.2; float soft = clamp(max(aa.x, aa.y) * 1.4, 0.0, 1.0);
             float win = smoothstep(0.17 - aa.x, 0.17 + aa.x, f.x) * smoothstep(0.83 + aa.x, 0.83 - aa.x, f.x) * smoothstep(0.24 - aa.y, 0.24 + aa.y, f.y) * smoothstep(0.84 + aa.y, 0.84 - aa.y, f.y); win = mix(win, 0.4, soft); float h = ch(id + vId * 91.0);
             diffuseColor.rgb = mix(diffuseColor.rgb * (0.86 + 0.2 * ch(id * 1.7)), vec3(0.035, 0.045, 0.06), win * 0.92); diffuseColor.rgb *= 0.86 + 0.14 * step(0.06, f.y); float on = step(0.9, h) * win * (1.0 - soft * 0.8); gLit = mix(vec3(1.5, 0.82, 0.34), vec3(0.85, 0.95, 1.05), step(0.95, h)) * on * (0.45 + 0.8 * ch(id + 3.0)); }
