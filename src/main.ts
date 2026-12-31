@@ -1,4 +1,5 @@
 import { City } from './game/city';
+import { FirstPerson } from './game/eye';
 import { slide, reach as cityReach } from './game/cityMap';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
@@ -10,6 +11,8 @@ import type { FrameEnv, Camera, PointLight } from './engine/renderApi';
 import { Vec3, clamp, clamp01, lerp, easeInOut, v3 } from './engine/math';
 import { InputManager } from './input';
 import { OrbitLook } from './orbit';
+import { admin } from './admin';
+import { boostAfter, boostBefore } from './game/boost';
 import { UI } from './ui';
 import { audio } from './audio';
 import { AIController } from './game/ai';
@@ -153,6 +156,8 @@ const DEBUG_DPR = Number.isFinite(DPR_PARAM) ? Math.max(0.25, Math.min(MAX_DPR, 
 
 const city = new City(renderer.lowPower); renderer.scene.add(city.group);
 const battle = new Battle(renderer, stage, fx, orbit, uiRoot, { exit: () => leaveMatch() });
+/** Touch: tapping the open screen hits; holding still keeps swinging on the roof. */
+orbit.onHit = (down) => { if (mode === 'bg') battle.touchHit(down); else if (down && touchUI) input.tapHit(); };
 let homeStage: StageId = 'square';
 /** The rooftop brawl. It brings its own simulation, camera and screen, so the duel state stays empty. */
 async function startBattle(o: BattleOpts) {
@@ -228,10 +233,10 @@ function resetVisuals() {
 
 function defaultOrbitForFight() {
   const portrait = window.innerWidth / Math.max(1, window.innerHeight) < 0.92;
-  orbit.setLimits(2.1, 11.0, 0.02, 1.12);
+  orbit.setLimits(0.3, 11.0, 0.02, 1.12, mode !== 'local');
   orbit.reset(0, portrait ? 0.24 : 0.17, portrait ? 6.4 : 4.9);
 }
-function roamOrbitLimits() { orbit.setLimits(0.05, 10.5, -0.5, 1.12); }
+function roamOrbitLimits() { orbit.setLimits(0.3, 10.5, -0.5, 1.12, true); }
 function resetCamera() {
   if (mode === 'roam') {
     roamOrbitLimits();
@@ -297,11 +302,11 @@ async function startRoam(p1: CharId = 0) {
   roamOrbitLimits();
   orbit.reset(-Math.PI / 2, 0.22, touchUI ? 5.4 : 4.9);
   const cp = Math.cos(orbit.pitch), sp = Math.sin(orbit.pitch);
-  camPos = [roam.x, 1.55 + orbit.dist * sp + 0.35, roam.z + orbit.dist * cp];
+  camPos = outPos = [roam.x, 1.55 + orbit.dist * sp + 0.35, roam.z + orbit.dist * cp];
   camTarget = [roam.x, 1.45, roam.z - 0.9];
   input.clearPressed(); input.releaseTouch();
   ui.showRoam(); ui.setTouchMode(true);
-  ui.setRoamNet('AI walkers');
+  ui.setRoamNet('Solo');
   audio.setIntensity(0); lastIntensity = 0;
   updateTouchVisibility();
   lobbyJoinPending = true;
@@ -349,7 +354,7 @@ function refreshLobbyFromNet(): LobbyInfo | null {
   if (info) {
     if (info.online && info.status === 'OFFLINE') onlineHooks.lobbyLeave?.();
     const remotes: RemoteActor[] = info.players.map((p) => ({
-      id: p.id, name: p.name, char: p.char, x: p.x, z: p.z, yaw: p.yaw,
+      id: p.id, name: p.admin ? p.name + ' (Admin)' : p.name, char: p.char, x: p.x, z: p.z, yaw: p.yaw,
       emote: isEmote(p.emote) ? p.emote : null, emoteT: p.emoteT, duel: p.duel !== null,
     }));
     lobby.syncRemotes(remotes, minOthers(), roamChar, null);
@@ -394,6 +399,8 @@ function playEmote(id: EmoteId) {
 }
 
 // ------- roam input / movement -------
+let autoT = 1; const adminBrain = new AIController(3);
+input.brain = () => { if (!admin.ok || !admin.pow.auto || !state || !(mode === 'ai' || (mode === 'online' && lobbyDuel))) return 0; return adminBrain.think(state, mode === 'ai' ? 0 : onlineHooks.lobbyInfo?.().duel?.youAre ?? 0); };
 function updateRoam(dt: number) {
   let ix = 0, iy = 0;
   if (input.anyDown('KeyA', 'ArrowLeft')) ix -= 1;
@@ -411,7 +418,7 @@ function updateRoam(dt: number) {
   const dx = fwdX * iy + rightX * ix;
   const dz = fwdZ * iy + rightZ * ix;
   const sprint = input.anyDown('ShiftLeft', 'ShiftRight');
-  const maxSpeed = sprint ? 8.2 : 4.8;
+  const maxSpeed = (sprint ? 8.2 : 4.8) * (admin.ok && admin.pow.speed ? 1.7 : 1);
   const tvx = mag > 0.04 ? dx * mag * maxSpeed : 0;
   const tvz = mag > 0.04 ? dz * mag * maxSpeed : 0;
   const k = 1 - Math.exp(-dt * (mag > 0.04 ? 11 : 14));
@@ -441,6 +448,8 @@ function updateRoam(dt: number) {
   if (input.consumeKey('KeyF') || input.consumeKey('Enter')) quickChallenge();
   const atk = input.consumeKey('KeyJ') || input.consumeKey('KeyK') || input.consumeRoamAttack();
   if (atk) lobbyAttack();
+  // an admin on auto-fight takes on anyone who comes close
+  if (admin.ok && admin.pow.auto && !admin.isOpen) { autoT -= dt; if (autoT <= 0) { const n = lobby.nearest(roam.x, roam.z, CHALLENGE_RANGE); if (n) { autoT = 4; startLobbyDuel(n.actor); } } } else autoT = Math.max(autoT, 1);
   if (mode !== 'roam') return;
   // online lobby: real players join the plaza, and a server duel pulls us into the fight
   const info = refreshLobbyFromNet();
@@ -452,7 +461,7 @@ function updateRoam(dt: number) {
   const near = lobby.nearest(roam.x, roam.z, CHALLENGE_RANGE);
   ui.setRoamTarget(near ? `${near.actor.name}, attack [j/k] or F to fight` : null);
   const onlineN = info ? info.players.length + 1 : 0;
-  ui.setRoamNet(lobbyJoinPending ? (touchUI ? 'Joining…' : 'Joining public lobby…') : (info && info.online && info.status !== 'OFFLINE') ? (touchUI ? `Public, ${onlineN} online` : `Public lobby, ${onlineN} online`) : 'AI walkers');
+  ui.setRoamNet(lobbyJoinPending ? (touchUI ? 'Joining…' : 'Joining public lobby…') : (info && info.online && info.status !== 'OFFLINE') ? (touchUI ? `Public, ${onlineN} online` : `Public lobby, ${onlineN} online`) : 'Solo');
 }
 
 // ------- event handling -------
@@ -472,7 +481,7 @@ function update(dt: number, now: number) {
   if (mode === 'bg') {
     if (!loadingBusy) battle.update(dt);
     if (!battle.paused) fx.update(dt);
-    if (camOverride?.lock) updateCamera(menuScene, dt, time); else { camPos = [...battle.camPos]; camTarget = [...battle.camTar]; camFov = battle.fov; camRoll = battle.roll; }
+    if (camOverride?.lock) updateCamera(menuScene, dt, time); else { camPos = [...battle.view1]; camTarget = [...battle.tar1]; camFov = battle.lens; camRoll = battle.roll; }
     awakenAmt = 0; finalBlow = 0; return;
   }
   if (mode === 'roam') {
@@ -511,7 +520,8 @@ function update(dt: number, now: number) {
       if (debugMasks) masks = debugMasks;
       else if (mode === 'ai') masks = [input.getMask(0), ai.think(st, 1)];
       else masks = [input.getMask(0), input.getMask(1)];
-      const evs = Sim.stepMatch(st, masks);
+      const boost = admin.ok && mode === 'ai' && !debugMasks ? admin.pow : null, was = boost ? boostBefore(st, 0, boost) : 0;
+      const evs = Sim.stepMatch(st, masks); if (boost) boostAfter(st, 0, boost, was);
       handleSimEvents(evs, st);
       acc -= SCREEN_TICK; steps++;
       if (st.phase === 'matchOver') break;
@@ -551,7 +561,7 @@ function update(dt: number, now: number) {
   }
 
   // camera (roam zooms smoothly into first person when the orbit distance gets very small)
-  roamFirstPerson = mode === 'roam' && orbit.dist < 0.4;
+  roamFirstPerson = mode === 'roam' && orbit.first;
   updateCamera(view, dt, time);
 
   // audio tension
@@ -567,7 +577,33 @@ function update(dt: number, now: number) {
 
 // Debug-only camera hold (used for close-up screenshots through window.__LEAK__.cam).
 let camOverride: { pos: Vec3; target: Vec3; fov: number; lock: boolean } | null = null;
+/** Through the fighter's eyes, right always means forward, whichever side of the opponent they stand on. */
+function eyeKeys(mask: number, me: 0 | 1): number {
+  if (!orbit.first || !state || state.f[1 - me].x >= state.f[me].x) return mask;
+  return (mask & ~(Sim.IN_LEFT | Sim.IN_RIGHT)) | (mask & Sim.IN_LEFT ? Sim.IN_RIGHT : 0) | (mask & Sim.IN_RIGHT ? Sim.IN_LEFT : 0);
+}
+input.remap = (m) => (mode === 'ai' ? eyeKeys(m, 0) : mode === 'online' ? eyeKeys(m, (onlineHooks.side?.() ?? 0) as 0 | 1) : m);
+const eye = new FirstPerson(); let outPos: Vec3 = [0, 2, 6], outTar: Vec3 = [0, 1, 0], outFov = 48; // the third-person rig underneath first person
 function updateCamera(view: Sim.MatchState, dt: number, time: number) {
+  if (input.consumeKey('KeyV') && (mode === 'roam' || mode === 'ai' || mode === 'online')) orbit.toggleFirst();
+  if (!camOverride?.lock) { camPos = outPos; camTarget = outTar; camFov = outFov; }
+  rigCamera(view, dt, time);
+  if (camOverride?.lock) return;
+  outPos = camPos; outTar = camTarget; outFov = camFov;
+  // zoomed all the way in: look out of the fighter's own eyes, and step outside for falls and finishers
+  let on = false, yaw = orbit.yaw, f = null as ReturnType<typeof stage.body>;
+  if (mode === 'roam') { on = orbit.first; f = stage.body(0); }
+  else if (state && (mode === 'ai' || mode === 'online')) {
+    const me = mode === 'online' ? (onlineHooks.side?.() ?? 0) : 0, own = state.f[me], opp = state.f[1 - me]; f = stage.body(me as 0 | 1);
+    yaw = (opp.x >= own.x ? 0 : Math.PI) + orbit.yaw; on = orbit.first && state.phase === 'fight' && !own.rag && own.hp > 0;
+  }
+  const fight = mode !== 'roam';
+  if (orbit.eyes) { orbit.minPitch = orbit.first ? -1.1 : fight ? 0.02 : -0.5; orbit.maxPitch = orbit.first ? 1.2 : 1.12; if (!orbit.first) orbit.pitch = clamp(orbit.pitch, orbit.minPitch, orbit.maxPitch); }
+  const lx = Math.cos(yaw), lz = Math.sin(yaw), k = eye.step(f, on, dt, lx, lz); if (k <= 0) return;
+  const p = orbit.pitch - (fight ? 0.17 : 0), cp = Math.cos(p), e = eye.at, a: Vec3 = [e.x, e.y, e.z], b: Vec3 = [e.x + lx * cp * 3, e.y - Math.sin(p) * 3, e.z + lz * cp * 3];
+  camPos = outPos.map((v, i) => lerp(v, a[i], k)) as Vec3; camTarget = outTar.map((v, i) => lerp(v, b[i], k)) as Vec3; camFov = lerp(outFov, renderer.width < renderer.height * 0.92 ? 80 : 68, k); camRoll *= 1 - k;
+}
+function rigCamera(view: Sim.MatchState, dt: number, time: number) {
   if (camOverride && camOverride.lock) {
     camPos = [camOverride.pos[0], camOverride.pos[1], camOverride.pos[2]];
     camTarget = [camOverride.target[0], camOverride.target[1], camOverride.target[2]];
@@ -582,8 +618,8 @@ function updateCamera(view: Sim.MatchState, dt: number, time: number) {
     // free-look orbit camera: third person zoomed out, blending smoothly into first person when zoomed all the way in
     const cp = Math.cos(orbit.pitch), sp = Math.sin(orbit.pitch);
     const fx = Math.cos(orbit.yaw), fz = Math.sin(orbit.yaw);
-    const back = cityReach(roam.x, roam.z, -fx, -fz, orbit.dist * cp) / cp; // a wall behind the player pushes the camera in
-    const fp = clamp01((1.15 - orbit.dist) / 0.9), near = clamp01((2.6 - back) / 2) * (1 - fp); // and up over the shoulder
+    const back = cityReach(roam.x, roam.z, -fx, -fz, (orbit.first ? 4.6 : orbit.dist) * cp) / cp; // a wall behind the player pushes the camera in
+    const near = clamp01((2.6 - back) / 2); // and up over the shoulder
     const hx = Math.sin(roam.yaw), hz = Math.cos(roam.yaw);
     const tpPos: Vec3 = [
       roam.x - fx * back * cp,
@@ -591,14 +627,7 @@ function updateCamera(view: Sim.MatchState, dt: number, time: number) {
       roam.z - fz * back * cp,
     ];
     const reachOut = 1 - near, tpTar: Vec3 = [roam.x + hx * 1.1 * reachOut + fx * (0.4 + near * 5), 1.4 + orbit.pitch * 0.2 - near * 0.3, roam.z + hz * 1.1 * reachOut + fz * (0.4 + near * 5)];
-    const lp = clamp(orbit.pitch * 0.85, -0.55, 0.95);
-    const cl = Math.cos(lp), sl = Math.sin(lp);
-    const fpPos: Vec3 = [roam.x, 1.6, roam.z];
-    const fpTar: Vec3 = [roam.x + fx * cl * 3.0, 1.6 - sl * 3.0, roam.z + fz * cl * 3.0];
-    desPos = [lerp(tpPos[0], fpPos[0], fp), lerp(tpPos[1], fpPos[1], fp), lerp(tpPos[2], fpPos[2], fp)];
-    desTar = [lerp(tpTar[0], fpTar[0], fp), lerp(tpTar[1], fpTar[1], fp), lerp(tpTar[2], fpTar[2], fp)];
-    desFov = lerp(portrait ? 58 : 48, 70, fp);
-    speed = fp > 0.6 ? (orbit.dragging ? 24 : 18) : (orbit.dragging ? 18 : 11);
+    desPos = tpPos; desTar = tpTar; desFov = portrait ? 58 : 48; speed = orbit.dragging ? 18 : 11;
   } else if (mode === 'menu' || !state) {
     const sw = Math.sin(time * 0.11), sw2 = Math.sin(time * 0.07 + 1.0);
     if (!ui.selectOpen) { // title screen: one fighter, large, beside the menu
@@ -626,7 +655,7 @@ function updateCamera(view: Sim.MatchState, dt: number, time: number) {
     const yaw = baseYaw + orbit.yaw;
     const fx = Math.cos(yaw), fz = Math.sin(yaw);
     const pitch = clamp(orbit.pitch + 0.05, 0.04, 1.08);
-    const dist = orbit.dist + sep * 0.12 + (portrait ? 0.8 : 0);
+    const dist = (orbit.first ? 4.9 : orbit.dist) + sep * 0.12 + (portrait ? 0.8 : 0);
     let lift = 0, awF = 0;
     for (const f of st.f) {
       if (f.rag) lift = Math.max(lift, clamp((f.rag.joints.chest[1] - 1.4) * 0.32, 0, 1.3));
@@ -684,18 +713,19 @@ function animate(dt: number, time: number) {
     dt, time, view, mode, roamChar, solo: mode === 'menu' && !ui.selectOpen, frozen: !!state && state.hitstop > 0,
     lobby: lobbyActive ? {
       playerX: roam.x, playerZ: roam.z, playerYaw: roam.yaw, playerSpeed: roam.speed, playerMoving: roam.moving,
-      playerEmote, playerEmoteT, playerFirstPerson: roamFirstPerson,
+      playerEmote, playerEmoteT, playerFace: roamFirstPerson ? Math.PI / 2 - orbit.yaw : null,
       actors: lobby.actors, duelActive: !!lobbyDuel, hiddenId: lobbyDuel?.actorId ?? null,
     } : null,
   });
 }
 // ------- weather and music -------
-let rainOn = true; try { rainOn = localStorage.getItem('leak.rain') !== '0'; } catch { /* private window */ }
+let rainNow = true, rainOn = true; try { rainOn = localStorage.getItem('leak.rain') !== '0'; } catch { /* private window */ }
 function setRain(on: boolean) { rainOn = on; ui.setRain(on); try { localStorage.setItem('leak.rain', on ? '1' : '0'); } catch { /* private window */ } }
 let boltT = 0, boltAt = 14, boltAge = 9;
 /** Distant lightning: one soft pulse every half minute or so, with the thunder a couple of seconds behind it. */
 function weather(dt: number): number {
-  const amount = rainOn ? STAGES[stageId].rain : 0; audio.setRain(amount); audio.music.scene(mode === 'menu' || (mode === 'roam' && !lobbyDuel) ? 'calm' : 'fight');
+  const said = mode === 'roam' || lobbyDuel?.online ? onlineHooks.lobbyInfo?.().rain : undefined; rainNow = said ? said === 'on' : rainOn; admin.tick();
+  const amount = rainNow ? STAGES[stageId].rain : 0; audio.setRain(amount); audio.music.scene(mode === 'menu' || (mode === 'roam' && !lobbyDuel) ? 'calm' : 'fight');
   boltAge += dt; if (amount < 0.7 || !dt) return 0; boltT += dt;
   if (boltT > boltAt) { boltT = 0; boltAt = 22 + Math.random() * 26; boltAge = 0; const far = 0.9 + Math.random() * 1.8; window.setTimeout(() => audio.play('thunder', { power: 0.75 - far * 0.18 }), far * 1000); }
   return Math.min(1, boltAge * 14) * Math.exp(-boltAge * 5.5) * (reduceMotion.matches ? 0.15 : 0.55);
@@ -724,7 +754,7 @@ function render(now: number) {
     focus: bg ?? (mode === 'roam' ? [roam.x, roam.z] : [midX, 0]),
     exposure: 1, bloom: finalBlow * 0.12 + zoom * 0.04,
     finalBlow, dim: 1 - awakenAmt * 0.25 - finalBlow * 0.3, soft: mode === 'menu' ? 1.6 : 0.4, lights: fx.pointLights,
-    rain: rainOn ? 1 : 0, ground: bg ? 'roof' : 'flat', bolt: weather(dispDt),
+    rain: rainNow ? 1 : 0, ground: bg ? 'roof' : 'flat', bolt: weather(dispDt),
   };
   if (dispDt > 0) animate(dispDt, time);
   renderer.render(env);
@@ -860,11 +890,16 @@ window.__LEAK__ = {
 
 attachOnline(onlineHooks, {
   ui, input, onEnterMatch: () => { startMatch('online'); },
+  lobbyWarp: (x, z) => { roam.x = x; roam.z = z; roam.vx = roam.vz = 0; ui.toast('An admin moved you', 'breaker', 1600); }, lobbyNotice: (t) => ui.toast(t, 'breaker', 5200),
   lobbyLocal: () => ({ x: roam.x, z: roam.z, yaw: roam.yaw, emote: playerEmote, emoteT: playerEmoteT }),
 });
 
 resize();
 ui.setArenaLabel(STAGES[stageId].name);
+admin.init(uiRoot, {
+  act: (a) => battle.act(a), where: () => (mode === 'bg' ? 'bg' : mode === 'menu' ? 'menu' : mode === 'roam' ? 'roam' : 'duel'), lobby: () => onlineHooks.lobbyInfo?.() ?? null, pos: () => roam, free: () => { if (mode === 'bg') battle.freeMouse(); },
+  seat: () => { const l = onlineHooks.lobbyInfo?.(); return l?.online && l.you && l.seat ? { id: l.you, seat: l.seat } : null; }, goTo: (x, z) => { if (mode === 'roam') [roam.x, roam.z] = [x, z]; },
+});
 ui.setRain(rainOn); audio.music.onTrack = (n) => { ui.setBeat(audio.music.index); battle.hud.beat(n); }; ui.setBeat(audio.music.index);
 ui.showMenu();
 requestAnimationFrame(frame);

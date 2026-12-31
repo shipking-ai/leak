@@ -7,10 +7,13 @@ Snapshot: 2026-12-31. Read [`AGENTS.md`](../AGENTS.md) first for rules, layout a
 Merged from pull request 1. **Where a section below disagrees with this one, this one is right.**
 
 - **On `main`, live only after the next Freebuff deploy.** That deploy must include the Worker as well as the client: the duel rules changed and both sides run `src/sim.ts`.
-- **After the deploy**, `https://leak.freebuff.site/` should serve `assets/index-DIUMf0dy.js` if built from this commit, or whatever hash your own `npm run build` prints.
+- **After the deploy**, `https://leak.freebuff.site/` should serve `assets/index-aTML0bcJ.js` if built from this commit, or whatever hash your own `npm run build` prints.
 - **New main mode:** Battlegrounds, a 3D rooftop brawl against bots (`src/bg/`). Offline only.
 - **Five fighters:** BLOOD KING is `CharId` 4. All five have Blender-built models from `scripts/blender/fighters_build.py`, so the notes about Quaternius bodies and code-built gear are history.
 - **Plaza:** a walkable 3D downtown (`src/game/city.ts`, `cityMap.ts`).
+- **First person:** zoom all the way in, or press V, in every mode (`src/game/eye.ts`, `src/orbit.ts`).
+- **Touch:** icons for jump, dash, block and heavy (`src/icons.ts`); specials show their names. Tapping the screen hits, holding keeps swinging, dragging looks around.
+- **Admins:** `server/admin.ts` (accounts, sessions, bans), `adminAct` in `server/worker.ts` (plaza and rooms), `src/admin.ts` (panel, opened with the backtick key or "Admin" on the title screen), powers in `src/bg/sim.ts` and `src/game/boost.ts`. The first owner account needs a one-time setup key; the repo holds only its SHA-256 (`SETUP_HASH`), the owner has the key. Powers apply to the brawl, duels against the computer and plaza duels, never to private rooms. `VITE_ADMIN=1` unlocks the panel without a server and is only for private previews: never set it for production. Test with `LEAK_SETUP_KEY=... node scripts/admintest.mjs http://127.0.0.1:8787` against a fresh local database. Not built: spectating, and changing the arena for other people.
 - **Rain and music:** `src/engine/rain.ts`, `src/music.ts`. Beats are built by `scripts/music/` (needs Surge XT and the CC0 recordings listed in CREDITS.md). Loop lengths in `src/music.ts` must match what the script prints.
 - **Tests:** `npm test` runs every offline check and must end with no FAIL. The online scripts all pass against local Wrangler; run `lobbytest` and `cipheronline` one after the other, because they share one plaza.
 - **Not checked yet:** frame rate on real computers and phones, and gamepads.
@@ -46,25 +49,9 @@ Merged from pull request 1. **Where a section below disagrees with this one, thi
 
 These are the owner's directions from earlier decisions. They are the agreed scope for the next rounds. None of them is built today.
 
-### 1. Mobile pass
+### 1 and 2. Mobile pass and admin accounts
 
-- Add touch **JUMP** and **air-dash** buttons (today both are keyboard-only on touch; touch has the stick and six buttons: LIGHT, HEAVY, DASH, BLOCK, AWAKEN, BREAK).
-- Bigger touch targets.
-- Respect phone safe areas (notch, rounded corners).
-- Auto-face the opponent (the fighter turns toward the opponent without a manual input).
-- Cleaner HUD on small screens.
-- Test at **360×640, 390×844, 740×360** and a **notched phone**.
-- Already live from earlier rounds: the low-resolution blur fix (`computeDpr`, native density capped at 3×) and the inverted joystick fix. Do not redo them.
-- Still needs a check on a **real phone**: frame rate and sharpness at DPR 3, touch stick feel, pinch zoom, click sound, iOS scroll. Do not claim these as verified from a desktop browser or emulator.
-- Existing phone evidence in `shots/`: `ui-*-360x640.png`, `ui-*-740x360.png`, `ui-*-768x1024.png`, `ui-*-390x844-notch.png`, older `resp-*` phone shots.
-
-### 2. Admin accounts
-
-- Sign in with **username + password** chosen by the owner. The owner sets the first admin password himself. Do not invent or commit a password, and do not ask for it in chat: tell the owner where to set it (a secret or a first-run hash), and never store plain-text passwords.
-- Checked on the **server only** (`server/worker.ts`). The client never decides who is admin.
-- **No third-party sign-in.**
-- Admin powers: **kick, ban, close rooms, change arena and weather, set own HP and meter, teleport, spectate, add and remove admins.**
-- Nothing exists yet: no login, no accounts, no auth. Online play uses per-room guest tokens in D1; the plaza lobby is open to anyone. Arena and weather are currently fixed by the match setup (arena is a menu choice), so the admin arena/weather switch and spectate need new plumbing in the Worker and the client.
+Built; see the top of this page. Still needed: a check on a real phone (frame rate, sharpness, stick feel).
 
 ### 3. Fighter turnaround sheets
 

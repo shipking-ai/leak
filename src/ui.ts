@@ -1,5 +1,7 @@
 // Plain DOM/CSS menus, HUD, announcements and touch controls. No framework.
 import { MatchState, BREAK_COST, awakenMaxTicks, dashCooldown } from './sim';
+import { icon } from './icons';
+import { admin } from './admin';
 import { CharId, CHAR_DESCS, CHAR_NAMES, CHAR_STATS, CHAR_TAGS, MOVES, moveTotal } from './game/moves';
 import { audio } from './audio';
 import type { BattleOpts } from './bg/hud';
@@ -48,7 +50,7 @@ const TEMPLATE = `
     <div class="mm-opts"><label>Bots <select id="mm-bots"><option>1</option><option>3</option><option selected>5</option><option>7</option></select></label><label>Skill <select id="mm-level"><option value="0">Easy</option><option value="1" selected>Normal</option><option value="2">Brutal</option></select></label><label>Time <select id="mm-time"><option value="3">3 min</option><option value="5" selected>5 min</option><option value="8">8 min</option></select></label><label>Crane <select id="mm-haz"><option value="1" selected>On</option><option value="0">Off</option></select></label></div>
     <nav class="mm-more" aria-label="Other ways to play"><button id="btn-practice" data-sfx="confirm">Practice</button><button id="btn-ai" data-sfx="confirm">One on one</button><button id="btn-local" data-sfx="confirm">Two players</button><button id="btn-online" data-sfx="confirm">Online</button><button id="btn-roam" data-sfx="confirm">Walk the plaza</button></nav>
   </div>
-  <div class="mm-foot"><button id="menu-beat" title="Open the soundtrack"></button><button id="menu-rain"></button><button id="menu-arena"></button><button id="menu-sound">Sound: on</button></div>
+  <div class="mm-foot"><button id="menu-beat" title="Open the soundtrack"></button><button id="menu-rain"></button><button id="menu-arena"></button><button id="menu-admin">Admin</button><button id="menu-sound">Sound: on</button></div>
 </section>
 
 <!-- ============ SOUNDTRACK ============ -->
@@ -154,7 +156,7 @@ const TEMPLATE = `
 <div class="roam-hud hidden" id="roam-hud">
   <div class="roam-top">
     <span class="roam-kicker">Downtown,  <b id="roam-fighter">ROOK</b></span>
-    <i class="roam-net" id="roam-net">AI walkers</i>
+    <i class="roam-net" id="roam-net">Solo</i>
     <span class="roam-tip"><span class="tip-long">Walk up + attack (<kbd>J</kbd> / <kbd>K</kbd>) to fight</span><span class="tip-short">Attack up close to fight</span></span>
   </div>
   <div class="roam-target hidden" id="roam-target"></div>
@@ -172,7 +174,7 @@ const TEMPLATE = `
     <button class="emote-btn" data-emote="cheer" data-sfx="confirm"><b>4</b>Cheer</button>
     <button class="emote-close" id="emote-close">Close <kbd>B</kbd></button>
   </div>
-  <div class="roam-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move, drag to look, wheel / pinch to zoom (in = first person), <kbd>Shift</kbd> Sprint, <kbd>R</kbd> Reset cam</div>
+  <div class="roam-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move <kbd>Shift</kbd> Sprint <kbd>V</kbd> First person</div>
 </div>
 
 <div class="combo p1" id="combo-p1"><span class="combo-hits" id="combo-hits-p1">2 hits</span><span class="combo-dmg" id="combo-dmg-p1">0 dmg</span></div>
@@ -197,17 +199,16 @@ const TEMPLATE = `
 
 <!-- ============ TOUCH CONTROLS ============ -->
 <div class="touch-layer" id="touch">
-  <div class="stick" id="stick" aria-label="Move joystick"><div class="stick-ring"></div><div class="stick-knob" id="stick-knob"></div><span class="stick-label">Move</span></div>
-  <button class="roam-fight" id="tbtn-fight" aria-label="Start fight">Fight</button>
-  <button class="roam-emote-btn" id="tbtn-emote" aria-label="Emotes">Emote</button>
+  <div class="stick" id="stick" aria-label="Move joystick"><div class="stick-ring"></div><div class="stick-knob" id="stick-knob"></div></div>
+  <button class="roam-fight" id="tbtn-fight" aria-label="Start fight">${icon('fight')}</button>
+  <button class="roam-emote-btn" id="tbtn-emote" aria-label="Emotes">${icon('emote')}</button>
   <button class="roam-cam" id="tbtn-cam" aria-label="Reset camera">Cam</button>
   <div class="pad">
     <button class="tbtn t-awaken" data-t="awaken" aria-label="Awakening">Awaken</button>
-    <button class="tbtn t-dash" data-t="dash" aria-label="Dash">Dash</button>
-    <button class="tbtn t-light" data-t="light" aria-label="Light attack">Light</button>
+    <button class="tbtn t-dash" data-t="dash" aria-label="Dash">${icon('dash')}</button>
     <button class="tbtn t-break" data-t="break" aria-label="Breaker">Breaker</button>
-    <button class="tbtn t-block" data-t="block" aria-label="Block and parry">Block</button>
-    <button class="tbtn t-heavy" data-t="heavy" aria-label="Heavy attack">Heavy</button>
+    <button class="tbtn t-block" data-t="block" aria-label="Block and parry">${icon('block')}</button>
+    <button class="tbtn t-heavy" data-t="heavy" aria-label="Heavy attack">${icon('heavy')}</button>
   </div>
 </div>
 `;
@@ -316,7 +317,7 @@ export class UI {
     this.codeInput.addEventListener('input', () => { this.codeInput.value = this.codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); });
     this.$('btn-copy-code').addEventListener('click', () => this.copyCode());
     this.$('hud-sound').addEventListener('click', () => this.actions.onToggleSound());
-    this.$('menu-rain').addEventListener('click', () => this.actions.onToggleRain()); this.$('menu-beat').addEventListener('click', () => this.openOst()); this.$('ost-close').addEventListener('click', () => this.closeOst());
+    this.$('menu-admin').addEventListener('click', () => admin.toggle(true)); this.$('menu-rain').addEventListener('click', () => this.actions.onToggleRain()); this.$('menu-beat').addEventListener('click', () => this.openOst()); this.$('ost-close').addEventListener('click', () => this.closeOst());
     this.$('ost-panel').addEventListener('click', (e) => { const el = e.target as HTMLElement, b = el.closest<HTMLElement>('[data-t]'); if (b) this.actions.onPickBeat(+b.dataset.t!); else if (el.id === 'ost-panel') this.closeOst(); });
     this.$('menu-sound').addEventListener('click', () => this.actions.onToggleSound());
     this.$('hud-exit').addEventListener('click', () => this.actions.onMenu());

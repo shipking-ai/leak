@@ -18,13 +18,16 @@ export interface BodyUniforms {
   /** tint and strength of the light coming out of the body */
   uGlow: { value: THREE.Color };
   uFade: { value: number };
+  /** first person: 1 hides this body's own head, and anything touching the lens */
+  uEyes: { value: number };
+  uHeadBone: { value: number };
   uBox0: { value: THREE.Vector3 };
   uBox1: { value: THREE.Vector3 };
 }
 export function bodyUniforms(): BodyUniforms {
   return {
     uTime: { value: 0 }, uPrev: { value: null }, uCloth: { value: new THREE.Vector3() }, uWind: { value: 0.02 }, uSmear: { value: 0 }, uCarry: { value: new THREE.Vector3() },
-    uFlash: { value: 0 }, uFlashCol: { value: new THREE.Color(1, 1, 1) }, uPower: { value: 1 }, uHue: { value: 0 }, uGlow: { value: new THREE.Color(1, 1, 1) }, uFade: { value: 1 },
+    uFlash: { value: 0 }, uFlashCol: { value: new THREE.Color(1, 1, 1) }, uPower: { value: 1 }, uHue: { value: 0 }, uGlow: { value: new THREE.Color(1, 1, 1) }, uFade: { value: 1 }, uEyes: { value: 0 }, uHeadBone: { value: -1 },
     uBox0: { value: new THREE.Vector3() }, uBox1: { value: new THREE.Vector3(1, 1, 1) },
   };
 }
@@ -32,6 +35,7 @@ export function bodyUniforms(): BodyUniforms {
 const VERT_HEAD = /* glsl */`
   uniform float uTime, uWind, uSmear; uniform vec3 uCloth, uCarry, uBox0, uBox1;
   uniform highp sampler2D uPrev;
+  uniform float uHeadBone; varying float vHead;
   attribute float _loose; varying float vHang; varying vec3 vP01;
   float fh(vec3 p){ return fract(sin(dot(floor(p), vec3(12.99, 78.23, 37.72))) * 43758.55); }
   mat4 prevBone(float i) {
@@ -39,7 +43,10 @@ const VERT_HEAD = /* glsl */`
     return mat4(texelFetch(uPrev, ivec2(x, y), 0), texelFetch(uPrev, ivec2(x + 1, y), 0), texelFetch(uPrev, ivec2(x + 2, y), 0), texelFetch(uPrev, ivec2(x + 3, y), 0));
   }`;
 const SWING = /* glsl */`
-  vP01 = (position - uBox0) / uBox1; vHang = _loose;
+  vP01 = (position - uBox0) / uBox1; vHang = _loose; vHead = 0.0;
+  #ifdef USE_SKINNING
+  vHead = dot(skinWeight, vec4(lessThan(abs(skinIndex - vec4(uHeadBone)), vec4(0.5))));
+  #endif
   if (_loose > 0.001) {
     vec3 ph = vP01 * vec3(9.0, 5.0, 7.0);
     float wv = sin(uTime * 4.3 + ph.x * 2.0 + ph.y * 1.6) + 0.6 * sin(uTime * 7.1 - ph.z * 2.6 + ph.x);
@@ -65,14 +72,15 @@ const FRAG_HEAD = /* glsl */`
 
 /** Patch a loaded fighter material in place. */
 export function patchBody(m: THREE.MeshStandardMaterial, u: BodyUniforms, smear: boolean) {
+  const eyes = /* glsl */`if (uEyes > 0.5 && (vHead > 0.45 || length(vViewPosition) < 0.3)) discard;`;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\n${VERT_HEAD}`)
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>\n${SWING}\n${smear ? SMEAR : ''}`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${FRAG_HEAD}`)
-      .replace('#include <map_fragment>', '#include <map_fragment>\n if (uHue != 0.0) diffuseColor.rgb = hueTurn(diffuseColor.rgb, uHue);')
+      .replace('#include <common>', `#include <common>\n uniform float uEyes; varying float vHead;\n${FRAG_HEAD}`)
+      .replace('#include <map_fragment>', eyes + '\n#include <map_fragment>\n if (uHue != 0.0) diffuseColor.rgb = hueTurn(diffuseColor.rgb, uHue);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= uGlow;\n if (uHue != 0.0) totalEmissiveRadiance = hueTurn(totalEmissiveRadiance, uHue);\n totalEmissiveRadiance *= uPower;')
       .replace('#include <opaque_fragment>', `
         float fres = pow(1.0 - saturate(dot(normalize(vViewPosition), normal)), 2.4);

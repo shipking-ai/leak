@@ -22,22 +22,34 @@ export interface Thing { k: string; x: number; z: number; yaw: number; hx: numbe
 export const THINGS: Thing[] = [];
 const put = (k: string, x: number, z: number, yaw: number, w: number, d: number) => { const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw)); THINGS.push({ k, x, z, yaw, hx: (w * c + d * s) / 2, hz: (w * s + d * c) / 2, tone: rnd() }); };
 const H = Math.PI / 2, crossing = (v: number) => Math.abs(v) < 9 || (Math.abs(v) > 30 && Math.abs(v) < 40);
+/** Traffic keeps to the right, so parked cars face different ways on the two sides of a street. */
+const park = (x: number, z: number, yaw: number) => { const q = rnd(); put(q < 0.5 ? 'sedan' : q < 0.85 ? 'hatch' : 'van', x + (rnd() - 0.5) * 0.25, z, yaw + (rnd() - 0.5) * 0.05, 1.85, 4.5); };
 for (const s of [-1, 1]) {
-  for (let v = -58; v < 60; v += 7 + rnd() * 8) { if (rnd() < 0.55 && Math.abs(v) < 62 && !(Math.abs(v) < 8)) put('car', v, s * 70.6 - s * 2.4, H + (rnd() - 0.5) * 0.05, 1.8, 4.4); }
-  for (let v = -56; v < 58; v += 7 + rnd() * 9) if (rnd() < 0.5 && Math.abs(v) > 8) put('car', s * 71.2, v, (rnd() - 0.5) * 0.05, 1.8, 4.4);
-  for (let v = -22; v < 23; v += 6 + rnd() * 5) if (!crossing(v) && rnd() < 0.7) put('car', v, s * 29.3, H + (rnd() - 0.5) * 0.05, 1.8, 4.4);
-  for (let v = -19; v < 20; v += 6 + rnd() * 6) if (!crossing(v) && rnd() < 0.6) put('car', s * 32.3, v, (rnd() - 0.5) * 0.05, 1.8, 4.4);
+  for (let v = -58; v < 60; v += 7 + rnd() * 8) if (rnd() < 0.5 && Math.abs(v) >= 8) park(v, s * 68.2, s > 0 ? H : -H);
+  for (let v = -56; v < 58; v += 7 + rnd() * 9) if (rnd() < 0.45 && Math.abs(v) > 8) park(s * 71.2, v, s > 0 ? Math.PI : 0);
+  for (let v = -22; v < 23; v += 6 + rnd() * 5) if (!crossing(v) && rnd() < 0.6) park(v, s * 29.3, s > 0 ? H : -H);
+  for (let v = -19; v < 20; v += 6 + rnd() * 6) if (!crossing(v) && rnd() < 0.5) park(s * 32.3, v, s > 0 ? Math.PI : 0);
   for (const t of [-1, 1]) {
     for (const x of [8, 22]) put('lamppost', t * x, s * 20.4, 0, 0.35, 0.35); put('lamppost', t * 23.4, s * 9, H, 0.35, 0.35);
     for (const x of [14, 29, 44, 58]) put('lamppost', t * x, s * 31, 0, 0.35, 0.35); for (const z of [12, 26]) put('lamppost', s * 34, t * z, H, 0.35, 0.35);
     for (const x of [10, 26, 42, 58]) put('lamppost', t * x, s * 69.8, 0, 0.35, 0.35); for (const z of [14, 34, 54]) put('lamppost', s * 72.8, t * z, H, 0.35, 0.35);
-    for (const [dx, dz, y] of [[0, 0, 0], [2.7, 0, 0], [-1.5, 1.6, H], [4.2, 1.6, H]]) put('planter', t * (13 + dx), s * (13.5 + dz), y, 2.5, 0.95);
-    put('bench', t * 13.4, s * 11.6, s > 0 ? Math.PI : 0, 1.7, 0.7); put('bench', t * 16, s * 11.6, s > 0 ? Math.PI : 0, 1.7, 0.7); put('bench', t * 21.6, s * 4, t > 0 ? -H : H, 1.7, 0.7);
+    // trees stand between the lamps, never quite in line
+    for (const x of [21, 37, 52]) if (rnd() < 0.8) put(rnd() < 0.5 ? 'treeA' : 'treeB', t * (x + rnd() * 2 - 1), s * 31.2, rnd() * 6, 0.45, 0.45); for (const z of [19]) if (rnd() < 0.8) put('treeA', s * 34.3, t * (z + rnd()), rnd() * 6, 0.45, 0.45);
+    for (const x of [18, 34, 50]) if (rnd() < 0.7) put(rnd() < 0.5 ? 'treeA' : 'treeB', t * (x + rnd() * 2 - 1), s * 70, rnd() * 6, 0.45, 0.45);
+    put('signal', t * 4.6, s * 23.1, s > 0 ? 0 : Math.PI, 0.3, 0.3);
     put('hydrant', t * 24.9, s * 34.4 - s * 3, 0, 0.6, 0.4); put('hydrant', t * 62, s * 62.1, 0, 0.6, 0.4);
     for (const x of [34.5, 34.2]) put(rnd() < 0.5 ? 'bags' : 'bin', t * x, s * (41 + rnd() * 14), rnd() * 6, 0.8, 0.8); put('crate', t * 34.9, s * 47, 0.2, 1, 1); put('bags', s * (44 + rnd() * 12), t * 31.8, rnd() * 6, 0.8, 0.8); put('bin', s * 50, t * 32, 0, 0.7, 0.7);
   }
+  for (let x = -21; x < 22; x += 2.1) if (Math.abs(x) > 5.4 && Math.abs(Math.abs(x) - 8) > 0.7) put('bollard', x, s * 20.75, 0, 0.2, 0.2);
+  for (let z = -18.9; z < 19; z += 2.1) if (Math.abs(z) > 4.5 && Math.abs(Math.abs(z) - 9) > 0.7) put('bollard', s * 23.75, z, 0, 0.2, 0.2);
 }
-put('cart', -9.5, 12.5, 0.5, 2.3, 1.4); put('sculpture', 0, -14.6, 0, 9.4, 1.2);
+// the square itself: set out by hand, because people never leave things in rows
+for (const [k, x, z, y] of [['treeA', -19.6, -16.2, 0.4], ['treeB', -12.7, -17.6, 2], ['treeA', 13.4, -17.3, 4], ['treeB', 20.3, -14.9, 1], ['treeB', -20.4, 15.8, 3], ['treeA', 19.6, 16.7, 5], ['treeB', 12.3, 17.5, 0.7], ['treeA', -20.9, -5.2, 2.6], ['treeB', 20.9, 6.4, 1.8]] as const) put(k, x, z, y, 0.45, 0.45);
+for (const [x, z, y] of [[-16.2, -16.6, Math.PI + 0.02], [16.9, -16.1, Math.PI - 0.12], [-19.2, -8.9, H + 0.06], [19.2, 2.6, -H], [19.1, 10.2, -H - 0.1], [16, 17.2, 0.05], [-17.6, 17.9, -0.08]]) put('bench', x, z, y + Math.PI, 1.7, 0.7);
+for (const [x, z, y] of [[-8.9, -15.6, 0.1], [9.2, -15.2, -0.14], [-21.4, 2.2, H], [17.8, -9.4, 0.5], [13.6, 13.2, -0.35]]) put('planter', x, z, y, 2.5, 0.95);
+for (const [x, z] of [[-14.6, 11.6], [-17.8, 13.4], [-13.6, 15.4]]) put('parasol', x, z, rnd() * 6, 0.55, 0.55);
+for (const [x, z, y] of [[-14.5, 12.6, 1.3], [-17.7, 12.3, 1.8], [-12.5, 15.7, 0.1], [-15.7, 14.9, 1.5]]) put('cafe', x, z, y, 0.8, 1.7);
+put('cart', -10.4, 13.4, 0.62, 2.3, 1.4); put('board', -11.6, 10.9, 0.5, 0.9, 0.7); put('bin', 17.4, 13.9, 1, 0.7, 0.7); put('bin', -11.2, -13.1, 0, 0.7, 0.7); put('statue', 0, -14.6, 0, 4.3, 4.3);
 
 const SOLID: Box[] = [...BLOCKS, ...THINGS.map((t) => ({ x0: t.x - t.hx, x1: t.x + t.hx, z0: t.z - t.hz, z1: t.z + t.hz }))];
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));

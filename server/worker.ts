@@ -6,10 +6,13 @@ import {
   IN_BLOCK, IN_LEFT, IN_RIGHT, IN_LIGHT, IN_HEAVY, IN_DASH, IN_AWAKEN, IN_BREAK, IN_JUMP, IN_AIR_DASH,
 } from '../src/sim';
 import type { CharId } from '../src/game/moves';
+import { boostAfter, boostBefore, type Boost } from '../src/game/boost';
+import { account, adminSchema, ban, banned, visitor, whoIs } from './admin';
 
 interface D1Stmt {
   bind(...values: unknown[]): D1Stmt;
   first<T = unknown>(): Promise<T | null>;
+  all<T = unknown>(): Promise<{ results?: T[] }>;
   run(): Promise<{ meta?: { changes?: number } }>;
 }
 interface D1Database { prepare(sql: string): D1Stmt; }
@@ -253,13 +256,15 @@ interface LobbyPlayerRec {
   x: number; z: number; yaw: number;
   emote: string | null; emoteT: number;
   lastSeen: number; duelSide: 0 | 1 | null;
+  /** salted hash of where they connect from, for kicks and bans; never sent to anyone */
+  ip?: string; admin?: Boost & { user: string }; warp?: { n: number; x: number; z: number };
 }
 interface LobbyDuelRec {
   a: string; b: string; sim: MatchState;
   held: [number, number]; heldUntil: [number, number]; press: [number, number];
   events: StoredEvent[]; seq: number; lastWall: number; endedAt: number | null;
 }
-interface LobbyData { nextId: number; players: LobbyPlayerRec[]; duel: LobbyDuelRec | null; updated: number; }
+interface LobbyData { nextId: number; players: LobbyPlayerRec[]; duel: LobbyDuelRec | null; updated: number; notice?: { n: number; text: string }; rain?: 'on' | 'off'; }
 
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
 const cleanNum = (v: unknown, lo: number, hi: number, fallback: number) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fallback; };
@@ -335,7 +340,8 @@ function advanceLobbyDuel(lobby: LobbyData, now: number): number {
   let done = 0;
   for (let s = 0; s < steps; s++) {
     const masks: [number, number] = [d.held[0] | d.press[0], d.held[1] | d.press[1]];
-    const evs = stepMatch(d.sim, masks);
+    const boosts = ([d.a, d.b] as const).map((id) => lobby.players.find((p) => p.id === id)?.admin), was = boosts.map((b, i) => (b ? boostBefore(d.sim, i as 0 | 1, b) : 0));
+    const evs = stepMatch(d.sim, masks); boosts.forEach((b, i) => { if (b) boostAfter(d.sim, i as 0 | 1, b, was[i]); });
     d.press[0] = 0; d.press[1] = 0;
     for (const ev of evs) d.events.push({ t: d.sim.tick, n: ++d.seq, ev });
     done++;
@@ -352,11 +358,12 @@ function lobbySnapshot(lobby: LobbyData, youId: string, since: number) {
   const d = lobby.duel;
   const mine = !!d && (d.a === youId || d.b === youId);
   return {
+    notice: lobby.notice, rain: lobby.rain, warp: lobby.players.find((p) => p.id === youId)?.warp,
     ok: true, you: youId, serverTime: Date.now(),
     players: lobby.players.map((p) => ({
       id: p.id, name: p.name, char: p.char, x: round3(p.x), z: round3(p.z), yaw: round3(p.yaw),
       emote: p.duelSide !== null ? null : p.emote, emoteT: p.duelSide !== null ? 0 : Math.round(p.emoteT * 100) / 100,
-      duel: p.duelSide,
+      duel: p.duelSide, admin: !!p.admin,
     })),
     duel: d ? {
       a: d.a, b: d.b, sim: d.sim, seq: d.seq, endedAt: d.endedAt,
@@ -365,7 +372,7 @@ function lobbySnapshot(lobby: LobbyData, youId: string, since: number) {
   };
 }
 
-async function lobbyJoin(env: Env, body: Record<string, unknown>): Promise<Response> {
+async function lobbyJoin(env: Env, body: Record<string, unknown>, ip: string): Promise<Response> {
   const now = Date.now();
   for (let attempt = 0; attempt < 8; attempt++) {
     const { lobby, version } = await loadLobby(env);
@@ -380,7 +387,7 @@ async function lobbyJoin(env: Env, body: Record<string, unknown>): Promise<Respo
     const p: LobbyPlayerRec = {
       id, token: newToken(), name, char: cleanChar(body.char, 0),
       x: -1.6 + Math.random() * 3.2, z: 8.4 + Math.random() * 2.2, yaw: Math.PI,
-      emote: null, emoteT: 0, lastSeen: now, duelSide: null,
+      emote: null, emoteT: 0, lastSeen: now, duelSide: null, ip,
     };
     lobby.players.push(p); lobby.updated = now;
     if (await saveLobby(env, lobby, version)) {
@@ -416,7 +423,8 @@ async function lobbyState(env: Env, body: Record<string, unknown>): Promise<Resp
       }
       me.lastSeen = now;
     } else {
-      if (Math.abs(nx - me.x) > 0.012 || Math.abs(nz - me.z) > 0.012 || Math.abs(ny - me.yaw) > 0.04) { me.x = nx; me.z = nz; me.yaw = ny; dirty = true; }
+      if (me.warp && Number(body.warp) !== me.warp.n) { me.x = me.warp.x; me.z = me.warp.z; } // moved by an admin; wait until their game has caught up
+      else if (Math.abs(nx - me.x) > 0.012 || Math.abs(nz - me.z) > 0.012 || Math.abs(ny - me.yaw) > 0.04) { me.x = nx; me.z = nz; me.yaw = ny; dirty = true; }
       const em = body.emote === null ? null : typeof body.emote === 'string' && LOBBY_EMOTES.has(body.emote) ? body.emote : undefined;
       if (em !== undefined) {
         const et = em === null ? 0 : cleanNum(body.emoteT, 0, 6, 0);
@@ -475,6 +483,35 @@ async function lobbyLeave(env: Env, body: Record<string, unknown>): Promise<Resp
   return json({ ok: false, error: 'Lobby is busy. Try again.' }, 503);
 }
 
+/** Things only a signed-in admin may do to the public plaza and to private rooms. */
+async function adminAct(env: Env, act: string, body: Record<string, unknown>): Promise<Response> {
+  const user = await whoIs(env, body.token); if (!user) return json({ ok: false, error: 'Sign in again.' }, 401);
+  if (act === 'bans') { if (body.lift) await env.DB.prepare('DELETE FROM bans WHERE ip = ?').bind(String(body.lift)).run(); const b = await env.DB.prepare('SELECT ip, name, until FROM bans WHERE until > ? ORDER BY until DESC LIMIT 50').bind(Date.now()).all(); return json({ ok: true, bans: b.results ?? [] }); }
+  if (act === 'rooms') { const code = cleanCode(body.close); if (body.close === '*') await env.DB.prepare('DELETE FROM rooms').bind().run(); else if (code) await env.DB.prepare('DELETE FROM rooms WHERE code = ?').bind(code).run(); const q = await env.DB.prepare('SELECT code, updated_at AS at FROM rooms WHERE updated_at > ? ORDER BY updated_at DESC LIMIT 30').bind(Date.now() - 6e5).all(); return json({ ok: true, rooms: q.results ?? [] }); }
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const { lobby, version } = await loadLobby(env), now = Date.now(), target = lobby.players.find((p) => p.id === String(body.id ?? '')); let lost: LobbyPlayerRec | null = null;
+    if (act === 'link') { const me = lobbyAuth(lobby, body.id, body.seat); if (!me) return json({ ok: false, error: 'Not in the lobby.' }, 403); me.admin = body.off ? undefined : { user: user.user, god: !!body.god, power: !!body.power, nocd: !!body.nocd }; }
+    else if (act === 'say') { const text = String(body.text ?? '').replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, 120); if (!text) return json({ ok: false, error: 'Type a message first.' }, 400); lobby.notice = { n: (lobby.notice?.n ?? 0) + 1, text }; }
+    else if (act === 'weather') lobby.rain = body.rain === 'on' || body.rain === 'off' ? body.rain : undefined;
+    else if (act === 'stop') { const d = lobby.duel; if (d) forfeitLobbyDuel(lobby, d.b, now); }
+    else if (!target) return json({ ok: false, error: 'They already left.' }, 404);
+    else if (act === 'bring') { if (target.duelSide !== null) return json({ ok: false, error: 'They are in a fight.' }, 409); const x = cleanNum(body.x, -75, 75, 0), z = cleanNum(body.z, -72, 72, 10); target.warp = { n: (target.warp?.n ?? 0) + 1, x, z }; target.x = x; target.z = z; }
+    else if (act === 'kick' || act === 'ban') {
+      if (target.admin) return json({ ok: false, error: 'You cannot remove another admin.' }, 403);
+      forfeitLobbyDuel(lobby, target.id, now); lobby.players = lobby.players.filter((p) => p !== target); lost = target;
+    } else return json({ ok: false, error: 'Not found.' }, 404);
+    lobby.updated = now; if (!(await saveLobby(env, lobby, version))) continue;
+    if (lost?.ip) await ban(env, lost.ip, lost.name, act === 'ban' ? 60 * 24 * 3650 : 5);
+    return json({ ok: true });
+  }
+  return json({ ok: false, error: 'Lobby is busy. Try again.' }, 503);
+}
+async function admin(env: Env, act: string, body: Record<string, unknown>, ip: string): Promise<Response> {
+  const a = await account(env, act, body, ip); if (!a) return adminAct(env, act, body);
+  if (a.data.removed) for (let k = 0; k < 8; k++) { const { lobby, version } = await loadLobby(env); let hit = false; for (const p of lobby.players) if (p.admin?.user === a.data.removed) { p.admin = undefined; hit = true; } if (!hit || (await saveLobby(env, lobby, version))) break; }
+  return json(a.data, a.status);
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -485,12 +522,15 @@ export default {
           const origin = request.headers.get('origin');
           if (origin && origin !== url.origin) return json({ ok: false, error: 'Cross-origin request blocked.' }, 403);
         }
-        await ensureSchema(env);
+        await ensureSchema(env); await adminSchema(env);
+        if (url.pathname.startsWith('/api/admin/') && request.method === 'POST') return admin(env, url.pathname.slice(11), await readJson(request), await visitor(request));
+        const joins = ['/api/rooms/create', '/api/rooms/join', '/api/lobby/join'].includes(url.pathname), ip = joins ? await visitor(request) : '';
+        if (joins) { const why = await banned(env, ip); if (why) return json({ ok: false, error: why }, 403); }
         if (url.pathname === '/api/rooms/create' && request.method === 'POST') return createRoom(env, await readJson(request));
         if (url.pathname === '/api/rooms/join' && request.method === 'POST') return joinRoom(env, await readJson(request));
         if (url.pathname === '/api/rooms/sync' && request.method === 'GET') return syncRoom(env, request, url);
         if (url.pathname === '/api/rooms/input' && request.method === 'POST') return inputRoom(env, await readJson(request));
-        if (url.pathname === '/api/lobby/join' && request.method === 'POST') return lobbyJoin(env, await readJson(request));
+        if (url.pathname === '/api/lobby/join' && request.method === 'POST') return lobbyJoin(env, await readJson(request), ip);
         if (url.pathname === '/api/lobby/state' && request.method === 'POST') return lobbyState(env, await readJson(request));
         if (url.pathname === '/api/lobby/leave' && request.method === 'POST') return lobbyLeave(env, await readJson(request));
         if (url.pathname === '/api/lobby/sync' && request.method === 'GET') return lobbySync(env, request, url);

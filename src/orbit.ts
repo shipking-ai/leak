@@ -11,6 +11,11 @@ export class OrbitLook {
   dragging = false;
   private pointers = new Map<number, { x: number; y: number }>();
   private pinchDist = 0;
+  /** Finger on the open screen: true on a tap or a still hold, false when it lifts. */
+  onHit: ((down: boolean) => void) | null = null;
+  private press = { id: -1, x: 0, y: 0, hit: false, timer: 0 };
+  private strike() { if (this.press.id < 0 || this.press.hit) return; this.press.hit = true; this.onHit?.(true); }
+  private endPress(tap: boolean) { const p = this.press; if (p.id < 0) return; clearTimeout(p.timer); if (tap) this.strike(); p.id = -1; if (p.hit) this.onHit?.(false); }
 
   constructor(private el: HTMLElement) {
     el.style.touchAction = 'none';
@@ -18,6 +23,11 @@ export class OrbitLook {
       if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      if (e.pointerType === 'touch') {
+        e.preventDefault();
+        if (this.pointers.size > 1) this.endPress(false);
+        else this.press = { id: e.pointerId, x: e.clientX, y: e.clientY, hit: false, timer: window.setTimeout(() => this.strike(), 170) };
+      }
       this.dragging = true;
       if (this.pointers.size === 2) this.pinchDist = this.twoDist();
       el.classList.add('looking');
@@ -27,6 +37,7 @@ export class OrbitLook {
       if (!p) return;
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
       p.x = e.clientX; p.y = e.clientY;
+      if (e.pointerId === this.press.id && !this.press.hit && Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) > 12) this.endPress(false);
       if (this.pointers.size >= 2) {
         const d = this.twoDist();
         if (this.pinchDist > 0 && d > 0) this.setDist(this.dist * (this.pinchDist / d));
@@ -37,6 +48,7 @@ export class OrbitLook {
       this.pitch = Math.max(this.minPitch, Math.min(this.maxPitch, this.pitch + dy * 0.0042));
     });
     const up = (e: PointerEvent) => {
+      if (e.pointerId === this.press.id) this.endPress(e.type === 'pointerup');
       this.pointers.delete(e.pointerId);
       if (this.pointers.size < 2) this.pinchDist = 0;
       if (this.pointers.size === 0) { this.dragging = false; el.classList.remove('looking'); }
@@ -54,9 +66,17 @@ export class OrbitLook {
     const a = [...this.pointers.values()];
     return a.length < 2 ? 0 : Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
   }
-  setDist(d: number) { this.dist = Math.max(this.minDist, Math.min(this.maxDist, d)); }
+  /** This mode has a first-person view: zooming in close snaps to it, one notch out leaves it again. */
+  eyes = false;
+  get first() { return this.eyes && this.dist < 0.5; }
+  toggleFirst() { if (this.eyes) this.dist = this.first ? 4.6 : 0.3; }
+  setDist(d: number) {
+    if (this.eyes) { if (this.first) d = d > 0.4 ? 2.5 : Math.max(0.3, d); else if (d < 1.9) d = 0.3; }
+    this.dist = Math.max(this.minDist, Math.min(this.maxDist, d));
+  }
   /** Clamp the zoom / pitch range for a mode (roam allows zooming all the way into first person). */
-  setLimits(minDist: number, maxDist: number, minPitch: number, maxPitch: number) {
+  setLimits(minDist: number, maxDist: number, minPitch: number, maxPitch: number, eyes = false) {
+    this.eyes = eyes;
     this.minDist = minDist; this.maxDist = maxDist; this.minPitch = minPitch; this.maxPitch = maxPitch;
     this.dist = Math.max(minDist, Math.min(maxDist, this.dist));
     this.pitch = Math.max(minPitch, Math.min(maxPitch, this.pitch));

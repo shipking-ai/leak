@@ -20,7 +20,7 @@ export function box(x0: number, x1: number, y0: number, y1: number, z0: number, 
 }
 
 /** Our scans store normal XY plus roughness in one texture. */
-export function surface(d: THREE.Texture, n: THREE.Texture, o: { tint?: number; rough?: number; metal?: number; grime?: number; wet?: number } = {}): THREE.MeshStandardMaterial {
+export function surface(d: THREE.Texture, n: THREE.Texture, o: { tint?: number; rough?: number; metal?: number; grime?: number; wet?: number; /** roughness of standing water */ gloss?: number } = {}): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ map: d, normalMap: n, color: o.tint ?? 0xffffff, metalness: o.metal ?? 0, roughness: o.rough ?? 1 });
   m.onBeforeCompile = (s) => {
     s.uniforms.uGrime = { value: o.grime ?? 0.35 }; s.uniforms.uWetness = WET; s.uniforms.uRainT = RAIN_TIME;
@@ -31,9 +31,12 @@ export function surface(d: THREE.Texture, n: THREE.Texture, o: { tint?: number; 
       .replace('#include <map_fragment>', `#include <map_fragment>
         { float w = gn(vec2(vWp.x + vWp.z, vWp.y * 0.18) * 2.3) * 0.6 + gn(vWp.xz * 0.45 + vWp.y) * 0.4; float foot = smoothstep(0.55, 0.0, vWp.y) * 0.5; diffuseColor.rgb *= 1.0 - uGrime * clamp(w * 0.9 + foot, 0.0, 1.0); gUp = smoothstep(0.6, 0.95, abs(normalize(cross(dFdx(vWp), dFdy(vWp))).y)); }`)
       .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= 1.0 - uWetness * mix(0.14, 0.34, gUp);')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * texture2D(normalMap, vNormalMapUv).b; /*deck*/' + (o.wet ? ` float gWet = smoothstep(${(1 - o.wet).toFixed(2)}, ${(1.12 - o.wet).toFixed(2)}, gn(vWp.xz * 0.21) * 0.7 + gn(vWp.xz * 0.9) * 0.3); roughnessFactor = mix(roughnessFactor, 0.07, gWet * 0.85); diffuseColor.rgb *= 1.0 - gWet * 0.42;` : '') + ' roughnessFactor *= 1.0 - 0.4 * uWetness * gUp;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * texture2D(normalMap, vNormalMapUv).b; /*deck*/' + (o.wet ? ` float gWet = smoothstep(${(1 - o.wet).toFixed(2)}, ${(1.12 - o.wet).toFixed(2)}, gn(vWp.xz * 0.21) * 0.7 + gn(vWp.xz * 0.9) * 0.3); roughnessFactor = mix(roughnessFactor, ${(o.gloss ?? 0.07).toFixed(2)}, gWet * 0.85); diffuseColor.rgb *= 1.0 - gWet * 0.42;` : '') + ' roughnessFactor *= 1.0 - 0.4 * uWetness * gUp;')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + (o.gloss ? '\n reflectedLight.directSpecular /= 1.0 + 3.0 * max(reflectedLight.directSpecular.r, reflectedLight.directSpecular.b);' : ''))
       .replace('#include <normal_fragment_maps>', 'vec3 mapN; mapN.xy = (texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0) * normalScale' + (o.wet ? ' * (1.0 - gWet * 0.9)' : '') + '; mapN.xy = mapN.xy * (1.0 - 0.35 * uWetness * gUp) + ripples(vWp.xz) * smoothstep(0.03, 0.008, length(fwidth(vWp.xz))) * uWetness * gUp * ' + (o.wet ? 'max(0.12, gWet)' : '0.12') + '; mapN.z = sqrt(max(0.05, 1.0 - dot(mapN.xy, mapN.xy))); normal = normalize(tbn * mapN);');
   };
+  // three.js tells shaders apart by the text above, which is the same for every surface; the options have to be part of the key
+  m.customProgramCacheKey = () => `surface ${o.wet ?? 0} ${o.gloss ?? 0}`;
   return m;
 }
 

@@ -8,7 +8,10 @@ export type St = 'free' | 'm1' | 'skill' | 'grab' | 'block' | 'dash' | 'stun' | 
 export interface Inp { mx: number; mz: number; aim: number; jump: boolean; jumpHeld: boolean; atk: boolean; block: boolean; dash: boolean; skill: 0 | 1 | 2 | 3 | 4 | 5; }
 export const idle = (aim = 0): Inp => ({ mx: 0, mz: 0, aim, jump: false, jumpHeld: false, atk: false, block: false, dash: false, skill: 0 });
 
+/** Admin powers. The object belongs to the admin panel and can change at any moment. */
+export interface Powers { auto: boolean; god: boolean; power: boolean; speed: boolean; nocd: boolean; fly: boolean; giant: boolean; }
 export interface BF {
+  adm?: Powers;
   id: number; char: CharId; name: string; bot: boolean; level: number;
   x: number; y: number; z: number; vx: number; vy: number; vz: number; yaw: number; ground: boolean;
   st: St; t: number; dur: number; fz: number;
@@ -40,7 +43,9 @@ export type Ev =
 
 export interface World { f: BF[]; balls: Ball[]; blasts: { t: number; x: number; y: number; z: number; own: number; b: Blast }[]; props: PropS[]; tick: number; left: number; goal: number; over: number; winner: number; rng: number; ev: Ev[]; nid: number; training: boolean;
   /** standing collision, health of each parapet stretch, supplies on the roof, and whether the crane runs */
-  live: Solid[]; walls: number[]; items: Item[]; nextItem: number; hazards: boolean; craneHit: Map<number, number>; }
+  live: Solid[]; walls: number[]; items: Item[]; nextItem: number; hazards: boolean; craneHit: Map<number, number>;
+  /** admin: low gravity, and meteors still to fall */
+  moon?: boolean; storm?: number; }
 
 const DT = 1 / 60, G = 30, R = 0.42, H = 1.8;
 export const EVADE_CD = 1500, AWAKEN_T = 900;
@@ -124,6 +129,8 @@ export interface HitSpec { dmg: number; stun: number; kb: number; up: number; w:
 export function strike(w: World, a: BF | null, v: BF, dx: number, dz: number, h: HitSpec, px?: number, pz?: number): boolean {
   if (!alive(v) || v.inv > 0 || (a && a === v) || (v.st === 'down' && !h.otg) || (v.st === 'held' && v.heldBy !== a?.id)) return false;
   if (h.grab && (v.st === 'fly' || v.st === 'down' || v.y - floorAt(v.x, v.z, v.y) > 0.9)) return false;
+  if (v.adm?.god) { if (a) w.ev.push({ k: 'block', a: a.id, v: v.id, x: v.x - dx * 0.3, y: v.y + 1.15, z: v.z - dz * 0.3, dx, dz, w: h.w }); return true; }
+  if (a?.adm?.power) h = { ...h, dmg: h.dmg * 5, kb: h.kb * 1.5, up: h.up * 1.2, brk: true, w: Math.min(1.5, h.w + 0.3) };
   const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const x = px ?? v.x - dx * 0.32, z = pz ?? v.z - dz * 0.32, y = v.y + 1.15;
   if (v.st === 'skill' && v.skill?.counter && a && v.t >= v.skill.counter[0] && v.t <= v.skill.counter[1] && !h.src.startsWith('boom')) { // Still Water
     const x0 = v.x, y0 = v.y, z0 = v.z; w.ev.push({ k: 'counter', id: v.id, a: a.id }); v.x = a.x - Math.sin(a.yaw) * 1.25; v.z = a.z - Math.cos(a.yaw) * 1.25; v.y = a.y; collide(v, R); face(v, a.x, a.z); w.ev.push({ k: 'blink', id: v.id, x0, y0, z0, how: 'counter' });
@@ -182,7 +189,7 @@ function volume(w: World, f: BF, h: HitDef, src: string) {
     if (o === f || !alive(o)) continue; const last = f.hitSet.get(o.id); if (last !== undefined && (!h.every || f.t - last < h.every)) continue;
     if (Math.abs(o.y - f.y) > (h.radial ? 1.6 : 1.5) + (h.len ? 0.3 : 0)) continue;
     if (h.grab && f.grabId >= 0) break;
-    if (near(o.x, o.z) > h.r + R) continue; const ox = o.x - f.x, oz = o.z - f.z, slash = h.fwd < -1;
+    if (near(o.x, o.z) > h.r + R + (f.adm?.giant ? 1 : 0)) continue; const ox = o.x - f.x, oz = o.z - f.z, slash = h.fwd < -1;
     const kb = h.kb < 0 ? -h.kb : h.kb, sg = h.kb < 0 ? -1 : 1;
     if (strike(w, f, o, h.radial ? ox * sg : slash ? s : s + ox * 0.15, h.radial ? oz * sg : slash ? c : c + oz * 0.15, { ...h, kb, src })) f.hitSet.set(o.id, f.t);
     if (f.st !== st0) return; // caught someone, or got caught
@@ -192,7 +199,9 @@ function volume(w: World, f: BF, h: HitDef, src: string) {
 
 // ------------------------------------------------------------------ one body, one tick
 function stepFighter(w: World, f: BF, i: Inp) {
-  const K = kit(f), fast = f.ult > 0 ? 2 : 1;
+  const K = kit(f), fast = f.ult > 0 ? 2 : 1, A = f.adm, g1 = w.moon ? G * 0.3 : G;
+  if (A?.nocd) { f.cds = [0, 0, 0, 0]; f.dashCd = f.rushCd = f.evade = f.m1Cd = 0; f.meter = 100; f.superUsed = false; if (f.ult > 0) f.ult = Math.max(f.ult, 60); }
+  if (A?.god && alive(f)) { f.hp = K.hp; f.guard = 40; if (f.y < -8) { f.x = 0; f.z = 0; f.y = 13; f.vx = f.vz = 0; f.vy = -9; hurt(f); set(f, 'spawn'); } }
   for (let n = 0; n < 4; n++) if (f.cds[n] > 0) f.cds[n] = Math.max(0, f.cds[n] - fast);
   if (f.dashCd > 0) f.dashCd--; if (f.rushCd > 0) f.rushCd--; if (f.evade > 0) f.evade--; if (f.inv > 0) f.inv--; if (f.m1Cd > 0) f.m1Cd--; if (f.m1T > 0) f.m1T--; if (f.comboT > 0) f.comboT--; if (f.lastHitT > 0) f.lastHitT--;
   if (f.guardLock > 0) { if (--f.guardLock === 0) f.guard = 40; } else if (f.st !== 'block' && f.guard < 40) f.guard = Math.min(40, f.guard + 0.12);
@@ -206,7 +215,7 @@ function stepFighter(w: World, f: BF, i: Inp) {
   if (f.fz > 0) { f.fz--; return; }
   f.t++;
   let mv = Math.hypot(i.mx, i.mz), mx = i.mx, mz = i.mz; if (mv > 1) { mx /= mv; mz /= mv; mv = 1; }
-  const g0 = floorAt(f.x, f.z, f.y); let grav = G, drag = 0;
+  const g0 = floorAt(f.x, f.z, f.y); let grav = g1, drag = 0;
 
   // break out of a combo
   if (i.dash && f.evade <= 0 && (f.st === 'stun' || f.st === 'fly') && f.hp > 0) { f.evade = EVADE_CD; f.inv = 40; f.vx = mx * 9; f.vz = mz * 9; f.vy = 6; hurt(f); f.juggle = 0; set(f, 'free'); f.ground = false; w.ev.push({ k: 'evade', id: f.id }); for (const o of w.f) if (o !== f && alive(o) && Math.hypot(o.x - f.x, o.z - f.z) < 3 && o.st !== 'held' && o.inv <= 0) { const d = Math.hypot(o.x - f.x, o.z - f.z) || 1; hurt(o); set(o, 'stun', 24); o.vx = ((o.x - f.x) / d) * 9; o.vz = ((o.z - f.z) / d) * 9; } return; }
@@ -227,7 +236,7 @@ function stepFighter(w: World, f: BF, i: Inp) {
   switch (f.st) {
     case 'free': case 'land': case 'block': {
       const fwd = mv > 0.75 && f.st === 'free' && f.ground; f.sprint = fwd ? f.sprint + 1 : f.ground ? 0 : f.sprint;
-      const top = (f.st === 'block' ? 2 : f.st === 'land' ? 2.5 : f.sprint > 34 ? K.sprint : K.run) * (f.ult > 0 ? 1.12 : 1) * (f.fury > 0 ? 1.12 : 1), k = f.ground ? 0.2 : 0.055;
+      const top = (f.st === 'block' ? 2 : f.st === 'land' ? 2.5 : f.sprint > 34 ? K.sprint : K.run) * (f.ult > 0 ? 1.12 : 1) * (f.fury > 0 ? 1.12 : 1) * (A?.speed ? 1.75 : 1), k = f.ground ? 0.2 : A?.fly ? 0.12 : 0.055;
       if (f.pad > 0 && !f.ground) { if (!f.bot) { f.vx += mx * 0.05; f.vz += mz * 0.05; } } else if (f.ground || mv > 0.05) { f.vx += (mx * top - f.vx) * k; f.vz += (mz * top - f.vz) * k; }
       if (f.st === 'block') { const t = pick(w, f, i.aim, 6, 1.6); f.yaw += wrapA((t ? Math.atan2(t.x - f.x, t.z - f.z) : i.aim) - f.yaw) * 0.25; } else if (mv > 0.15) f.yaw += wrapA(Math.atan2(mx, mz) - f.yaw) * 0.24;
       if (f.st === 'land' && f.t >= f.dur) set(f, 'free'); if (f.ground) f.juggle = 0; break;
@@ -256,6 +265,7 @@ function stepFighter(w: World, f: BF, i: Inp) {
   if (drag) { f.vx *= 1 - drag; f.vz *= 1 - drag; }
   if ((f.st as St) === 'dead') return;
 
+  if (A?.fly && (f.st === 'free' || f.st === 'm1' || f.st === 'block')) { if (i.jumpHeld && f.y < 14) { f.vy = Math.min(9, f.vy + 1.6); f.ground = false; } else if (!f.ground) { f.vy = Math.max(f.vy, -3.2); } f.airJ = 1; }
   // ---- move and collide
   if (f.leapTo === null) f.vy -= grav * DT;
   const sp = Math.hypot(f.vx, f.vz); f.x += f.vx * DT; f.z += f.vz * DT; f.y += f.vy * DT;
@@ -352,7 +362,8 @@ function respawn(w: World, f: BF) {
 export function stepWorld(w: World, inputs: (Inp | null)[]): Ev[] {
   w.ev = []; w.tick++; live = w.live;
   if (w.over) w.over++; else if (!w.training && --w.left <= 0) finish(w, ranking(w)[0].id);
-  for (const f of w.f) stepFighter(w, f, w.over > 1 ? idle(f.yaw) : (inputs[f.id] ?? (f.bot ? think(w, f) : idle(f.yaw))));
+  for (const f of w.f) stepFighter(w, f, w.over > 1 ? idle(f.yaw) : (f.adm?.auto ? autoFight(w, f, inputs[f.id] ?? idle(f.yaw)) : inputs[f.id] ?? (f.bot ? think(w, f) : idle(f.yaw))));
+  if (w.storm && w.tick % 7 === 0) { w.storm--; const own = w.f.find((f) => f.adm), T = w.f.filter((o) => o !== own && alive(o) && o.hp > 0); if (own && T.length) { const o = T[Math.floor(rnd(w) * T.length)]; bomb(w, own, o.x + (rnd(w) - 0.5) * 3, o.z + (rnd(w) - 0.5) * 3, 'fire', 24, 2.1, 8); } }
   if (!w.over) { supplies(w); if (w.hazards) crane(w); if (!w.training && w.left === 3600) w.ev.push({ k: 'last' }); }
   // bodies do not overlap
   for (let a = 0; a < w.f.length; a++) for (let b = a + 1; b < w.f.length; b++) { const p = w.f[a], q = w.f[b]; if (!alive(p) || !alive(q) || p.st === 'held' || q.st === 'held' || p.st === 'down' || q.st === 'down' || p.st === 'fly' || q.st === 'fly' || p.leapTo || q.leapTo || Math.abs(p.y - q.y) > 1.5) continue; const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 0.01, m = 0.78; if (d < m) { const k = (m - d) / 2 / d; p.x -= dx * k; p.z -= dz * k; q.x += dx * k; q.z += dz * k; collide(p, R); collide(q, R); } }
@@ -392,6 +403,28 @@ export function craneAt(tick: number, on = true): { x: number; y: number; z: num
 function crane(w: World) {
   const b = craneAt(w.tick); if (w.tick % CRANE.every === CRANE.every - CRANE.half * CRANE.passes - CRANE.warn) w.ev.push({ k: 'horn' }); if (!b.live) return;
   for (const f of w.f) { if (!alive(f) || (w.craneHit.get(f.id) ?? -99) > w.tick - 45) continue; const dy = clamp(b.y, f.y, f.y + H) - b.y; if (Math.hypot(f.x - b.x, f.z - b.z, dy) > CRANE.r + R) continue; w.craneHit.set(f.id, w.tick); strike(w, null, f, Math.sign(b.v) || 1, (f.z - b.z) * 0.25, { dmg: 20, stun: 40, kb: 18, up: 9, w: 1.5, brk: true, otg: true, src: 'crane' }); }
+}
+
+// ------------------------------------------------------------------ admin
+const bomb = (w: World, own: BF, x: number, z: number, kind: Blast['kind'], dmg: number, r: number, up: number) => { const y = floorAt(x, z); if (y > -5) w.blasts.push({ t: 1, x, y, z, own: own.id, b: { at: 0, fwd: 0, r, dmg, stun: 44, kb: 6, up, kind } }); };
+export type Act = 'smite' | 'launch' | 'freeze' | 'storm' | 'moon' | 'bring';
+/** One press, everybody on the roof. */
+export function adminAct(w: World, f: BF, a: Act) {
+  if (!f.adm || w.over) return; const foes = w.f.filter((o) => o !== f && alive(o) && o.hp > 0);
+  if (a === 'smite') for (const o of foes) { o.inv = 0; bomb(w, f, o.x, o.z, 'bolt', 60, 1.6, 11); }
+  if (a === 'launch') for (const o of foes) { o.inv = 0; strike(w, null, o, o.x - f.x, o.z - f.z, { dmg: 5, stun: 30, kb: 3, up: 24, w: 1, brk: true, otg: true, src: 'admin' }); o.lastHit = f.id; o.lastHitT = 600; }
+  if (a === 'freeze') for (const o of foes) o.fz = 300;
+  if (a === 'storm') w.storm = (w.storm ?? 0) + 26;
+  if (a === 'moon') w.moon = !w.moon;
+  if (a === 'bring') foes.forEach((o, n) => { const k = (n / foes.length) * Math.PI * 2, x = f.x + Math.sin(k) * 2, z = f.z + Math.cos(k) * 2; if (floorAt(x, z, f.y + 1) < f.y - 3) return; hurt(o); o.heldBy = -1; o.x = x; o.z = z; o.y = Math.max(f.y, floorAt(x, z)) + 0.1; o.vx = o.vy = o.vz = 0; o.inv = 0; set(o, 'stun', 60); });
+}
+/** Fights by itself: hunts when left alone, and swings at whoever is close while the player steers. */
+function autoFight(w: World, f: BF, h: Inp): Inp {
+  const busy = Math.hypot(h.mx, h.mz) > 0.15 || h.jump || h.jumpHeld || h.block || h.dash || h.skill > 0, lv = f.level; let i = h; if (!busy) { f.level = 2; i = think(w, f); f.level = lv; i.block = false; }
+  let t: BF | null = null, td = 1e9; for (const o of w.f) { if (o === f || !alive(o) || o.st === 'down' || Math.abs(o.y - f.y) > 1.7) continue; const d = Math.hypot(o.x - f.x, o.z - f.z); if (d < td) { td = d; t = o; } }
+  if (!t || h.skill || h.block) return i; const reach = f.adm!.giant ? 3.6 : 2.5; if (td < reach || td < 8) i = { ...i, aim: Math.atan2(t.x - f.x, t.z - f.z) };
+  if (td < reach) i.atk = true; if (canAct(f) && w.tick % 24 === 0) { if (f.meter >= 100 && td < 5 && f.ground && (f.ult <= 0 || w.tick % 240 === 0)) i.skill = 5; else { const c = [0, 1, 2, 3].filter((n) => f.cds[n] <= 0 && td < kit(f).skills[n].range * 0.85); if (c.length) { i.skill = (c[Math.floor(rnd(w) * c.length)] + 1) as Inp['skill']; i.atk = false; } } }
+  return i;
 }
 
 // ------------------------------------------------------------------ bots

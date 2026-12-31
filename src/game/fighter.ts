@@ -70,11 +70,13 @@ export class Fighter {
   private body: THREE.SkinnedMesh | null = null;
   private prevM: Float32Array | null = null; private warm = false;
   private fresh = true;
-  private smearT = 0;
+  private smearT = 0; private eyeK = 0;
   private shake = 0; private shakeDir = new THREE.Vector3();
   private meshes: THREE.Mesh[] = [];
   private _v = new THREE.Vector3(); private _w = new THREE.Vector3(); private _iq = new THREE.Quaternion();
 
+  /** Admin: grow or shrink the whole body, eased. */
+  size(k: number, dt: number) { const s = CHAR_SCALE[this.char] * k; if (Math.abs(s - this.scale) < 1e-3) return; this.scale += (s - this.scale) * (1 - Math.exp(-Math.max(dt, 0.001) * 6)); this.root.scale.setScalar(this.scale); }
   constructor(readonly char: CharId, readonly lib: PoseLib, model: THREE.Object3D, alt: boolean, lite: boolean) {
     this.root.add(model); this.scale = CHAR_SCALE[char]; this.root.scale.setScalar(this.scale);
     this.pose = new PoseRig(lib, model);
@@ -90,12 +92,14 @@ export class Fighter {
         this.boxOf(m, u); m.material = flameMaterial(src.clone(), u); m.castShadow = false; return;
       }
       const mat = src.clone(); mat.envMapIntensity = 1; m.material = mat; this.body = m;
-      this.boxOf(m, this.u); patchBody(mat, this.u, !lite);
+      this.boxOf(m, this.u); patchBody(mat, this.u, !lite); this.u.uHeadBone.value = m.skeleton.bones.findIndex((b) => /^head$/i.test(b.name));
     });
   }
   private boxOf(m: THREE.Mesh, u: BodyUniforms) { const b = m.geometry.boundingBox!; u.uBox0.value.copy(b.min); b.getSize(u.uBox1.value).max(new THREE.Vector3(1e-4, 1e-4, 1e-4)); }
 
   setShadows(on: boolean) { for (const m of this.meshes) if (m === this.body) m.castShadow = on; }
+  /** First person: this body belongs to the camera, so its head is not drawn and its hands come up. */
+  eyes = 0;
   setAlt(on: boolean) { this.u.uHue.value = on ? MIRROR_HUE[this.char] : 0; }
   set visible(v: boolean) { if (v && !this.root.visible) this.fresh = true; this.root.visible = v; }
   get visible() { return this.root.visible; }
@@ -156,6 +160,7 @@ export class Fighter {
     if (this.shake > 0) this.shake = Math.max(0, this.shake - (dt || 1 / 60) * 5);
     const rx = this.shake > 0.01 ? (Math.random() - 0.5) * this.shake * 0.11 : 0;
     this.root.position.set(this.pos.x + this.shakeDir.x * rx, this.pos.y, this.pos.z + this.shakeDir.z * rx);
+    if (u.uEyes.value !== this.eyes) { u.uEyes.value = this.eyes; for (const m of this.meshes) if (m !== this.body) m.visible = !this.eyes; }
     if (dt <= 0) return;
     u.uTime.value = (u.uTime.value + dt) % 1000; u.uFlash.value *= Math.exp(-dt * (frozen ? 5 : 15));
     u.uPower.value += (1 + this.power * (1.1 + 0.25 * Math.sin(this.clock * 9)) - u.uPower.value) * (1 - Math.exp(-dt * 8));
@@ -214,6 +219,7 @@ export class Fighter {
     P.rot('spine_03', 0, this.lookY * 0.2 * hk, 0); P.rot('neck_01', this.lookX * 0.4 * hk, this.lookY * 0.3 * hk, 0); P.rot('Head', this.lookX * 0.5 * hk, this.lookY * 0.4 * hk, 0);
     if (this.char === 3 && !this.free) P.place.y += (0.13 + 0.035 * Math.sin(t * 1.9)) * (air ? 0.4 : 1);
 
+    this.eyeK += ((this.eyes && (s.k === 'loop' || s.k === 'gait') && !air ? 1 : 0) - this.eyeK) * (1 - Math.exp(-dt * 10));
     if (this.fresh) P.snap();
     P.solve(dt, this.free);
     if (!air && this.char !== 3) {
@@ -224,6 +230,11 @@ export class Fighter {
     if (r) {
       this._w.copy(r.at).sub(this.pos).applyAxisAngle(UP, -this.yaw).divideScalar(this.scale);
       const side = r.limb.slice(-1); P.reach('upperarm_' + side, 'lowerarm_' + side, r.limb, this._w, r.w);
+    }
+    if (this.eyeK > 0.01) for (const side of ['l', 'r'] as const) { // seen from inside, the fists ride up into a loose guard
+      const m = side === 'l' ? 1 : -1, w = Math.sin(this.phase * Math.PI * 2 + (m > 0 ? 0 : Math.PI)) * Math.min(1, this.vel.length() / 6);
+      this._w.set(m * (0.215 + br * 0.004), 1.4 + br * 0.008 + w * 0.035 + (m > 0 ? 0.015 : 0), 0.47 + w * 0.05 + (m > 0 ? 0.05 : 0));
+      P.reach('upperarm_' + side, 'lowerarm_' + side, 'hand_' + side, this._w, this.eyeK);
     }
     P.write();
     this.root.quaternion.setFromAxisAngle(UP, this.yaw);

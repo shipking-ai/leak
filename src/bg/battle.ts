@@ -1,6 +1,7 @@
 // The Battlegrounds mode: owns the world, reads the player's controls, runs the camera and feeds the screen.
 import * as THREE from 'three';
 import { audio } from '../audio';
+import { FirstPerson } from '../game/eye';
 import type { ThreeRenderer } from '../engine/renderer3d';
 import { clamp, lerp } from '../game/anim';
 import type { FighterStage } from '../game/characters';
@@ -10,7 +11,8 @@ import type { OrbitLook } from '../orbit';
 import { BattleHud, BattleOpts } from './hud';
 import { HALF, LOW, PH, SOLIDS, TANK } from './map';
 import { Roof } from './roof';
-import { alive, createWorld, floorAt, idle, Inp, pick, stepWorld, World, wrapA } from './sim';
+import { alive, createWorld, floorAt, idle, Inp, pick, stepWorld, World, wrapA, adminAct, type Act } from './sim';
+import { admin, ACTS } from '../admin';
 import { BattleView } from './view';
 
 const NAMES = ['Dex', 'Marlow', 'Tuck', 'Ines', 'Bishop', 'Oyelaran', 'Pike', 'Sable', 'Quill', 'Renko', 'Hatch', 'Moss'];
@@ -33,14 +35,14 @@ export class Battle {
     window.addEventListener('mousemove', (e) => { if (this.world && document.pointerLockElement === c && !this.paused) { orbit.yaw += clamp(e.movementX, -150, 150) * 0.0024 * this.hud.sens; orbit.pitch = clamp(orbit.pitch + clamp(e.movementY, -150, 150) * 0.0019 * this.hud.sens, orbit.minPitch, orbit.maxPitch); } });
     document.addEventListener('pointerlockchange', () => { if (this.world && !document.pointerLockElement && this.wasLocked && !this.world.over) this.pause(true); this.wasLocked = !!document.pointerLockElement; });
   }
-  private wasLocked = false;
+  private wasLocked = false; private eye = new FirstPerson();
   get active() { return !!this.world; }
 
   async start(o: BattleOpts) {
     this.opts = o; const names = [...NAMES].sort(() => Math.random() - 0.5), chars: CharId[] = []; let bag: CharId[] = []; while (chars.length < o.bots) { if (!bag.length) bag = ([0, 1, 2, 3, 4] as CharId[]).sort(() => Math.random() - 0.5); chars.push(bag.pop()!); }
     this.world = createWorld([{ char: o.char, name: 'You', bot: false }, ...chars.map((char, i) => ({ char, name: o.training ? 'Dummy' : names[i], bot: !o.training, level: o.level }))], (Date.now() & 0xffffff) | 1, { minutes: o.minutes, training: o.training, hazards: o.hazards && !o.training });
-    this.view.me = 0; this.view.setup(this.world); this.roof.group.visible = true; this.acc = 0; this.paused = false; this.locked = -1; this.slow = 0; this.intro = 1; this.tap = {}; this.keys.clear(); this.stick = { x: 0, y: 0 };
-    this.orbit.setLimits(2.6, 9, -0.25, 1.15); const f = this.world.f[0]; this.orbit.reset(Math.PI / 2 - f.yaw, 0.24, 5); this.camPos = [f.x * 2.4, 9, f.z * 2.4]; this.camTar = [0, 1.5, 0];
+    this.world.f[0].adm = admin.ok ? admin.pow : undefined; this.view.me = 0; this.view.setup(this.world); this.roof.group.visible = true; this.acc = 0; this.paused = false; this.locked = -1; this.slow = 0; this.intro = 1; this.tap = {}; this.keys.clear(); this.stick = { x: 0, y: 0 };
+    this.orbit.setLimits(0.3, 9, -0.25, 1.15, true); const f = this.world.f[0]; this.orbit.reset(Math.PI / 2 - f.yaw, 0.24, 5); this.camPos = [f.x * 2.4, 9, f.z * 2.4]; this.camTar = [0, 1.5, 0];
     this.hud.show(this.world, o); audio.play('round_start', { power: 0.9 });
   }
   stop() { if (!this.world) return; audio.music.duck(false); this.world = null; this.view.clear(); this.roof.group.visible = false; this.hud.hide(); this.fx.reset(); if (document.pointerLockElement) document.exitPointerLock(); }
@@ -50,15 +52,21 @@ export class Battle {
   private key(e: KeyboardEvent) {
     const c = e.code; if (c === 'Escape' || c === 'KeyP') { this.pause(!this.paused); return; } if (this.paused) return;
     if (/^(Space|Tab|Arrow|Digit)/.test(c)) e.preventDefault(); this.keys.add(c);
-    if (c === 'Space') this.tap.jump = true; else if (c === 'KeyJ') this.tap.atk = true; else if (c === 'KeyQ' || c.startsWith('Shift')) this.tap.dash = true; else if (/^Digit[1-4]$/.test(c)) this.tap.skill = Number(c[5]) as Inp['skill']; else if (c === 'KeyG' || c === 'Digit5') this.tap.skill = 5; else if (c === 'Tab' || c === 'KeyT') this.toggleLock();
+    if (c === 'Space') this.tap.jump = true; else if (c === 'KeyJ') this.tap.atk = true; else if (c === 'KeyQ' || c.startsWith('Shift')) this.tap.dash = true; else if (/^Digit[1-4]$/.test(c)) this.tap.skill = Number(c[5]) as Inp['skill']; else if (c === 'KeyG' || c === 'Digit5') this.tap.skill = 5; else if (c === 'Tab' || c === 'KeyT') this.toggleLock(); else if (c === 'KeyV') this.orbit.toggleFirst(); else { const a = ACTS.find((q) => q.key === c); if (a) this.act(a.id); }
   }
   private toggleLock() { const w = this.world!; if (this.locked >= 0) { this.locked = -1; return; } const t = pick(w, w.f[0], this.aim(), 16, 1.4); this.locked = t?.id ?? -1; }
+  /** Finger on the open screen. */
+  touchHit(down: boolean) { if (!this.world || this.paused || this.world.over) { this.held.atk = false; return; } if (down) this.tap.atk = true; this.held.atk = down; }
+  /** Admin moves, from the panel or the keyboard. */
+  act(a: Act) { const w = this.world; if (!w || !admin.ok || this.paused) return; w.f[0].adm = admin.pow; adminAct(w, w.f[0], a); }
+  /** Let the mouse go for the admin panel without pausing the fight. */
+  freeMouse() { if (document.pointerLockElement) { this.wasLocked = false; document.exitPointerLock(); } }
   private aim() { return Math.PI / 2 - this.orbit.yaw; }
   private pad(dt: number): { x: number; y: number; jump: boolean; atk: boolean; block: boolean } | null {
     const g = [...(navigator.getGamepads?.() ?? [])].find((p) => p && p.connected); if (!g) return null; const dz = (n: number) => (Math.abs(n) < 0.16 ? 0 : n), b = (i: number) => !!g.buttons[i]?.pressed; let now = 0; for (let i = 0; i < 16; i++) if (b(i)) now |= 1 << i; const hit = (i: number) => !!(now & ~this.padWas & (1 << i)); this.padWas = now;
     if (hit(9)) this.pause(!this.paused); if (this.paused) return null;
     this.orbit.yaw += dz(g.axes[2] ?? 0) * dt * 3.4; this.orbit.pitch = clamp(this.orbit.pitch + dz(g.axes[3] ?? 0) * dt * 2, this.orbit.minPitch, this.orbit.maxPitch);
-    if (hit(0)) this.tap.jump = true; if (hit(2)) this.tap.atk = true; if (hit(1)) this.tap.dash = true; const s = hit(12) ? 1 : hit(15) ? 2 : hit(13) ? 3 : hit(14) ? 4 : hit(3) ? 5 : 0; if (s) this.tap.skill = s as Inp['skill']; if (hit(11)) this.toggleLock();
+    if (hit(0)) this.tap.jump = true; if (hit(2)) this.tap.atk = true; if (hit(1)) this.tap.dash = true; const s = hit(12) ? 1 : hit(15) ? 2 : hit(13) ? 3 : hit(14) ? 4 : hit(3) ? 5 : 0; if (s) this.tap.skill = s as Inp['skill']; if (hit(11)) this.toggleLock(); if (hit(8)) this.orbit.toggleFirst();
     return { x: dz(g.axes[0] ?? 0), y: -dz(g.axes[1] ?? 0), jump: b(0), atk: b(2), block: b(5) || b(4) || b(7) };
   }
   private read(p: ReturnType<Battle['pad']>): Inp {
@@ -74,6 +82,7 @@ export class Battle {
     this.acc = Math.min(this.acc + dt * rate, 0.1); this.view.ear.set(me.x, me.y, me.z);
     while (this.acc >= 1 / 60) {
       this.acc -= 1 / 60; const inp: (Inp | null)[] = w.f.map(() => null); inp[0] = this.debug?.[0] ?? (this.intro > 0.25 ? idle(this.aim()) : this.read(p)); if (this.debug) for (let i = 1; i < w.f.length; i++) inp[i] = this.debug[i] ?? idle(w.f[i].yaw); else if (w.training) for (let i = 1; i < w.f.length; i++) inp[i] = this.dummy(i);
+      w.f[0].adm = admin.ok ? admin.pow : undefined; // signing in or out takes effect mid-fight
       this.view.mark(w); const ev = stepWorld(w, inp); this.view.events(w, ev); this.hud.events(w, ev);
       for (const e of ev) { if (e.k === 'ko' && e.a === 0 && !w.over) this.slow = 0.32; if (e.k === 'over') { this.slow = 0; if (document.pointerLockElement) { this.wasLocked = false; document.exitPointerLock(); } } if (e.k === 'super' && e.id === 0) this.slow = 0.18; if (e.k === 'spawn' && e.id === 0) this.orbit.yaw = Math.PI / 2 - me.yaw; }
     }
@@ -84,9 +93,16 @@ export class Battle {
   private _p = new THREE.Vector3();
   private project(x: number, y: number, z: number): [number, number, boolean] { const p = this._p.set(x, y, z).project(this.r.camera); return [(p.x * 0.5 + 0.5) * innerWidth, (0.5 - p.y * 0.5) * innerHeight, p.z < 1]; }
 
+  /** What the renderer should use this frame. */
+  view1: V3 = [0, 4, 10]; tar1: V3 = [0, 1, 0]; private fov1 = 52; private eyeK = 0;
+  get lens() { return this.eyeK > 0 ? this.fov1 : this.fov; }
   private camera(dt: number) {
+    this.eyeK = 0;
     const w = this.world!, me = w.f[0], b = this.view.bodies[0], o = this.orbit, portrait = innerWidth < innerHeight * 0.92; if (this.locked >= 0) { const t = w.f[this.locked]; if (!alive(t) || Math.hypot(t.x - me.x, t.z - me.z) > 20) this.locked = -1; else o.yaw += wrapA(Math.atan2(t.z - me.z, t.x - me.x) - o.yaw) * (1 - Math.exp(-dt * 7)); }
-    let fx = Math.cos(o.yaw), fz = Math.sin(o.yaw); const cp = Math.cos(o.pitch), sp = Math.sin(o.pitch); let x = b.x, y = Math.max(-5, b.y), z = b.z, dist = o.dist + (portrait ? 1.4 : 0) + (me.skill?.leap && me.st === 'skill' ? 2.2 : 0) + (me.ult > 0 && me.slot === 4 && me.st === 'skill' ? 3 : 0), side = portrait ? 0 : 0.55, up = 1.62;
+    // zoomed all the way in: look out of the fighter's own eyes, and step outside for throws, falls and leaps
+    const first = o.first, inside = first && !w.over && this.intro <= 0.25 && !['fly', 'down', 'held', 'dead', 'spawn', 'rise'].includes(me.st) && !(me.st === 'skill' && (me.skill?.leap || me.slot === 4));
+    o.minPitch = first ? -1.15 : -0.25; o.maxPitch = first ? 1.25 : 1.15; if (!first) o.pitch = clamp(o.pitch, -0.25, 1.15);
+    let fx = Math.cos(o.yaw), fz = Math.sin(o.yaw); const cp = Math.cos(o.pitch), sp = Math.sin(o.pitch); let x = b.x, y = Math.max(-5, b.y), z = b.z, dist = (first ? 4.8 : o.dist) + (portrait ? 1.4 : 0) + (me.skill?.leap && me.st === 'skill' ? 2.2 : 0) + (me.ult > 0 && me.slot === 4 && me.st === 'skill' ? 3 : 0), side = portrait ? 0 : 0.55, up = 1.62 * (me.adm?.giant ? 1.6 : 1); if (me.adm?.giant) dist *= 1.45;
     if (w.over) { const v = this.view.bodies[w.winner] ?? b; x = v.x; y = v.y; z = v.z; const a = w.over * 0.004 + 0.4; fx = Math.cos(a); fz = Math.sin(a); dist = 4.2; side = 0; } else if (me.st === 'dead') { const k = me.lastHit >= 0 ? this.view.bodies[me.lastHit] : null; if (k) { x = k.x; y = k.y; z = k.z; } dist = 7; }
     const run = clamp(Math.hypot(me.vx, me.vz) / 9, 0, 1.6); this.lead = lerp(this.lead, run, 1 - Math.exp(-dt * 4));
     const tx = x - fz * side, tz = z + fx * side, ty = y + up; let d = dist; // pull the camera in front of walls
@@ -95,5 +111,8 @@ export class Battle {
       const low = me.z > 17, o = low ? Math.max(LOW.x0 - want[0], want[0] - LOW.x1, want[2] - LOW.z1) : y > -1 ? Math.max(Math.abs(want[0]) - HALF.x, Math.abs(want[2]) - HALF.z) : -9; if (o > -0.7 && y > -5) want[1] = Math.max(want[1], (low ? LOW.y : 0) + PH + 0.3 + clamp(o + 0.7, 0, 1.6) * 1.05); }
     for (let i = 0; i < 3; i++) this.camPos[i] = lerp(this.camPos[i], want[i], q); const tar: V3 = [tx + fx * 2.2, ty - sp * 1.5 - 0.22, tz + fz * 2.2]; for (let i = 0; i < 3; i++) this.camTar[i] = lerp(this.camTar[i], tar[i], qt);
     this.fov = lerp(this.fov, (portrait ? 66 : 54) + this.lead * 6 - this.fx.punch * 5, 1 - Math.exp(-dt * 10)); this.roll = lerp(this.roll, 0, 1 - Math.exp(-dt * 6));
+    const k = this.eye.step(b.f, inside, dt, Math.cos(o.yaw), Math.sin(o.yaw)), e = this.eye.at; this.hud.first(inside && k > 0.6); this.view.aim = inside ? this.aim() : null; if (k <= 0) { this.view1 = [...this.camPos]; this.tar1 = [...this.camTar]; return; }
+    // the third-person rig keeps running underneath, so stepping out again starts from the right place
+    const at: V3 = [e.x, e.y, e.z], to: V3 = [e.x + Math.cos(o.yaw) * cp * 3, e.y - sp * 3, e.z + Math.sin(o.yaw) * cp * 3]; this.view1 = this.camPos.map((v, i) => lerp(v, at[i], k)) as V3; this.tar1 = this.camTar.map((v, i) => lerp(v, to[i], k)) as V3; this.fov1 = lerp(this.fov, (portrait ? 82 : 68) + this.lead * 4 - this.fx.punch * 4, k); this.eyeK = k;
   }
 }

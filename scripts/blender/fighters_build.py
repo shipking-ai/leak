@@ -70,11 +70,22 @@ def mat(name, color, kind='cloth', rough=.8, metal=0., wear=None, dirt=.75, dust
     geo = n('NewGeometry'); pos = geo.outputs['Position']
     def noise(scale, detail=5, vec=None):
         q = n('TexNoise'); q.inputs['Scale'].default_value = scale; q.inputs['Detail'].default_value = detail; L.new(vec or pos, q.inputs['Vector']); return q.outputs[0]
+    def ridge(scale, detail=2, stretch=(1, 1, 1), warp=0.):
+        """Creased noise: sharp crests, soft valleys."""
+        vm = n('VectorMath', operation='MULTIPLY'); L.new(pos, vm.inputs[0]); vm.inputs[1].default_value = stretch; q = n('TexNoise'); q.inputs['Scale'].default_value = scale; q.inputs['Detail'].default_value = detail; q.inputs['Distortion'].default_value = warp; L.new(vm.outputs[0], q.inputs['Vector'])
+        return math_('SUBTRACT', 1, math_('ABSOLUTE', math_('SUBTRACT', math_('MULTIPLY', q.outputs[0], 4.), 2.)), True)
+    folds = {'cloth': ((6.5, .011, (1, 1, .62), .8), (15, .0045, (1, 1, .8), 1.2)), 'leather': ((9, .006, (1, 1, .75), 1.0), (34, .0016, (1, 1, 1), 1.5))}.get(kind, ()); folds = [(ridge(sc, 2, st, wp), ds) for sc, ds, st, wp in folds]
     col = rgb(linear(color)); uvn = n('UVMap', uv_map='UVMap').outputs[0]
     if tex: t = n('TexImage', image=tex); L.new(uvn, t.inputs[0]); col = mix(1, t.outputs[0], col, 'MULTIPLY')
     if fab: t = n('TexImage', image=img(f'{FAB}/{fab}_diff.jpg', size=1024, grey=True)); L.new(uvn, t.inputs[0]); col = mix(.75, col, t.outputs[0], 'MULTIPLY'); col = mix(1, col, rgb([1.22] * 3), 'MULTIPLY')
     big, fine = noise(5.5), noise(60, 4)
     v = math_('ADD', math_('MULTIPLY', big, var * 2), 1 - var); cv = n('CombineColor'); [L.new(v, cv.inputs[k]) for k in range(3)]; col = mix(1, col, cv.outputs[0], 'MULTIPLY')
+    if folds:  # crests catch dust and light, valleys stay dark
+        fv = math_('ADD', math_('MULTIPLY', folds[0][0], .34), math_('ADD', math_('MULTIPLY', folds[1][0], .16), .72)); fc = n('CombineColor'); [L.new(fv, fc.inputs[k]) for k in range(3)]; col = mix(1, col, fc.outputs[0], 'MULTIPLY')
+    if kind == 'skin':  # blood under thin skin, uneven tone, freckles
+        col = mix(math_('MULTIPLY', ramp(noise(8, 4), .5, .72), .3), col, rgb((.5, .13, .08))); col = mix(math_('MULTIPLY', ramp(noise(170, 2), .66, .74), .22), col, rgb((.2, .07, .035)))
+    if kind == 'metal':  # heat and oil staining
+        col = mix(math_('MULTIPLY', ramp(noise(4, 6), .5, .7), .35), col, rgb((.05, .035, .028)))
     ao = n('AmbientOcclusion', samples=8); ao.inputs['Distance'].default_value = .09; occ = ao.outputs['AO']
     bv = n('Bevel', samples=6); bv.inputs['Radius'].default_value = .007; dp = n('VectorMath', operation='DOT_PRODUCT'); L.new(bv.outputs[0], dp.inputs[0]); L.new(geo.outputs['True Normal'], dp.inputs[1])
     edge = ramp(math_('MULTIPLY', math_('SUBTRACT', 1, dp.outputs['Value']), math_('ADD', math_('MULTIPLY', noise(26), 2.2), -.35)), .015, .12)
@@ -87,24 +98,26 @@ def mat(name, color, kind='cloth', rough=.8, metal=0., wear=None, dirt=.75, dust
         amt = {'cloth': .5, 'leather': .8, 'paint': 1, 'metal': .9, 'rock': .45, 'glass': .4}.get(kind, .4); col = mix(math_('MULTIPLY', edge, amt), col, rgb(linear(wear)))
         if kind in ('metal', 'paint'):
             r = math_('SUBTRACT', r, math_('MULTIPLY', edge, .3)); me = math_('MAXIMUM', me, math_('MULTIPLY', edge, .9))
-            sc = ramp(noise(9, 9, None), .6, .66); sv = n('VectorMath', operation='MULTIPLY'); L.new(pos, sv.inputs[0]); sv.inputs[1].default_value = (30, 30, 300); scr = math_('MULTIPLY', ramp(noise(1.2, 3, sv.outputs[0]), .66, .72), sc); col = mix(math_('MULTIPLY', scr, .7), col, rgb(linear(wear)))
+            sc = ramp(noise(9, 9, None), .54, .62); sv = n('VectorMath', operation='MULTIPLY'); L.new(pos, sv.inputs[0]); sv.inputs[1].default_value = (30, 30, 300); scr = math_('MULTIPLY', ramp(noise(1.2, 3, sv.outputs[0]), .66, .72), sc); col = mix(math_('MULTIPLY', scr, .7), col, rgb(linear(wear)))
     if dust:
         sx = n('SeparateXYZ'); L.new(pos, sx.inputs[0]); col = mix(math_('MULTIPLY', math_('MULTIPLY', ramp(sx.outputs[2], .5, .0), ramp(big, .35, .6)), dust), col, rgb((.17, .13, .095)))
     # relief
-    h = {'cloth': ((90, .0004),), 'leather': ((55, .0011), (180, .0004)), 'skin': ((240, .00025),), 'metal': ((22, .0009), (110, .0003)), 'paint': ((30, .0005), (130, .0002)), 'rock': ((9, .011), (32, .006), (110, .0018)), 'glass': ((3, .001),)}.get(kind, ())
+    h = {'cloth': ((90, .0004),), 'leather': ((55, .0011), (180, .0004)), 'skin': ((46, .0009), (300, .0004)), 'metal': ((11, .0034), (30, .0012), (120, .0003)), 'paint': ((30, .0005), (130, .0002)), 'rock': ((9, .011), (32, .006), (110, .0018)), 'glass': ((3, .001),)}.get(kind, ())
     nrm = None
     if fab: nor = img(f'{FAB}/{fab}_nor.jpg', True, 1024)
     if nor: t = n('TexImage', image=nor); L.new(uvn, t.inputs[0]); q = n('NormalMap', uv_map='UVMap'); q.inputs['Strength'].default_value = bump; L.new(t.outputs[0], q.inputs['Color']); nrm = q.outputs[0]
-    for sc, dist in h:
-        q = n('Bump'); q.inputs['Strength'].default_value = 1; q.inputs['Distance'].default_value = dist; L.new(noise(sc, 6), q.inputs['Height'])
+    for ht, dist in [*folds, *((noise(sc, 6), d_) for sc, d_ in h)]:
+        q = n('Bump'); q.inputs['Strength'].default_value = 1; q.inputs['Distance'].default_value = dist; L.new(ht, q.inputs['Height'])
         if nrm: L.new(nrm, q.inputs['Normal'])
         nrm = q.outputs[0]
     em = rgb((0, 0, 0)); es = 1.
     if emit: em = rgb(linear(emit[0])); es = emit[1]
     if cracks:
         sc, wd, cc, es, mask = cracks; wob = n('TexNoise'); wob.inputs['Scale'].default_value = sc * 1.4; wob.inputs['Detail'].default_value = 5; L.new(pos, wob.inputs['Vector']); w2 = n('VectorMath', operation='SCALE'); L.new(wob.outputs[1], w2.inputs[0]); w2.inputs[3].default_value = .55 / sc; ad = n('VectorMath', operation='ADD'); L.new(pos, ad.inputs[0]); L.new(w2.outputs[0], ad.inputs[1])
-        vo = n('TexVoronoi', feature='DISTANCE_TO_EDGE'); vo.inputs['Scale'].default_value = sc; L.new(ad.outputs[0], vo.inputs['Vector']); d0 = vo.outputs[0]; thick = math_('ADD', math_('MULTIPLY', noise(sc * .55, 2), 6.), -2.35); thick = math_('MINIMUM', thick, .95); wdn = math_('MULTIPLY', thick, wd)
+        vo = n('TexVoronoi', feature='DISTANCE_TO_EDGE'); vo.inputs['Scale'].default_value = sc; L.new(ad.outputs[0], vo.inputs['Vector']); d0 = vo.outputs[0]; thick = math_('ADD', math_('MULTIPLY', noise(sc * .55, 2), 6.), -2.35); thick = math_('MINIMUM', thick, .95); wdn = math_('MULTIPLY', thick, wd * .72); cold = ramp(noise(sc * .32, 3), .40, .58)
         core = ramp(math_('DIVIDE', d0, math_('MAXIMUM', wdn, .0005)), 1.0, .25); halo = math_('MULTIPLY', ramp(math_('DIVIDE', d0, math_('MAXIMUM', wdn, .0005)), 4.5, .8), .22)
+        v2 = n('TexVoronoi', feature='DISTANCE_TO_EDGE'); v2.inputs['Scale'].default_value = sc * 2.7; L.new(ad.outputs[0], v2.inputs['Vector']); hair = math_('MULTIPLY', math_('MULTIPLY', ramp(v2.outputs[0], .035, .006), ramp(math_('DIVIDE', d0, math_('MAXIMUM', wdn, .0005)), 9., 2.)), .4)
+        core = math_('MAXIMUM', math_('MULTIPLY', core, math_('ADD', math_('MULTIPLY', cold, .86), .14)), math_('MULTIPLY', hair, cold)); halo = math_('MULTIPLY', halo, cold)
         if mask: ds = n('VectorMath', operation='DISTANCE'); L.new(pos, ds.inputs[0]); ds.inputs[1].default_value = mask[0]; k = ramp(ds.outputs['Value'], mask[1], mask[1] * .35); core = math_('MULTIPLY', core, k); halo = math_('MULTIPLY', halo, k)
         hotc = linear(cc); wh = [min(1, x + .45) for x in hotc[:3]]; em = mix(core, mix(halo, rgb((0, 0, 0)), rgb(hotc)), rgb([(x + y) / 2 for x, y in zip(hotc[:3], wh)])); col = mix(core, col, rgb((.01, .005, .004)))
         q = n('Bump'); q.inputs['Distance'].default_value = .006 if kind == 'rock' else .002; L.new(ramp(math_('DIVIDE', d0, math_('MAXIMUM', wdn, .0005)), .2, 3), q.inputs['Height'])
@@ -658,12 +671,12 @@ def rook():
     for s2, t in (('r', .38), ('r', .54)): th, kn = bone['thigh_' + s2][0], bone['calf_' + s2][0]; st, pt = strap(B, limb_ring(th, kn, t, .16), .028, web, [p], .003, .005, True, reach=.05)
     th, kn = bone['thigh_r'][0], bone['calf_r'][0]; m = th.lerp(kn, .46); rigid(B, box('Pouch', m + V3(-.125, .01, 0), (.045, .11, .135), Matrix.Rotation(.06, 3, 'Y'), .01), 'thigh_r', jog); rigid(B, box('Flap', m + V3(-.13, .008, .045), (.05, .116, .055), Matrix.Rotation(.06, 3, 'Y'), .008), 'thigh_r', jack)
     for s2 in 'lr': boot(B, s2, jack, mat('Rubber' + s2, 'c9c2b4', 'cloth', .8, wear='f0ece2', dirt=.9, dust=.8), vio, .1, 1.04)
-    B.scale = dict(hand_r=1.22, hand_l=1.05); return B
+    B.scale = dict(hand_r=1.1, hand_l=1.0); return B
 
 
 def cable():
     """High-voltage lineman built like a wrestler. Survived a strike: the burn still glows through his chest and right arm."""
-    q = (-.48, -.1, 1.33); B = Body('light', dict(arm=.017, fore=.013, torso=.017, leg=.008), (13, .02, '3fb4ff', 3.2, (q, .55))); eyes_brows(B, '6b3514'); add_hair(B, 'Hair_Beard', '7d3a16'); add_hair(B, 'Hair_Buzzed', '6b3214')
+    q = (-.48, -.1, 1.33); B = Body('light', dict(arm=.009, fore=.007, torso=.010, leg=.006), (13, .02, '3fb4ff', 3.2, (q, .55))); eyes_brows(B, '6b3514'); add_hair(B, 'Hair_Beard', '7d3a16'); add_hair(B, 'Hair_Buzzed', '6b3214')
     bone, sh, elbow, wrist, waist, ank, neck, hd = marks(B); X, Z = V3(1, 0, 0), V3(0, 0, 1)
     vest = mat('Vest', 'd9480f', 'cloth', .75, wear='ff9a5c', dirt=.9, fab='rough_linen', bump=1.4); refl = mat('Reflective', 'c9d2cf', 'cloth', .35, .4, wear='ffffff', fab='rough_linen'); canvas = mat('Canvas', '39424e', 'cloth', .9, wear='8593a3', dust=.8, fab='denim_fabric_05', bump=1.6) if os.path.exists(f'{FAB}/denim_fabric_05_diff.jpg') else mat('Canvas', '39424e', 'cloth', .9, wear='8593a3', dust=.8, fab='denim_fabric', bump=1.6)
     lea = mat('Leather', '5d3a20', 'leather', .6, wear='b98a5a', fab='brown_leather', bump=1.5); rub = mat('CableRubber', '15161a', 'leather', .5, wear='4c4f58'); steel = mat('Steel', '8b9299', 'metal', .36, .95, wear='e6ebf0'); hat = mat('HardHat', 'e8a50c', 'paint', .38, wear='8d9299', dirt=.85); live = mat('Live', '8fdcff', 'glow', .4, emit=('49b8ff', 6.)); web = mat('Webbing', '1b1d22', 'cloth', .8, wear='6b6f78', fab='rough_linen')
@@ -704,7 +717,7 @@ def cable():
         for z, w, hgt, y in ((.0, .066, .06, -.022), (.072, .056, .035, -.018), (-.074, .054, .038, -.014)): b0 = blob('KneePad', (kn.x, ky + y + .012, kn.z + z), (w, .032, hgt), 3.4, seg=24, rows=12); sharp(rigid(B, b0, 'calf_' + s if z <= 0 else 'thigh_' + s, rub), 45)
         for z in (.045, -.05): strap(B, limb_ring(V3(kn.x, kn.y, kn.z + z + .1), V3(kn.x, kn.y, kn.z + z - .1), .5, .13), .02, web, [p], .003, .004, True, reach=.05)
         boot(B, s, lea, rub, web, .15, 1.18, 7, steel)
-    B.scale = dict(hand_l=1.12, hand_r=1.16, Head=1.02); return B
+    B.scale = dict(hand_l=1.03, hand_r=1.06); return B
 
 
 def forge():
@@ -777,7 +790,7 @@ def forge():
     for k in range(26):  # hair of fire, swept back, thin curling tongues
         a = 2.39996 * k; q = math.sqrt((k + .5) / 26); base = c0 + V3(math.cos(a) * .078 * q, math.sin(a) * .09 * q, .088); L = (.3 - .13 * q) * r.uniform(.75, 1.25); w = .027 - .008 * q; ph = r.uniform(0, 6)
         pts = [base + V3(math.cos(a) * .045 * q * math.sin(t * 2.4) + .02 * t * math.sin(t * 6 + ph), math.sin(a) * .03 * q * math.sin(t * 2.4) + .2 * t ** 1.6 + .015 * t * math.cos(t * 5 + ph), L * (t - .22 * t * t)) for t in [j / 11 for j in range(12)]]; rigid(B, tube('Fire', pts, lambda t, w=w: max(.0008, w * (1 - t) ** 1.1 * (.55 + 1.9 * t)), 7), 'Head', flame)
-    B.obj.name = 'Magma'; B.scale = dict(hand_l=1.2, hand_r=1.2); B.covered |= {p.index for p in B.obj.data.polygons if all(headw(B, v) > .95 for v in p.vertices)}; return B
+    B.obj.name = 'Magma'; B.scale = dict(hand_l=1.08, hand_r=1.08); B.covered |= {p.index for p in B.obj.data.polygons if all(headw(B, v) > .95 for v in p.vertices)}; return B
 
 
 def cipher():
@@ -941,7 +954,7 @@ def king():
     for j in range(nv - 1):
         for i in range(nu - 1): F.append([j * nu + i, (j + 1) * nu + i, (j + 1) * nu + i + 1, j * nu + i + 1])
     ck = mesh('Cape', V, F); apply(ck, 'SOLIDIFY', thickness=.006, offset=0); box_uv(ck, .3); weights_from(B, ck); bind(B, ck, cloak)
-    B.obj.name = 'Mail'; B.scale = dict(hand_l=1.14, hand_r=1.14, Head=1.08); B.covered |= {p.index for p in B.obj.data.polygons if all(headw(B, v) > .9 for v in p.vertices)}; return B
+    B.obj.name = 'Mail'; B.scale = dict(hand_l=1.06, hand_r=1.06, Head=1.04); B.covered |= {p.index for p in B.obj.data.polygons if all(headw(B, v) > .9 for v in p.vertices)}; return B
 
 
 # ------------------------------------------------------------------ atlas bake

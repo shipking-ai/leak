@@ -129,6 +129,10 @@ export class InputManager {
     document.querySelectorAll('.tbtn.down').forEach((el) => el.classList.remove('down'));
   }
 
+  /** Admin auto-fight: plays the duel whenever the player is not pressing anything. */
+  brain: (() => number) | null = null;
+  /** First person turns left / right into back / forward. */
+  remap: ((mask: number) => number) | null = null;
   /** Returns the input mask for this tick for player 0 (P1) or 1 (P2). */
   getMask(player: 0 | 1, includeTouch = true): number {
     let mask = 0;
@@ -143,7 +147,8 @@ export class InputManager {
       mask |= this.touchHeld | this.touchPressed;
       this.touchPressed = 0;
     }
-    return mask;
+    if (player === 0 && !mask && this.brain) return this.brain();
+    return player === 0 && this.remap ? this.remap(mask) : mask;
   }
 
   clearPressed() { this.pressed[0] = 0; this.pressed[1] = 0; this.touchPressed = 0; this.pressedKeys.clear(); }
@@ -152,6 +157,8 @@ export class InputManager {
   getMove2D(): { x: number; y: number } { return this.stick2D; }
   /** Clears one-frame key presses so they can be used as roam commands. */
   consumeKey(code: string): boolean { if (this.pressedKeys.has(code)) { this.pressedKeys.delete(code); return true; } return false; }
+  /** A tap on the open screen is a light attack. */
+  tapHit() { this.touchPressed |= IN_LIGHT; }
   /** True once per touch press of LIGHT / HEAVY (used in ROAM as the attack that starts a duel). */
   consumeRoamAttack(): boolean {
     const hit = (this.touchPressed & (IN_LIGHT | IN_HEAVY)) !== 0;
