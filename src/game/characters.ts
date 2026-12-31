@@ -226,6 +226,37 @@ const HIT_POSES: Record<MoveId, Pose>[] = [
   },
 ];
 
+// CIPHER's Blender-built model (public/assets/chars/cipher.glb). Textures are neutral (charcoal cloth,
+// white crack / glyph masks); the side palette drives the cloth tint, the glow colour and the glass shards.
+// Materials are matched by name (cp_*), so P2 is a pure recolour: no second texture set.
+const CIPHER_PAL = [
+  { glow: [0.12, 1.0, 0.42], cloth: [0.98, 1.0, 0.98], suit: [0.018, 0.021, 0.019], leather: [0.010, 0.011, 0.012], glass: [0.04, 0.14, 0.07] },
+  { glow: [1.0, 0.14, 0.82], cloth: [1.0, 0.88, 1.06], suit: [0.021, 0.018, 0.023], leather: [0.012, 0.010, 0.013], glass: [0.14, 0.04, 0.11] },
+] as const;
+function applyCipherPalette(model: THREE.Object3D, side: 0 | 1) {
+  const pal = CIPHER_PAL[side];
+  const glow = new THREE.Color(pal.glow[0], pal.glow[1], pal.glow[2]);
+  model.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const raw of mats) {
+      const m = raw as THREE.MeshStandardMaterial;
+      if (!m || !m.name) continue;
+      const n = m.name.split('.')[0];
+      if (n === 'cp_cloth') { m.color.setRGB(pal.cloth[0], pal.cloth[1], pal.cloth[2]); m.emissive.copy(glow); m.emissiveIntensity = 1.35; m.roughness = 0.82; m.metalness = 0.02; }
+      else if (n === 'cp_lining') { m.color.setRGB(1, 1, 1); m.emissive.copy(glow); m.emissiveIntensity = 1.6; m.roughness = 0.55; m.metalness = 0; }
+      else if (n === 'cp_glass') { m.color.setRGB(pal.glass[0], pal.glass[1], pal.glass[2]); m.emissive.copy(glow); m.emissiveIntensity = 1.5; m.roughness = 0.08; m.metalness = 0; }
+      else if (n === 'cp_glass_core') { m.color.setRGB(pal.glass[0] * 4, pal.glass[1] * 4, pal.glass[2] * 4); m.emissive.copy(glow); m.emissiveIntensity = 2.4; m.roughness = 0.06; m.metalness = 0; }
+      else if (n === 'cp_eye') { m.color.setRGB(0.25, 0.6, 0.35); m.emissive.copy(glow); m.emissiveIntensity = 3.0; m.roughness = 0.05; m.metalness = 0; }
+      else if (n === 'cp_suit') { m.color.setRGB(pal.suit[0], pal.suit[1], pal.suit[2]); m.emissive.setRGB(0, 0, 0); m.emissiveIntensity = 0; }
+      else if (n === 'cp_leather') { m.color.setRGB(pal.leather[0], pal.leather[1], pal.leather[2]); m.emissive.setRGB(0, 0, 0); m.emissiveIntensity = 0; }
+      else if (n === 'cp_mask') { m.color.setRGB(0.009, 0.010, 0.012); m.emissive.setRGB(0, 0, 0); m.emissiveIntensity = 0; m.roughness = 0.46; m.metalness = 0.05; }
+      else if (n === 'cp_metal') { m.color.setRGB(0.055, 0.060, 0.066); m.emissive.setRGB(0, 0, 0); m.emissiveIntensity = 0; }
+    }
+  });
+}
+
 class FighterRig {
   root = new THREE.Group();
   clips: Record<string, THREE.AnimationClip>;
@@ -601,7 +632,7 @@ export class FighterStage {
   loaded = false;
   error: string | null = null;
 
-  private models: THREE.Object3D[] = [];
+  private models: (THREE.Object3D | null)[] = [];
   private maxAniso = 8;
   private scene: THREE.Scene | null = null;
   private builder: ((char: CharId, side: 0 | 1, lite: boolean) => FighterRig) | null = null;
@@ -662,29 +693,45 @@ export class FighterStage {
   async load(scene: THREE.Scene, onProgress?: (loaded: number, total: number) => void) {
     try {
       const loader = new GLTFLoader();
-      // Real byte progress across the four GLB downloads (sizes are the shipped file sizes).
+      // Real byte progress across the five GLB downloads (sizes are the shipped file sizes).
       const files: [string, number][] = [
         ['/assets/chars/rook.glb', 2190936],
         ['/assets/chars/cable.glb', 2116612],
         ['/assets/chars/blastforge.glb', 1970364],
+        ['/assets/chars/cipher.glb', 938296],
         ['/assets/anim/clips.glb', 3608832],
       ];
       const totalBytes = files.reduce((n, f) => n + f[1], 0);
       const got = files.map(() => 0);
       const report = () => onProgress?.(got.reduce((n, v) => n + v, 0), totalBytes);
-      const [rookG, cableG, blastG, clipGltf] = await Promise.all(files.map(([url, size], i) => new Promise<any>((resolve, reject) => {
+      // Settled per file: a missing or broken model never blocks the loader or the menu.
+      //  - CIPHER's own GLB missing/broken -> CIPHER falls back to the old Blastforge body + code gear.
+      //  - clips.glb or a base body missing -> the old path (no rigged bodies; FX still draw).
+      const results = await Promise.allSettled(files.map(([url, size], i) => new Promise<any>((resolve, reject) => {
         loader.load(url, (gltf) => { got[i] = size; report(); resolve(gltf); }, (ev) => {
           const loaded = Number((ev as ProgressEvent)?.loaded) || 0;
           const next = Math.min(size, loaded);
           if (next > got[i]) { got[i] = next; report(); }
-        }, reject);
+        }, (err) => { got[i] = size; report(); reject(err); });
       })));
-      this.models = [rookG.scene, cableG.scene, blastG.scene];
+      const gltfAt = (i: number): any => (results[i].status === 'fulfilled' ? (results[i] as PromiseFulfilledResult<any>).value : null);
+      const rookG = gltfAt(0), cableG = gltfAt(1), blastG = gltfAt(2), cipherG = gltfAt(3), clipGltf = gltfAt(4);
+      for (let i = 0; i < files.length; i++) {
+        if (results[i].status === 'rejected') console.warn('fighter asset failed, using fallback:', files[i][0], (results[i] as PromiseRejectedResult).reason);
+      }
+      if (!rookG || !cableG || !blastG || !clipGltf) {
+        this.loaded = false;
+        this.error = 'fighter assets incomplete: ' + files.filter((_, i) => results[i].status === 'rejected').map((f) => f[0]).join(', ');
+        console.error('fighter stage load failed', this.error);
+        return;
+      }
+      this.models = [rookG.scene, cableG.scene, blastG.scene, cipherG ? cipherG.scene : null];
       const clips: Record<string, THREE.AnimationClip> = {};
       for (const c of clipGltf.animations) clips[c.name] = c;
       const make = (char: CharId, side: 0 | 1, lite: boolean): FighterRig => {
-        // CIPHER reuses the Blastforge body mesh, recolored matte black, then dressed in code-built gear
-        const model = cloneSkinned(this.models[char === 3 ? 2 : char]);
+        // CIPHER: own Blender-built model when present, else the old Blastforge body + code-built gear
+        const useOldCipher = char === 3 && !this.models[3];
+        const model = cloneSkinned((this.models[char === 3 && useOldCipher ? 2 : char] ?? this.models[2])!);
         const mag = side === 1;
         model.traverse((o) => {
           const mesh = o as THREE.Mesh;
@@ -696,8 +743,8 @@ export class FighterStage {
           const n = (mat.name || '').toLowerCase();
           if (mat.map) { mat.map.anisotropy = this.maxAniso; }
           if (mat.normalMap) { mat.normalMap.anisotropy = this.maxAniso; }
-          if (char === 3) {
-            // CIPHER: matte black technical fabric (violet-black on P2); no bronze, no skin, no hair colour
+          if (char === 3 && useOldCipher) {
+            // old CIPHER fallback: matte black technical fabric (violet-black on P2)
             if (n.includes('outfit')) {
               mat.color.setRGB(mag ? 0.42 : 0.34, mag ? 0.33 : 0.36, mag ? 0.6 : 0.42);
               mat.roughness = 0.8; mat.metalness = 0.06; mat.envMapIntensity = 0.95;
@@ -731,7 +778,8 @@ export class FighterStage {
             mat.envMapIntensity = 0.45; mat.roughness = 0.8;
           }
         });
-        if (char === 0) dressRook(model, side); else if (char === 1) dressCable(model, side); else if (char === 2) dressBlastforge(model, side); else dressCipher(model, side);
+        if (char === 3 && !useOldCipher) applyCipherPalette(model, side);
+        else if (char === 0) dressRook(model, side); else if (char === 1) dressCable(model, side); else if (char === 2) dressBlastforge(model, side); else dressCipher(model, side);
         model.traverse((o) => {
           const mesh = o as THREE.Mesh;
           if (!mesh.isMesh) return;

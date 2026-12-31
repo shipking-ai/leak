@@ -4,3 +4,5 @@ dist/
 .dev.vars
 *.log
 .DS_Store
+# headless Blender install, libraries and build cache (scripts/blender-setup.sh)
+.blender/

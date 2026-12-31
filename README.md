@@ -140,3 +140,11 @@ Final captures are in `shots/`:
 - Round 4 archive: `r4-menu-1440.png`, `r4-faceoff-1440.png`, `r4-hit-1440.png`, `r4-awaken-1440.png`
 - `r4-menu-390.png`, `r4-faceoff-390.png`, `r4-hit-390.png`, `r4-awaken-390.png`
 - Round 3 archive: `r3-menu-*.png`, `r3-fight-*.png`; Round 2 archive: `r2-*.png`; online checks: `online-room.png`, `online-fight-prod.png`
+
+## Blender model pipeline (CIPHER)
+
+- `scripts/blender-setup.sh` downloads Blender 5.3.1 and its libraries into the gitignored `.blender/` cache (one command on a fresh machine; the cache is never committed).
+- `scripts/blender/cipher_build.py` builds CIPHER from the turnaround sheet (bmesh coat with split tails and lapels, mask + crest + eyes, harness, torso/legs/arms, boots, forearm blades and shoulder shards), bakes the coat atlas (base / emission / normal) with Cycles, weights the whole mesh by hand to the 65-bone donor skeleton, exports the GLB and re-bases it onto the donor's original glTF joint frames (`scripts/blender/cipher_rebase.py`) so the shared `clips.glb` drives it exactly as in game. Output: `public/assets/chars/cipher.glb` (14,108 tris).
+  `.blender/bl.sh -b -P scripts/blender/cipher_build.py`
+- `scripts/blender/cipher_render.py` renders Cycles QA frames (front/back/three-quarter/close-up plus posed idle, attack and KO frames sampled from the shared clips, P1 green or P2 magenta) from the exported GLB: `shots/blender-cipher-sheet.png` and `shots/blender-cipher/`.
+- In game, `characters.ts` loads the five GLBs with `Promise.allSettled` and meters real bytes. CIPHER's palette (P1 green / P2 magenta) is applied by material name (`cp_*`). If `cipher.glb` is missing or broken, CIPHER falls back to the old Blastforge body + code-built gear; if `clips.glb` fails the stage stays on the old path. The loader always finishes and the menu always opens.
