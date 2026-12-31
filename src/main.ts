@@ -57,7 +57,7 @@ const ui = new UI(uiRoot, {
   onMenu: () => leaveMatch(),
   onToggleSound: () => toggleSound(),
   onToggleRain: () => setRain(!rainOn),
-  onNextBeat: () => audio.music.next(),
+  onPickBeat: (t) => audio.music.pick(t),
   onToggleArena: () => toggleArena(),
   onPreview: (p1, p2) => setMenuPreview(p1 as CharId, p2 as CharId),
 });
@@ -335,7 +335,7 @@ function leaveMatch() {
   lobbyDuel = null; playerEmote = null; playerEmoteT = 0;
   lobby.clear(); lobbyJoinPending = false;
   input.clearPressed(); input.releaseTouch();
-  ui.showMenu(); ui.hideResult(); ui.closeOnlinePanel(); ui.resetOnlineForm();
+  ui.showMenu(); ui.closeOst(); ui.hideResult(); ui.closeOnlinePanel(); ui.resetOnlineForm();
   setMenuPreview(ui.pick, 1);
   audio.setIntensity(0); lastIntensity = 0;
   resetVisuals();
@@ -773,6 +773,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && mode !== 'bg') {
     if (ui.emoteOpen) ui.closeEmotes();
     else if (ui.selectOpen) ui.closeSelect();
+    else if (ui.ostOpen) ui.closeOst();
     else if (ui.onlineOpen) { onlineHooks.cancel?.(); ui.closeOnlinePanel(); ui.resetOnlineForm(); }
     else if (mode !== 'menu') leaveMatch();
   }
@@ -864,7 +865,7 @@ attachOnline(onlineHooks, {
 
 resize();
 ui.setArenaLabel(STAGES[stageId].name);
-ui.setRain(rainOn); audio.music.onTrack = (n) => { ui.setBeat(n); battle.hud.beat(n); }; ui.setBeat(audio.music.name);
+ui.setRain(rainOn); audio.music.onTrack = (n) => { ui.setBeat(audio.music.index); battle.hud.beat(n); }; ui.setBeat(audio.music.index);
 ui.showMenu();
 requestAnimationFrame(frame);
 
