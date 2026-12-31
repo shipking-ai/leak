@@ -12,7 +12,7 @@ The main mode is a free-for-all on a rooftop: you against up to seven bots, firs
 
 It rains on the roof, in the plaza and on the outdoor duel stages: streaks, splashes, puddle ripples, wet surfaces and distant lightning (`src/engine/rain.ts`). The title screen has a switch for it.
 
-The soundtrack is five beats (`src/music.ts`), built by flipping CC0 recordings. Construction Site and Sundown are DMV crank, Moshpit is rage, 2 AM is dark trap with a beat switch; fights shuffle those four. Menus and the plaza play Halo, ambient crank. `scripts/music/make_beats.py` produces them; its header lists the setup.
+The soundtrack is six beats (`src/music.ts`), built by flipping CC0 recordings. Construction Site, Front Street and Sundown are DMV crank, Moshpit is rage, 2 AM is dark trap with a beat switch; fights shuffle those five. Menus and the plaza play Halo, ambient crank. `scripts/music/make_beats.py` produces them; its header lists the setup.
 
 The map is two rooftops. Roof 14 has the court, the plant deck and the stairhouse; the garden roof is one storey down across an alley.
 
