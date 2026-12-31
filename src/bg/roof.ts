@@ -7,18 +7,18 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { GAP, HALF, PROP, PropKind, PROPS, SOLIDS, TANK } from './map';
 
 const BASE = import.meta.env.BASE_URL;
-const M = (x: number, y: number, z: number, ry = 0, s: number | [number, number, number] = 1, rx = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), Array.isArray(s) ? new THREE.Vector3(...s) : new THREE.Vector3(s, s, s));
+export const M = (x: number, y: number, z: number, ry = 0, s: number | [number, number, number] = 1, rx = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), Array.isArray(s) ? new THREE.Vector3(...s) : new THREE.Vector3(s, s, s));
 const PROP_SCALE: Record<PropKind, number> = { crate: 1.05, barrel: 1.12, drum: 1.15, gas: 1.45, ac: 1.4, barrier: 1, bin: 1.12, generator: 1.4, utility: 1.2, bags: 1.45 };
 
 /** Box whose UVs are in metres, so every wall shows the scan at the same size. */
-function box(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, uv = 0.33): THREE.BufferGeometry {
+export function box(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, uv = 0.33): THREE.BufferGeometry {
   const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), p = g.getAttribute('position'), n = g.getAttribute('normal'), t = g.getAttribute('uv');
   for (let i = 0; i < p.count; i++) { const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)); t.setXY(i, (ax > 0.5 ? p.getZ(i) : p.getX(i)) * uv, (ay > 0.5 ? p.getZ(i) : p.getY(i)) * uv); }
   return g;
 }
 
 /** Our scans store normal XY plus roughness in one texture. */
-function surface(d: THREE.Texture, n: THREE.Texture, o: { tint?: number; rough?: number; metal?: number; grime?: number } = {}): THREE.MeshStandardMaterial {
+export function surface(d: THREE.Texture, n: THREE.Texture, o: { tint?: number; rough?: number; metal?: number; grime?: number; wet?: number } = {}): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ map: d, normalMap: n, color: o.tint ?? 0xffffff, metalness: o.metal ?? 0, roughness: o.rough ?? 1 });
   m.onBeforeCompile = (s) => {
     s.uniforms.uGrime = { value: o.grime ?? 0.35 };
@@ -28,8 +28,8 @@ function surface(d: THREE.Texture, n: THREE.Texture, o: { tint?: number; rough?:
       float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(gh(i), gh(i+vec2(1,0)), f.x), mix(gh(i+vec2(0,1)), gh(i+vec2(1,1)), f.x), f.y); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         { float w = gn(vec2(vWp.x + vWp.z, vWp.y * 0.18) * 2.3) * 0.6 + gn(vWp.xz * 0.45 + vWp.y) * 0.4; float foot = smoothstep(0.55, 0.0, vWp.y) * 0.5; diffuseColor.rgb *= 1.0 - uGrime * clamp(w * 0.9 + foot, 0.0, 1.0); }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * texture2D(normalMap, vNormalMapUv).b;')
-      .replace('#include <normal_fragment_maps>', 'vec3 mapN; mapN.xy = (texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0) * normalScale; mapN.z = sqrt(max(0.05, 1.0 - dot(mapN.xy, mapN.xy))); normal = normalize(tbn * mapN);');
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * texture2D(normalMap, vNormalMapUv).b;' + (o.wet ? ` float gWet = smoothstep(${(1 - o.wet).toFixed(2)}, ${(1.12 - o.wet).toFixed(2)}, gn(vWp.xz * 0.21) * 0.7 + gn(vWp.xz * 0.9) * 0.3); roughnessFactor = mix(roughnessFactor, 0.07, gWet * 0.85); diffuseColor.rgb *= 1.0 - gWet * 0.42;` : ''))
+      .replace('#include <normal_fragment_maps>', 'vec3 mapN; mapN.xy = (texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0) * normalScale' + (o.wet ? ' * (1.0 - gWet * 0.9)' : '') + '; mapN.z = sqrt(max(0.05, 1.0 - dot(mapN.xy, mapN.xy))); normal = normalize(tbn * mapN);');
   };
   return m;
 }

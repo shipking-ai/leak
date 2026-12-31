@@ -400,7 +400,7 @@ async function lobbyState(env: Env, body: Record<string, unknown>): Promise<Resp
     let dirty = pruneLobby(lobby, now, me.id);
     // heartbeat: only write presence every ~1.2s when nothing else changed
     if (now - me.lastSeen > 1200) { me.lastSeen = now; dirty = true; }
-    const nx = cleanNum(body.x, -14.7, 14.7, me.x), nz = cleanNum(body.z, -6.0, 16.2, me.z);
+    const nx = cleanNum(body.x, -75, 75, me.x), nz = cleanNum(body.z, -72, 72, me.z);
     const ny = cleanNum(body.yaw, -10, 10, me.yaw);
     if (me.duelSide !== null) {
       // in a duel: the client sends its fight input mask instead of a plaza pose
