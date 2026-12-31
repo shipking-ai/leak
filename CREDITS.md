@@ -45,6 +45,8 @@ License files:
 - Music: beats made by scripts/music/make_beats.py from the recordings below, all CC0 on freesound.org (open `freesound.org/s/<id>`).
   - Melodies and voices: dark piano 574346 (deadrobotmusic), Jazzmaster loop 845263 (Billyguiro), guitar 826335 (harrisonlace), bells and synths 859529 (NotMeat2020), vocal pad 577828 (lunaowwwww), soul vocal 816250 (CVLTIV8R, sung by Kait Ryan), humming 685680 (xkeril).
   - Drums and effects: 501553 and 517297 (muffin3k), 437273 (derickgtwk), 582403 (sparkbaby), 338905 (ToxemicCarton), 239906 (deleted user), 349503 (cabled_mess), 46446 (user 394391), 731551 (Teyloh), 442847 (krucifix), 361491 (FartBiscuit1700), 221528 (unfa), 29671 (hello_flowers), and drum loops 859526 (NotMeat2020) and 705498 (harrisonlace), plus a few one-shots from the Sonic Pi sample set (CC0).
+  - Shouts: 57204 (Jace), 345083 and 345087 (metrostock99), 340365 (deleted user), 475444 (bogenseeberg), 345458 (Artmasterrich), 166129 (deleted user), 333418 (jayfrosting), 188488 (unfa), 559097 (Audeption).
+  - Producer sounds: Luger-style snare 347137 (NovaSoundTechnology), 808 cowbell 846656 and sub drop 873707 (CAT-FOX_ALEX), gunshot 369782 (morganpurkis), reload 396331 (nioczkus), alarm 663389 (adh.dreaming), cash register 878619 (Qvantor), rewind 721612 (LuKaiX), laugh 659228 (AquantiuM).
   - Synths: Vital and Surge XT. Both were used only to render; neither ships with the game.
 - Garden roof planks and lawn (weathered_planks, leafy_grass): Poly Haven (polyhaven.com), CC0.
 - Downtown facades, cars, street lamps, planters and street furniture: Poly Haven (polyhaven.com), CC0.

@@ -13,6 +13,9 @@ PAD = 0.25; DIG = os.environ['DIG']; DRUMS = os.environ['DRUMS']; SY = Surge()
 LOOP1, LOOP2 = 859526, 705498  # drum loops programmed by other producers, layered over ours for their feel
 PIANO, GUITAR, EMO, BELLS, CHOIR, SINGER, HUM = 574346, 845263, 826335, 859529, 577828, 816250, 685680
 KICK, KICK808, SNARE, SNARE2, CLAP, CLAP2, TRI, RIDE, OPEN, GUN, SIREN, GLASS, CHURCH = 501553, 437273, 517297, 582403, 338905, 239906, 349503, 46446, 731551, 442847, 361491, 221528, 29671
+# Shouts: sound id, how much to keep, pitch. Every one is a CC0 recording, not lifted from a record.
+SAY = dict(hey=(57204, .42, 0), low=(345083, .3, -1), yeah=(340365, .36, -2), ohyeah=(475444, .95, -1), yeauh=(345087, .6, -2), what=(345458, .45, -2), huh=(166129, .4, -3), woo=(333418, .8, 0), letsgo=(188488, 1.1, -2), hundred=(559097, 2.1, 0))
+SHOT, RELOAD, ALARM, CASH, REWIND, SUBDROP, COWBELL, LUGER, LAUGH = 369782, 396331, 663389, 878619, 721612, 873707, 846656, 347137, 659228
 def n_(t): return int(round(t * SR))
 HATS = .62
 def filt(x, k, f, o=2): return sosfilt(butter(o, np.asarray(f) / (SR / 2), k, output='sos'), x, axis=-1)
@@ -81,6 +84,21 @@ class Song:
         for b, st, ln, m, g in notes:
             x = speed(v[:, n_(s.r.uniform(0, .5)):], 2 ** ((m - 60 + s.r.normal(0, .05)) / 12)); w = min(n_(ln * s.step), x.shape[1]); x = x[:, :w].copy(); q = min(n_(.03), w // 3); x[:, -q:] *= np.linspace(1, 0, q); x[:, :n_(.006)] *= np.linspace(0, 1, n_(.006)); i = n_(max(0, s.at(b, st) + s.r.normal(0, .004))); w = min(w, s.n - i); p = s.r.uniform(-.35, .35); y[:, i:i + w] += x[:, :w] * g * np.array([[1 - max(0, p)], [1 + min(0, p)]])
         return y
+    def say(s, name, b, st, g=1.0, pan=0.0):
+        i, keep, pitch = SAY[name]; s.words = getattr(s, 'words', []) + [(shot(i, pitch, keep, .22), s.at(b, st), g, pan)]
+    def heys(s, bars, g=.8):
+        """The crowd hey on the off beats, the oldest trick in trap."""
+        for b in bars:
+            for st in (4, 12): s.say('hey', b, st, g, -.2 if st == 4 else .2); s.say('low', b, st, g * .5)
+    def drop(s, b, note, g=.5): s.put('fx', shot(SUBDROP, note - 25, 2.2), s.at(b, 0), g)
+    def rewind(s, b, steps=6, g=.5): x = shot(REWIND, 0)[:, -n_(steps * s.step):]; s.put('fx', x, s.at(b, 0) - x.shape[1] / SR, g)
+    def cow(s, bars, line, g=.5):
+        for b in bars:
+            for st, m in line[b % len(line)]: s.hit('cow', shot(COWBELL, m - 71, .5), b, st, g * (1 if st % 4 == 0 else .8), .15)
+    def brass(s, bars, roots, hits=((0, 2.4), (3, 2.4), (6, 5)), level=-20):
+        """Low brass stabs in the Flockaveli tradition: root, fifth, octave and the minor third on top."""
+        x = s.synth('3rdparty/John Valentine/Brass/Orchestral Brass', [(b, st, ln, roots(b) + k, 108) for b in bars for st, ln in hits for k in (0, 7, 12, 15)], level); y = s.synth('3rdparty/Luna/Brass/Fat Brass', [(b, st, ln, roots(b) + k, 100) for b in bars for st, ln in hits for k in (0, 12)], level - 3)
+        return s.duck(s.fx(x + y, HighpassFilter(110), Distortion(6), Reverb(.45, .5, .18, .9, 1)), .3)
     def lift(s, x, g, *spans):
         """Filtered sections come up on the fader so the drop is a hit, not a jump in volume."""
         k = np.ones(s.n)
@@ -123,6 +141,12 @@ def kit(**o):
     k = dict(kick=layer((shot(KICK, 0), 1, 0), (shot(KICK808, 3, .22), .8, 0)), clap=layer((shot(CLAP, 0, .32), 1, 0), (shot(CLAP2, 1, .25), .7, .004), (shot(SNARE2, 2, .2), .5, 0)), snare=shot(SNARE, 0), hat=filt(layer((shot('hat_snap', 1, .07), 1, 0), (shot('hat_zild', 3, .05), .6, 0)), 'high', 3000), open=shot(OPEN, 2, .32), tri=layer((shot(TRI, 0, 1.3), 1, 0), (shot(RIDE, 5, .7), .45, 0), (shot('elec_ping', 12, .12), .25, 0)), crash=shot('drum_splash_hard', -1, 2.2), gun=shot(GUN, 0, 1.1), siren=shot(SIREN, -2, 4.0), glass=shot(GLASS, 1, 1.4)); k.update(o); k['snare'] = clip(k['snare'], 2); k['clap'] = clip(k['clap'], 2.2); k['kick'] = filt(clip(k['kick'], 2), 'high', 85); return k  # the 808 owns the bottom
 
 def master(s, parts, out, push, lufs=-9.5):
+    if getattr(s, 'words', None):  # shouts: squashed, dirty, thrown into echo and a hall, each one ridden against the beat under it
+        w = getattr(s, 'wash', 1.0); mid = filt(sum(parts).mean(0), 'band', (400, 4500)); a = np.zeros((2, s.n))
+        for x, t, g, pan in s.words:
+            x = fxb(x, HighpassFilter(280), Compressor(-26, 6, 1, 60), Distortion(8), LowpassFilter(7500)); i = n_(t); m = min(x.shape[1], n_(.35)); lvl = rms(np.take(mid, np.arange(i, i + m), mode='wrap')) / np.sqrt(np.convolve(filt(x.mean(0), 'band', (400, 4500)) ** 2, np.ones(n_(.12)) / n_(.12), 'same').max()) * 1.35; s.put('say', x, t, g * 1.35 * max(lvl, .02), pan)
+        a = s.bus['say']; e = np.abs(a).max(0); k = np.ones(n_(.08)) / n_(.08); e = np.clip(np.convolve(e, k, 'same') / (.25 * e.max()), 0, 1); parts = [sum(parts) * (1 - .3 * e), a, s.wobble(a, 3, .5) * .32 * w, s.fx(a, HighpassFilter(500), Reverb(.88, .35, 1, 0, 1)) * .22 * w]
+    if 'cow' in s.bus: parts = parts + [s.fx(s.bus['cow'], Distortion(10), HighpassFilter(300)) * .6]
     m = sum(parts); p = n_(3); m = np.concatenate([m[:, -p:], m], 1); lo = filt(m.mean(0), 'low', 140); m = m - filt(m, 'low', 140) + lo; m = fxb(m / np.percentile(np.abs(m), 99.8), HighpassFilter(28), PeakFilter(300, -1.5, .8), HighShelfFilter(6500, 2.5)); m = clip(m / np.percentile(np.abs(m), 99.8) * .9, push)[:, p:]
     q = n_(PAD); wav = tempfile.mktemp('.wav')
     def save(z):
@@ -141,7 +165,9 @@ def construction(out):
     for a, b in ((4, 12), (16, 24), (32, 40), (44, 48)): s.drums(range(a, b), K, kk, L, (8,), sn, None, {1: [(10, 2, 3)], 3: [(14, 2, 4)]}, (0, 8), slide=sl, long=.5)
     s.full(range(12, 16), K, L); s.full(range(24, 28), K, L); s.full(range(40, 44), K, L); [s.hit('tri', K['tri'], b, st, .7, .12) for b in (*range(0, 4), *range(28, 32)) for st in (0, 8)]; s.rollin(K, 31); hp = s.feel(LOOP1, 150, 16, [(8, 16), (20, 28), (36, 48)])
     [s.put('fx', K['gun'], s.at(b, 8), .55, -.2) for b in (3, 15, 27, 39)]; [s.put('fx', K['siren'], s.at(b, 0), .13, .4) for b in (12, 40)]; [s.put('fx', K['crash'], s.at(b, 0), .35) for b in (4, 16, 32, 44)]; B = s.bus; cut = ((11.75, 12), (15.75, 16), (39.75, 40)); d = clip(s.mute(B['kick'], *cut) * .9 + s.mute(B['clap'], *cut) * .85, 1.3)
-    return s, master(s, [s.duck(y, .4) * 1.1, s.fx(y, HighpassFilter(500), Reverb(.6, .5, 1, 0, 1)) * .1, s.fx(s.duck(vx, .3), HighpassFilter(350), Reverb(.6, .45, .35, .8, 1)) * .34, s.mute(B['808'], *cut) * .68, d * .84, s.fx(B['clap'], HighpassFilter(500), Reverb(.25, .6, 1, 0, 1)) * .07, s.mute(B['hats'], *cut) * HATS, hp * .1, B['tri'] * .38, B['fx'] * .5], out, 2.5)
+    s.heys(range(12, 16)); s.heys(range(40, 44)); s.say('hundred', 2, 4, .8); [s.say(n, b, st, .8, p) for n, b, st, p in (('yeah', 7, 12, -.4), ('what', 10, 6, .4), ('yeauh', 19, 10, -.3), ('huh', 22, 14, .4), ('yeah', 27, 12, .3), ('letsgo', 31, 8, 0), ('what', 34, 14, -.4), ('ohyeah', 38, 8, .3), ('yeauh', 46, 10, -.3))]
+    [s.put('fx', shot(SHOT, -2, 1.4), s.at(b, 0), .5) for b in (4, 32)]; s.put('fx', shot(CASH, 0), s.at(20, 0), .3, .3); s.drop(32, 27); br = s.brass((*range(24, 28), *range(40, 44)), lambda b: L(b, 0) + 12)
+    return s, master(s, [br * 2.0, s.duck(y, .4) * 1.1, s.fx(y, HighpassFilter(500), Reverb(.6, .5, 1, 0, 1)) * .1, s.fx(s.duck(vx, .3), HighpassFilter(350), Reverb(.6, .45, .35, .8, 1)) * .34, s.mute(B['808'], *cut) * .68, d * .84, s.fx(B['clap'], HighpassFilter(500), Reverb(.25, .6, 1, 0, 1)) * .07, s.mute(B['hats'], *cut) * HATS, hp * .1, B['tri'] * .38, B['fx'] * .5], out, 2.5)
 def sundown(out):
     """DMV crank, 148. A Jazzmaster loop sped up until it sounds like a memory, hard drums underneath."""
     s = Song(148, 48, 2, .53); K = kit(clap=layer((shot(CLAP2, 0, .3), 1, 0), (shot(SNARE2, 0, .25), .8, 0))); g, up = s.flip(GUITAR, 140, 16, -17); R = (28 + up, 35 + up, 32 + up, 25 + up); L = lambda b, st: R[(b % 2) * 2 + (st >= 8)]
@@ -152,6 +178,7 @@ def sundown(out):
     vx = s.sing([(b, st, ln, m + up, g) for b in (*range(8, 16, 4), *range(32, 48, 4)) for st, ln, m, g in ((0, 6, 63, .45), (8, 3, 66, .4), (12, 4, 68, .45), (32, 6, 63, .45), (40, 7, 61, .4))]); y = s.env(y, [(0, 1), (15.99, 1), (16, .32), (17.9, .32), (18, 1), (48, 1)])
     for a, b in ((4, 16), (20, 28), (32, 40), (44, 48)): s.drums(range(a, b), K, kk, L, (4, 12) if a in (20,) else (8,), sn, None, {1: [(6, 2, 3)], 3: [(14, 2, 6)]}, (0,) if a == 4 else (0, 8), (10,) if a > 4 else (), long=.45, slide={(3, 5): (7, .4)})
     s.full(range(16, 20), K, L, (0, 8)); s.full(range(40, 44), K, L, (0, 8)); [s.hit('tri', K['tri'], b, 0, .6, .12) for b in (*range(0, 4), *range(28, 32))]; s.rollin(K, 31); [s.put('fx', K['crash'], s.at(b, 0), .35) for b in (4, 16, 32)]; [s.put('fx', K['gun'], s.at(b, 12), .4) for b in (3, 19)]; B = s.bus; cut = ((15.75, 16), (27.5, 28), (39.75, 40)); d = clip(s.mute(B['kick'], *cut) * .85 + s.mute(B['clap'], *cut) * .8, 1.3)
+    [s.say(n, b, st, .75, p) for n, b, st, p in (('yeah', 7, 12, .4), ('ohyeah', 11, 8, -.3), ('what', 17, 6, .3), ('woo', 19, 12, 0), ('huh', 23, 14, -.4), ('yeauh', 31, 10, 0), ('yeah', 35, 12, .4), ('what', 39, 4, -.3), ('ohyeah', 46, 8, .3))]; s.heys(range(40, 44), .7); s.rewind(28); s.put('fx', shot(RELOAD, 0), s.at(15, 12), .45, .2); s.drop(4, 28 + up, .4); s.drop(32, 28 + up, .4)
     return s, master(s, [s.duck(y, .4) * 1.15, s.wobble(y) * .16, s.fx(s.duck(vx, .3), HighpassFilter(350), Reverb(.7, .45, .4, .8, 1)) * .3, hp * .1, s.fx(B['vox'], Reverb(.8, .4, .5, .7, 1)) * .4, s.mute(B['808'], *cut) * .68, d * .84, s.fx(B['clap'], HighpassFilter(500), Reverb(.3, .6, 1, 0, 1)) * .07, s.mute(B['hats'], *cut) * HATS, B['tri'] * .36, B['fx'] * .5], out, 2.4)
 def halo(out):
     """DMV ambient crank for the menu, 144, C minor. A singer turned into a cloud, her own line floating over it, the ride keeping time."""
@@ -160,6 +187,7 @@ def halo(out):
     v = load(SINGER)[:, n_(.1):n_(8.2)]; v = fxb(v / np.abs(v).max(), HighpassFilter(220), Compressor(-20, 3, 5, 100)); hi = speed(v, 2.0 ** (12 / 12))
     [s.put('vox', v, s.at(b, 0), .5) for b in (2, 18)]; [s.put('vox', hi, s.at(b, 0), .34, p) for b, p in ((10, -.3), (14, .3), (26, -.3), (30, .3))]
     kk = [(0, 10), (0, 6, 14), (0, 10), (0, 3, 11)]; s.drums(range(4, 20), K, kk, L, (8,), [[(15, .3)], [(14, .3)]], None, {1: [(14, 2, 3)]}, (0, 8), long=.6); s.drums(range(24, 32), K, kk, L, (8,), [[(15, .3)], [(14, .3)]], None, {1: [(14, 2, 3)], 3: [(12, 2, 4)]}, (0, 8), (6,), long=.6); [s.hit('tri', K['tri'], b, 0, .5, .12) for b in (*range(0, 4), *range(20, 24))]; B = s.bus; h = np.resize(load('vinyl_hiss')[0], s.n)
+    s.wash = 2.2; [s.say(n, b, st, .5, p) for n, b, st, p in (('ohyeah', 7, 8, .3), ('yeah', 15, 12, -.3), ('ohyeah', 23, 8, -.3), ('yeah', 27, 12, .3))]
     return s, master(s, [s.duck(y, .3) * 1.2, s.fx(y, Reverb(.85, .4, 1, 0, 1)) * .16, s.duck(s.fx(B['vox'], Reverb(.75, .5, .4, .7, 1)), .15) * .62, s.wobble(B['vox']) * .2, B['808'] * .46, clip(B['kick'] * .7 + B['clap'] * .55, 1.1) * .7, s.fx(B['clap'], HighpassFilter(400), Reverb(.5, .5, 1, 0, 1)) * .07, B['hats'] * .42, B['tri'] * .27, np.vstack([h, h]) * .02], out, 1.2, -12)
 
 def frontstreet(out):
@@ -175,6 +203,8 @@ def frontstreet(out):
     for a, b in ((4, 16), (20, 24), (32, 44)): s.drums(range(a, b), K, kk, L, (8,), sn, None, {1: [(12, 2, 3)], 3: [(6, 2, 4), (14, 2, 6)]}, (0, 8), (6,) if a > 4 else (), long=.5, slide={(3, 2): (12, .4)})
     s.full(range(16, 20), K, L); s.full(range(24, 28), K, L); s.full(range(44, 48), K, L); hp = s.feel(LOOP1, 150, 16, [(8, 28), (32, 48)]); [s.hit('tri', K['tri'], b, 0, .7, .12) for b in (*range(0, 4), *range(28, 32))]; s.rollin(K, 31)
     [s.put('fx', K['crash'], s.at(b, 0), .35) for b in (4, 16, 32, 44)]; [s.put('fx', K['gun'], s.at(b, 12), .5, .2) for b in (3, 31)]; [s.put('fx', K['siren'], s.at(b, 0), .12, -.4) for b in (16, 44)]; h = np.resize(load('vinyl_hiss')[0], s.n); B = s.bus; cut = ((15.75, 16), (23.5, 24), (43.75, 44)); d = clip(s.mute(B['kick'], *cut) * .9 + s.mute(B['clap'], *cut) * .85, 1.3)
+    s.heys(range(24, 28)); s.heys(range(44, 48)); s.say('letsgo', 3, 6, .85); [s.say(n, b, st, .8, p) for n, b, st, p in (('yeah', 7, 12, .4), ('woo', 11, 10, -.3), ('what', 14, 6, .4), ('yeauh', 19, 10, -.2), ('ohyeah', 23, 4, .3), ('hundred', 30, 4, 0), ('yeah', 35, 12, -.4), ('huh', 38, 14, .4), ('yeauh', 43, 8, 0))]
+    s.cow((*range(16, 20), *range(24, 28), *range(44, 48)), (((0, 72), (3, 75), (6, 72), (10, 79), (12, 77), (14, 75)), ((0, 72), (3, 75), (6, 72), (10, 80), (12, 79), (14, 75)), ((0, 77), (3, 80), (6, 77), (10, 84), (12, 80), (14, 77)), ((0, 79), (3, 83), (6, 79), (10, 74), (12, 79), (14, 83)))); s.put('fx', shot(CASH, 0), s.at(20, 0), .35, .3); s.put('fx', shot(SHOT, -2, 1.4), s.at(32, 0), .45); s.drop(4, 36, .4)
     return s, master(s, [s.duck(y, .4) * 1.1, s.fx(y, HighpassFilter(500), Reverb(.7, .5, 1, 0, 1)) * .13, s.duck(low, .5) * 10 ** (-23 / 20) / rms(low), s.mute(B['808'], *cut) * .68, d * .84, s.fx(B['clap'], HighpassFilter(500), Reverb(.3, .6, 1, 0, 1)) * .07, s.mute(B['hats'], *cut) * HATS, hp * .1, B['tri'] * .38, B['fx'] * .5, np.vstack([h, h]) * .02], out, 2.5)
 
 # ---------------------------------------------------------------- rage
@@ -202,7 +232,9 @@ def moshpit(out):
     vx = s.sing([(b, st, ln, m, .5) for b in (*range(20, 24, 2), *range(28, 40, 2), *range(44, 48, 2)) for st, ln, m in ((0, 2, 75), (3, 2, 75), (6, 2, 75), (16, 1, 70), (18, 1, 70), (20, 1, 70), (22, 5, 75))])
     for a, b in ((4, 24), (28, 48)): s.drums(range(a, b), K, kk, L, (8,), [[], [(15, .5)], [], [(13, .4), (14, .55), (15, .7)]], [0, 1.334, 2.667, 4, 5.334, 6.667, 8, 9.334, 10.667, 12, 13.334, 14.667], {1: [(14, 2, 6)], 3: [(12, 4, 12)]}, (), (6,), slide=sl, long=.9)
     s.rollin(K, 27); [s.put('fx', K['glass'], s.at(b, 0), .4) for b in (4, 28)]; [s.put('fx', K['crash'], s.at(b, 0), .3) for b in (4, 12, 28, 36)]; B = s.bus; cut = ((11.75, 12), (19.5, 20), (35.75, 36), (43.5, 44)); d = clip(s.mute(B['kick'], *cut) * .7 + s.mute(B['clap'], *cut) * 1.35, 1.4)
-    return s, master(s, [s.duck(y, .5) * .88, s.fx(y, HighpassFilter(600), Delay(s.step * 3, .4, 1), Reverb(.7, .5, .5, .5, 1)) * .14, s.duck(f, .6), s.fx(be, Reverb(.55, .5, .3, .8, 1)) * .8, s.mute(B['808'], *cut) * .64, d * .86, s.mute(B['hats'], *cut) * HATS, hp * .13, s.fx(vx, HighpassFilter(500), Distortion(9), Delay(s.step * 3, .35, .3), Reverb(.5, .5, .3, .8, 1)) * .16, s.fx(B['fx'], HighpassFilter(200), Reverb(.6, .5, .3, .8, 1)) * .4], out, 2.6)
+    s.heys(range(36, 40)); s.say('letsgo', 3, 6, .9); [s.say(n, b, st, .85, p) for n, b, st, p in (('yeauh', 7, 10, -.3), ('woo', 11, 4, .3), ('what', 15, 12, -.4), ('yeah', 17, 12, .4), ('ohyeah', 23, 8, 0), ('yeauh', 27, 8, .2), ('huh', 30, 14, -.4), ('yeah', 33, 12, .4), ('woo', 43, 4, 0), ('yeauh', 46, 10, -.3))]
+    [s.hit('clap', shot(LUGER, 0, .5), b, 8, .8) for b in (*range(4, 24, 4), *range(28, 48, 4))]; s.put('fx', shot(ALARM, 0, 2.2), s.at(20, 0), .12, .3); s.put('fx', shot(LAUGH, 0), s.at(40, 0), .5); [s.drop(b, 27, .6) for b in (4, 28)]; d = clip(s.mute(B['kick'], *cut) * .7 + s.mute(B['clap'], *cut) * 1.35, 1.4); br = s.brass(range(28, 36), lambda b: R[b % 4] + 12, ((0, 2.4), (3, 2.4), (6, 5), (14, 1.6)))
+    return s, master(s, [br * 1.9, s.duck(y, .5) * .88, s.fx(y, HighpassFilter(600), Delay(s.step * 3, .4, 1), Reverb(.7, .5, .5, .5, 1)) * .14, s.duck(f, .6), s.fx(be, Reverb(.55, .5, .3, .8, 1)) * .8, s.mute(B['808'], *cut) * .64, d * .86, s.mute(B['hats'], *cut) * HATS, hp * .13, s.fx(vx, HighpassFilter(500), Distortion(9), Delay(s.step * 3, .35, .3), Reverb(.5, .5, .3, .8, 1)) * .16, s.fx(B['fx'], HighpassFilter(200), Reverb(.6, .5, .3, .8, 1)) * .4], out, 2.6)
 def twoam(out):
     """Travis lane, 140. Bells and synths dragged down until they smear, a hum for a drone, two 808 notes. Halfway through it turns into another song: a chopped guitar in D."""
     s = Song(140, 48, 5, .54); K = kit(clap=layer((shot(CLAP, -2, .4), 1, 0), (shot(SNARE2, -3, .3), .6, 0))); b1, dn = s.flip(BELLS, 150, 16, -17); g2, _ = s.flip(EMO, 140, 8, -17, 0, .04); U = 29 + dn; W = (26, 26, 36, 31)
@@ -217,7 +249,9 @@ def twoam(out):
     hp = s.feel(LOOP2, 150, 8, [(32, 48)]); vx = s.sing([(b, st, ln, m, g) for b in range(32, 48, 4) for st, ln, m, g in ((0, 6, 69, .4), (6, 2, 72, .3), (8, 7, 74, .4), (32, 6, 67, .4), (40, 6, 64, .35), (48, 3, 67, .35), (52, 10, 71, .35))])
     kk = [(0, 1.5, 7, 14), (3, 10), (0, 1.5, 7, 14), (3, 6, 10, 13)]; s.drums(range(28, 48), K, kk, lambda b, st: W[b % 4], (8,), [[(4, .3)], [(14, .5)], [(4, .3)], [(13, .4), (14, .5), (15, .6)]], None, {0: [(10, 2, 3)], 3: [(12, 4, 8)]}, (), (2, 10), long=.6, slide={(1, 2): (12, .4)})
     rv = K['crash'][:, ::-1]; [s.put('fx', rv, s.at(b, 0) - rv.shape[1] / SR, .5) for b in (8, 24, 28)]; [s.put('fx', K['crash'], s.at(b, 0), .4) for b in (8, 28)]; s.put('fx', K['siren'], s.at(24, 0), .16, .3); p = shot('elec_wood', 5, .1); [s.hit('perc', p, b, st, .5, .4) for b in (*range(8, 23), *range(28, 48)) for st in (3, 6, 13)]; s.rollin(K, 27); B = s.bus; no = np.resize(load('vinyl_hiss')[0], s.n); d = clip(B['kick'] * .8 + B['clap'] * .8, 1.3); w = a + c
-    return s, master(s, [s.duck(w, .3) * 1.1, s.wobble(w, 3, .6, .003) * .3, s.fx(w, HighpassFilter(300), Reverb(.92, .3, 1, 0, 1)) * .16, dr * 10 ** (-24 / 20) / rms(dr), s.duck(org, .3) * .8, B['808'] * .62, d * .8, s.fx(B['clap'], HighpassFilter(350), Reverb(.6, .4, 1, 0, 1)) * .12, B['hats'] * HATS * .9, hp * .1, s.wobble(vx) * .3, s.fx(vx, HighpassFilter(300), Reverb(.85, .4, .5, .7, 1)) * .3, B['perc'] * .16, B['fx'] * .4, np.vstack([no, no]) * .025], out, 1.8)
+    s.wash = 2.0; [s.say(n, b, st, .8, p) for n, b, st, p in (('yeah', 7, 12, .3), ('ohyeah', 11, 8, -.3), ('huh', 15, 12, .4), ('yeah', 19, 12, -.4), ('yeauh', 27, 8, 0), ('ohyeah', 31, 8, .3), ('yeah', 35, 12, -.4), ('woo', 39, 8, .3), ('yeah', 43, 12, .4))]; s.rewind(24, 10, .45); s.drop(8, U, .5); s.drop(28, 26, .5)
+    fl = s.synth('3rdparty/John Valentine/Winds/Flute', [(b + o, st, ln, m, 92) for b in range(32, 48, 4) for o, st, ln, m in ((0, 0, 5.5, 81), (0, 6, 1.8, 84), (0, 8, 7.5, 86), (1, 8, 3.8, 84), (1, 12, 3.8, 81), (2, 0, 5.5, 79), (2, 8, 7.5, 76), (3, 4, 3.8, 79), (3, 8, 7.5, 83))], -23); fl = s.fx(fl, HighpassFilter(350))
+    return s, master(s, [fl * 1.15, s.wobble(fl) * .6, s.fx(fl, Reverb(.9, .35, 1, 0, 1)) * .25, s.duck(w, .3) * 1.1, s.wobble(w, 3, .6, .003) * .3, s.fx(w, HighpassFilter(300), Reverb(.92, .3, 1, 0, 1)) * .16, dr * 10 ** (-24 / 20) / rms(dr), s.duck(org, .3) * .8, B['808'] * .62, d * .8, s.fx(B['clap'], HighpassFilter(350), Reverb(.6, .4, 1, 0, 1)) * .12, B['hats'] * HATS * .9, hp * .1, s.wobble(vx) * .3, s.fx(vx, HighpassFilter(300), Reverb(.85, .4, .5, .7, 1)) * .3, B['perc'] * .16, B['fx'] * .4, np.vstack([no, no]) * .025], out, 1.8)
 
 TRACKS = {'construction': construction, 'frontstreet': frontstreet, 'sundown': sundown, 'moshpit': moshpit, 'twoam': twoam, 'halo': halo}
 if __name__ == '__main__':
