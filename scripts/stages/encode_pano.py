@@ -13,6 +13,7 @@ import numpy as np
 STAGES = {  # stage: (Poly Haven asset, exposure target for the median of the lower half)
     'alley': ('urban_alley_01', 0.16), 'rooftop': ('rooftop_night', 0.11), 'square': ('hansaplatz', 0.085),
     'depot': ('old_bus_depot', 0.15), 'market': ('leadenhall_market', 0.13), 'garage': ('parking_garage', 0.13),
+    'skyline': ('sunset_jhbcentral', 0.15),
 }
 src, out = sys.argv[1:3]
 only = sys.argv[3:] or STAGES

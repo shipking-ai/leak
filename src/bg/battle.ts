@@ -1,0 +1,98 @@
+// The Battlegrounds mode: owns the world, reads the player's controls, runs the camera and feeds the screen.
+import * as THREE from 'three';
+import { audio } from '../audio';
+import type { ThreeRenderer } from '../engine/renderer3d';
+import { clamp, lerp } from '../game/anim';
+import type { FighterStage } from '../game/characters';
+import type { CharId } from '../game/moves';
+import type { VFX } from '../game/vfx';
+import type { OrbitLook } from '../orbit';
+import { BattleHud, BattleOpts } from './hud';
+import { SOLIDS, TANK } from './map';
+import { Roof } from './roof';
+import { alive, createWorld, idle, Inp, pick, stepWorld, World, wrapA } from './sim';
+import { BattleView } from './view';
+
+const NAMES = ['Dex', 'Marlow', 'Tuck', 'Ines', 'Bishop', 'Oyelaran', 'Pike', 'Sable', 'Quill', 'Renko', 'Hatch', 'Moss'];
+type V3 = [number, number, number];
+
+export class Battle {
+  world: World | null = null; readonly roof: Roof; readonly view: BattleView; readonly hud: BattleHud; paused = false;
+  camPos: V3 = [0, 4, 10]; camTar: V3 = [0, 1, 0]; fov = 52; roll = 0;
+  private acc = 0; private keys = new Set<string>(); private tap: Partial<Inp> = {}; private held = { block: false, atk: false }; private locked = -1; private slow = 0; private lead = 0; private intro = 0; private padWas = 0; private stick = { x: 0, y: 0 };
+  opts: BattleOpts = { char: 0, bots: 5, level: 1, minutes: 5, training: false };
+  debug: Inp[] | null = null;
+
+  constructor(private r: ThreeRenderer, stage: FighterStage, private fx: VFX, private orbit: OrbitLook, root: HTMLElement, private cb: { exit(): void }) {
+    this.roof = new Roof(r.lowPower); r.scene.add(this.roof.group); this.view = new BattleView(stage, fx, r.scene, this.roof, r.lowPower);
+    this.hud = new BattleHud(root, { resume: () => this.pause(false), restart: () => this.start(this.opts), exit: () => { this.stop(); cb.exit(); }, tap: (k, v) => { if (k === 'block' || k === 'atk') { this.held[k] = !!v; if (k === 'atk' && v) this.tap.atk = true; } else if (v) Object.assign(this.tap, { [k]: v }); }, stick: (x, y) => { this.stick = { x, y }; }, pause: () => this.pause(!this.paused) });
+    window.addEventListener('keydown', (e) => { if (!this.world || e.repeat) return; this.key(e); }); window.addEventListener('keyup', (e) => this.keys.delete(e.code)); window.addEventListener('blur', () => { this.keys.clear(); this.held.block = this.held.atk = false; });
+    const c = r.canvas;
+    c.addEventListener('mousedown', (e) => { if (!this.world || this.paused || this.world.over || r.lowPower) return; if (document.pointerLockElement !== c) { try { void (c.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* the frame may refuse; dragging still turns the camera */ } } if (e.button === 0) { this.tap.atk = true; this.held.atk = true; } if (e.button === 2) this.held.block = true; });
+    window.addEventListener('mouseup', (e) => { if (e.button === 0) this.held.atk = false; if (e.button === 2) this.held.block = false; });
+    window.addEventListener('mousemove', (e) => { if (this.world && document.pointerLockElement === c && !this.paused) { orbit.yaw += clamp(e.movementX, -150, 150) * 0.0024 * this.hud.sens; orbit.pitch = clamp(orbit.pitch + clamp(e.movementY, -150, 150) * 0.0019 * this.hud.sens, orbit.minPitch, orbit.maxPitch); } });
+    document.addEventListener('pointerlockchange', () => { if (this.world && !document.pointerLockElement && this.wasLocked && !this.world.over) this.pause(true); this.wasLocked = !!document.pointerLockElement; });
+  }
+  private wasLocked = false;
+  get active() { return !!this.world; }
+
+  async start(o: BattleOpts) {
+    this.opts = o; const names = [...NAMES].sort(() => Math.random() - 0.5), chars: CharId[] = []; let bag: CharId[] = []; while (chars.length < o.bots) { if (!bag.length) bag = ([0, 1, 2, 3] as CharId[]).sort(() => Math.random() - 0.5); chars.push(bag.pop()!); }
+    this.world = createWorld([{ char: o.char, name: 'You', bot: false }, ...chars.map((char, i) => ({ char, name: o.training ? 'Dummy' : names[i], bot: !o.training, level: o.level }))], (Date.now() & 0xffffff) | 1, { minutes: o.minutes, training: o.training });
+    this.view.me = 0; this.view.setup(this.world); this.roof.group.visible = true; this.acc = 0; this.paused = false; this.locked = -1; this.slow = 0; this.intro = 1; this.tap = {}; this.keys.clear(); this.stick = { x: 0, y: 0 };
+    this.orbit.setLimits(2.6, 9, -0.25, 1.15); const f = this.world.f[0]; this.orbit.reset(Math.PI / 2 - f.yaw, 0.24, 5); this.camPos = [f.x * 2.4, 9, f.z * 2.4]; this.camTar = [0, 1.5, 0];
+    this.hud.show(this.world, o); audio.play('round_start', { power: 0.9 });
+  }
+  stop() { if (!this.world) return; this.world = null; this.view.clear(); this.roof.group.visible = false; this.hud.hide(); this.fx.reset(); if (document.pointerLockElement) document.exitPointerLock(); }
+  pause(on: boolean) { if (!this.world || this.world.over) return; this.paused = on; this.hud.setPaused(on); if (on && document.pointerLockElement) { this.wasLocked = false; document.exitPointerLock(); } this.keys.clear(); this.held.block = this.held.atk = false; }
+
+  // ------------------------------------------------------------------ controls
+  private key(e: KeyboardEvent) {
+    const c = e.code; if (c === 'Escape' || c === 'KeyP') { this.pause(!this.paused); return; } if (this.paused) return;
+    if (/^(Space|Tab|Arrow|Digit)/.test(c)) e.preventDefault(); this.keys.add(c);
+    if (c === 'Space') this.tap.jump = true; else if (c === 'KeyJ') this.tap.atk = true; else if (c === 'KeyQ' || c.startsWith('Shift')) this.tap.dash = true; else if (/^Digit[1-4]$/.test(c)) this.tap.skill = Number(c[5]) as Inp['skill']; else if (c === 'KeyG' || c === 'Digit5') this.tap.skill = 5; else if (c === 'Tab' || c === 'KeyT') this.toggleLock();
+  }
+  private toggleLock() { const w = this.world!; if (this.locked >= 0) { this.locked = -1; return; } const t = pick(w, w.f[0], this.aim(), 16, 1.4); this.locked = t?.id ?? -1; }
+  private aim() { return Math.PI / 2 - this.orbit.yaw; }
+  private pad(dt: number): { x: number; y: number; jump: boolean; atk: boolean; block: boolean } | null {
+    const g = [...(navigator.getGamepads?.() ?? [])].find((p) => p && p.connected); if (!g) return null; const dz = (n: number) => (Math.abs(n) < 0.16 ? 0 : n), b = (i: number) => !!g.buttons[i]?.pressed; let now = 0; for (let i = 0; i < 16; i++) if (b(i)) now |= 1 << i; const hit = (i: number) => !!(now & ~this.padWas & (1 << i)); this.padWas = now;
+    if (hit(9)) this.pause(!this.paused); if (this.paused) return null;
+    this.orbit.yaw += dz(g.axes[2] ?? 0) * dt * 3.4; this.orbit.pitch = clamp(this.orbit.pitch + dz(g.axes[3] ?? 0) * dt * 2, this.orbit.minPitch, this.orbit.maxPitch);
+    if (hit(0)) this.tap.jump = true; if (hit(2)) this.tap.atk = true; if (hit(1)) this.tap.dash = true; const s = hit(12) ? 1 : hit(15) ? 2 : hit(13) ? 3 : hit(14) ? 4 : hit(3) ? 5 : 0; if (s) this.tap.skill = s as Inp['skill']; if (hit(11)) this.toggleLock();
+    return { x: dz(g.axes[0] ?? 0), y: -dz(g.axes[1] ?? 0), jump: b(0), atk: b(2), block: b(5) || b(4) || b(7) };
+  }
+  private read(p: ReturnType<Battle['pad']>): Inp {
+    const K = (...c: string[]) => c.some((x) => this.keys.has(x)); let x = (K('KeyD', 'ArrowRight') ? 1 : 0) - (K('KeyA', 'ArrowLeft') ? 1 : 0) + this.stick.x + (p?.x ?? 0), y = (K('KeyW', 'ArrowUp') ? 1 : 0) - (K('KeyS', 'ArrowDown') ? 1 : 0) + this.stick.y + (p?.y ?? 0); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+    const a = this.aim(), s = Math.sin(a), c = Math.cos(a), t = this.tap; this.tap = {};
+    return { mx: s * y - c * x, mz: c * y + s * x, aim: a, jump: !!t.jump, jumpHeld: K('Space') || !!p?.jump, atk: !!t.atk || K('KeyJ') || this.held.atk || !!p?.atk, block: K('KeyF', 'KeyK') || this.held.block || !!p?.block, dash: !!t.dash, skill: t.skill ?? 0 };
+  }
+
+  // ------------------------------------------------------------------ frame
+  update(dt: number) {
+    const w = this.world; if (!w) return; const p = this.pad(dt), me = w.f[0]; if (this.paused) { this.view.update(w, 0, 1); return; }
+    this.slow = Math.max(0, this.slow - dt); this.intro = Math.max(0, this.intro - dt * 0.75); const rate = w.over ? (w.over < 80 ? 0.3 : 1) : this.slow > 0 ? 0.28 : 1;
+    this.acc = Math.min(this.acc + dt * rate, 0.1); this.view.ear.set(me.x, me.y, me.z);
+    while (this.acc >= 1 / 60) {
+      this.acc -= 1 / 60; const inp: (Inp | null)[] = w.f.map(() => null); inp[0] = this.debug?.[0] ?? (this.intro > 0.25 ? idle(this.aim()) : this.read(p)); if (this.debug) for (let i = 1; i < w.f.length; i++) inp[i] = this.debug[i] ?? idle(w.f[i].yaw); else if (w.training) for (let i = 1; i < w.f.length; i++) inp[i] = this.dummy(i);
+      this.view.mark(w); const ev = stepWorld(w, inp); this.view.events(w, ev); this.hud.events(w, ev);
+      for (const e of ev) { if (e.k === 'ko' && e.a === 0 && !w.over) this.slow = 0.32; if (e.k === 'over') { this.slow = 0; if (document.pointerLockElement) { this.wasLocked = false; document.exitPointerLock(); } } if (e.k === 'super' && e.id === 0) this.slow = 0.18; if (e.k === 'spawn' && e.id === 0) this.orbit.yaw = Math.PI / 2 - me.yaw; }
+    }
+    this.view.update(w, dt * rate, this.acc * 60); this.camera(dt); this.hud.frame(w, dt, this.locked >= 0 ? w.f[this.locked] : null, (x, y, z) => this.project(x, y, z));
+    let heat = 0; for (const f of w.f) if (f !== me && alive(f) && Math.hypot(f.x - me.x, f.z - me.z) < 7) heat += 0.16; audio.setIntensity(clamp(0.25 + heat + (me.ult > 0 ? 0.35 : 0), 0, 1));
+  }
+  private dummy(i: number): Inp { const w = this.world!, f = w.f[i], g = this.hud.dummy; if (f.hp < 30 && f.st === 'free') f.hp = 100; return { ...idle(f.yaw), block: g === 'guard', atk: g === 'attack' && Math.hypot(w.f[0].x - f.x, w.f[0].z - f.z) < 2.2 && w.tick % 40 === 0, aim: Math.atan2(w.f[0].x - f.x, w.f[0].z - f.z) }; }
+  private _p = new THREE.Vector3();
+  private project(x: number, y: number, z: number): [number, number, boolean] { const p = this._p.set(x, y, z).project(this.r.camera); return [(p.x * 0.5 + 0.5) * innerWidth, (0.5 - p.y * 0.5) * innerHeight, p.z < 1]; }
+
+  private camera(dt: number) {
+    const w = this.world!, me = w.f[0], b = this.view.bodies[0], o = this.orbit, portrait = innerWidth < innerHeight * 0.92; if (this.locked >= 0) { const t = w.f[this.locked]; if (!alive(t) || Math.hypot(t.x - me.x, t.z - me.z) > 20) this.locked = -1; else o.yaw += wrapA(Math.atan2(t.z - me.z, t.x - me.x) - o.yaw) * (1 - Math.exp(-dt * 7)); }
+    let fx = Math.cos(o.yaw), fz = Math.sin(o.yaw); const cp = Math.cos(o.pitch), sp = Math.sin(o.pitch); let x = b.x, y = Math.max(-3, b.y), z = b.z, dist = o.dist + (portrait ? 1.4 : 0) + (me.skill?.leap && me.st === 'skill' ? 2.2 : 0) + (me.ult > 0 && me.slot === 4 && me.st === 'skill' ? 3 : 0), side = portrait ? 0 : 0.55, up = 1.62;
+    if (w.over) { const v = this.view.bodies[w.winner] ?? b; x = v.x; y = v.y; z = v.z; const a = w.over * 0.004 + 0.4; fx = Math.cos(a); fz = Math.sin(a); dist = 4.2; side = 0; } else if (me.st === 'dead') { const k = me.lastHit >= 0 ? this.view.bodies[me.lastHit] : null; if (k) { x = k.x; y = k.y; z = k.z; } dist = 7; }
+    const run = clamp(Math.hypot(me.vx, me.vz) / 9, 0, 1.6); this.lead = lerp(this.lead, run, 1 - Math.exp(-dt * 4));
+    const tx = x - fz * side, tz = z + fx * side, ty = y + up; let d = dist; // pull the camera in front of walls
+    for (let k = 0.6; k < dist; k += 0.25) { const cx = tx - fx * cp * k, cy = ty + sp * k, cz = tz - fz * cp * k; if (SOLIDS.some((s) => cy < s.h + 0.15 && cy > -0.3 && cx > s.x0 - 0.2 && cx < s.x1 + 0.2 && cz > s.z0 - 0.2 && cz < s.z1 + 0.2 && s.mat !== 'parapet') || (cy < TANK.h && Math.hypot(cx - TANK.x, cz - TANK.z) < TANK.r + 0.2)) { d = Math.max(0.9, k - 0.3); break; } }
+    const want: V3 = [tx - fx * cp * d, Math.max(-6, ty + sp * d), tz - fz * cp * d], q = 1 - Math.exp(-dt * (this.intro > 0 ? 3.2 : 17)), qt = 1 - Math.exp(-dt * (this.intro > 0 ? 4 : 20)); if (y > -1) want[1] = Math.max(0.35, want[1]);
+    for (let i = 0; i < 3; i++) this.camPos[i] = lerp(this.camPos[i], want[i], q); const tar: V3 = [tx + fx * 2.2, ty - sp * 1.5 - 0.22, tz + fz * 2.2]; for (let i = 0; i < 3; i++) this.camTar[i] = lerp(this.camTar[i], tar[i], qt);
+    this.fov = lerp(this.fov, (portrait ? 66 : 54) + this.lead * 6 - this.fx.punch * 5, 1 - Math.exp(-dt * 10)); this.roll = lerp(this.roll, 0, 1 - Math.exp(-dt * 6));
+  }
+}

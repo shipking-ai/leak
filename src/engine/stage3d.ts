@@ -3,7 +3,7 @@
 // place they stand in. The floor also takes shadows, contact shading, impact light and wet reflections.
 import * as THREE from 'three';
 
-export type StageId = 'alley' | 'rooftop' | 'square' | 'depot' | 'market' | 'garage';
+export type StageId = 'alley' | 'rooftop' | 'square' | 'depot' | 'market' | 'garage' | 'skyline';
 
 export interface StageDef {
   id: StageId;
@@ -14,7 +14,7 @@ export interface StageDef {
   /** capture point: height sets the world scale, x / z shift it from the arena centre */
   cam: [number, number, number];
   /** box = flat walls at these distances; dome = open space of that radius */
-  shape: { back: number; front: number; side: number; top: number } | { radius: number };
+  shape: { back: number; front: number; side: number; top: number } | { radius: number; sky?: boolean };
   key: { yaw: number; elev: number; color: number; power: number };
   rim: { yaw: number; elev: number; color: number; power: number };
   env: number;
@@ -64,8 +64,15 @@ export const STAGES: Record<StageId, StageDef> = {
     key: { yaw: -163, elev: 66, color: 0xfaffdc, power: 2.4 }, rim: { yaw: 141, elev: 30, color: 0xe6f2ff, power: 2.4 },
     env: 1.1, exposure: 1.08, shade: 0.36, wet: 0.28, rain: 0, dust: 0.3, bloom: 0.24,
   },
+  skyline: {
+    id: 'skyline', name: 'The Roof', place: 'Fourteen floors up, sundown', yaw: 20, cam: [0, 5, 0],
+    shape: { radius: 400, sky: true },
+    key: { yaw: 48, elev: 27, color: 0xffc592, power: 4.2 }, rim: { yaw: -120, elev: 35, color: 0x9fbcff, power: 1.5 },
+    env: 1.15, exposure: 1.05, shade: 0.4, wet: 0, rain: 0, dust: 0, bloom: 0.2,
+  },
 };
-export const STAGE_IDS = Object.keys(STAGES) as StageId[];
+/** One-on-one locations; the skyline is the backdrop of the Battlegrounds roof. */
+export const STAGE_IDS = (Object.keys(STAGES) as StageId[]).filter((k): k is Exclude<StageId, 'skyline'> => k !== 'skyline');
 
 const PANO_GLSL = /* glsl */`
   uniform sampler2D uPano; uniform float uYaw; uniform vec2 uPanoSize; uniform float uSoft;
@@ -208,8 +215,9 @@ export class Stage3D {
   private buildGeometry(def: StageDef) {
     this.wall.geometry.dispose(); this.floor.geometry.dispose();
     const s = def.shape;
+    this.floor.visible = !('sky' in s);
     if ('radius' in s) {
-      this.wall.geometry = new THREE.SphereGeometry(s.radius, 64, 32, 0, Math.PI * 2, 0, Math.PI / 2);
+      this.wall.geometry = new THREE.SphereGeometry(s.radius, 64, 32, 0, Math.PI * 2, 0, s.sky ? Math.PI : Math.PI / 2);
       this.floor.geometry = new THREE.CircleGeometry(s.radius, 64).rotateX(-Math.PI / 2);
     } else {
       const d = s.back + s.front, cz = def.cam[2] + (s.front - s.back) / 2;

@@ -1,7 +1,8 @@
 // Plain DOM/CSS menus, HUD, announcements and touch controls. No framework.
 import { MatchState, BREAK_COST, awakenMaxTicks, dashCooldown } from './sim';
-import { CHAR_DESCS, CHAR_NAMES, CHAR_STATS, CHAR_TAGS, MOVES, moveTotal } from './game/moves';
+import { CharId, CHAR_DESCS, CHAR_NAMES, CHAR_STATS, CHAR_TAGS, MOVES, moveTotal } from './game/moves';
 import { audio } from './audio';
+import type { BattleOpts } from './bg/hud';
 
 export interface UIActions {
   onStartAI(p1: number, p2: number): void;
@@ -15,6 +16,7 @@ export interface UIActions {
   onToggleSound(): void;
   onToggleArena(): void;
   onStartRoam(p1: number): void;
+  onStartBattle(o: BattleOpts): void;
   onRoamFight(): void;
   onRoamEmote(id: string): void;
   onRoamCam(): void;
@@ -23,86 +25,56 @@ export interface UIActions {
 
 export interface HudInfo { online?: { ping: number; status: string } | null; me?: number; }
 
-const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>';
 const CLOSE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>';
 const SND_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9.2a4 4 0 010 5.6M18 6.8a7.4 7.4 0 010 10.4"/></svg>';
 const SND_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
 
-const STAT_KEYS: ['POWER' | 'SPEED' | 'REACH' | 'WEIGHT', 'power' | 'speed' | 'reach' | 'weight'][] = [
-  ['POWER', 'power'], ['SPEED', 'speed'], ['REACH', 'reach'], ['WEIGHT', 'weight'],
+const STAT_KEYS: ['Power' | 'Speed' | 'Reach' | 'Weight', 'power' | 'speed' | 'reach' | 'weight'][] = [
+  ['Power', 'power'], ['Speed', 'speed'], ['Reach', 'reach'], ['Weight', 'weight'],
 ];
-const CARD_CLASS = ['rook', 'cable', 'blastforge', 'cipher'];
-const cardsHtml = [0, 1, 2, 3].map((c) => {
-  const s = CHAR_STATS[c];
-  const bars = STAT_KEYS.map(([label, key]) => `<span class="stat-label">${label}</span><span class="stat-bar"><i style="width:${s[key]}%"></i></span>`).join('');
-  return `<article class="fc ${CARD_CLASS[c]}">
-        <div class="fc-head"><span class="fc-num">0${c + 1}</span><span class="fc-name">${CHAR_NAMES[c]}</span><span class="fc-tag">${CHAR_TAGS[c]}</span></div>
-        <p class="fc-desc">${CHAR_DESCS[c]}</p>
-        <div class="fc-stats">${bars}</div>
-      </article>`;
-}).join('\n      ');
-
 const TEMPLATE = `
 <div class="fight-fx" id="fight-fx"></div>
 
 <!-- ============ MAIN MENU ============ -->
 <section class="screen menu" id="menu">
-  <div class="menu-top">
-    <span class="brand"><img class="brand-icon" src="/leak-icon.svg" alt="" width="20" height="20" />LEAK <b>//</b> RAIN CITY</span>
-    <span class="meta">BUILD 0.9 · CIPHER</span>
+  <div class="mm">
+    <h1 class="mm-logo">LEAK</h1>
+    <div class="mm-pick" id="mm-pick" role="group" aria-label="Your fighter">${CHAR_NAMES.map((n, i) => `<button data-c="${i}" aria-pressed="${i === 0}">${n}</button>`).join('')}</div>
+    <p class="mm-line" id="mm-line"></p>
+    <button class="mm-go" id="btn-brawl" data-sfx="confirm">Fight on the roof</button>
+    <div class="mm-opts"><label>Bots <select id="mm-bots"><option>1</option><option>3</option><option selected>5</option><option>7</option></select></label><label>Skill <select id="mm-level"><option value="0">Easy</option><option value="1" selected>Normal</option><option value="2">Brutal</option></select></label><label>Time <select id="mm-time"><option value="3">3 min</option><option value="5" selected>5 min</option><option value="8">8 min</option></select></label></div>
+    <nav class="mm-more" aria-label="Other ways to play"><button id="btn-practice" data-sfx="confirm">Practice</button><button id="btn-ai" data-sfx="confirm">One on one</button><button id="btn-local" data-sfx="confirm">Two players</button><button id="btn-online" data-sfx="confirm">Online</button><button id="btn-roam" data-sfx="confirm">Walk the plaza</button></nav>
   </div>
-  <div class="menu-main">
-    <div class="hero">
-      <div class="logo-wrap"><h1 class="logo">LEAK</h1></div>
-      <div class="logo-rule" aria-hidden="true"><i></i><i></i></div>
-      <p class="tagline">Best of 3. 60 seconds a round.</p>
-      <div class="mode-row">
-        <button class="mode-btn m-ai" id="btn-ai" data-sfx="confirm"><span class="mode-name">VS AI</span><span class="mode-desc">Fight the computer. Best of 3.</span><span class="mode-arrow">${ARROW}</span></button>
-        <button class="mode-btn m-roam" id="btn-roam" data-sfx="confirm"><span class="mode-name">ROAM</span><span class="mode-desc">Walk the Plaza. Press F to fight.</span><span class="mode-arrow">${ARROW}</span></button>
-        <button class="mode-btn m-local" id="btn-local" data-sfx="confirm"><span class="mode-name">LOCAL 2P</span><span class="mode-desc">Two players on one keyboard.</span><span class="mode-arrow">${ARROW}</span></button>
-        <button class="mode-btn m-online" id="btn-online" data-sfx="confirm"><span class="mode-name">ONLINE 1V1</span><span class="mode-desc">Play a friend with a room code.</span><span class="mode-arrow">${ARROW}</span></button>
-      </div>
-    </div>
-    <div class="fighters">
-      ${cardsHtml}
-    </div>
-  </div>
-  <div class="menu-foot">
-    <div class="keyrow">
-      <span class="keygroup"><b>P1</b><kbd>A</kbd><kbd>D</kbd><span class="kl">MOVE</span><kbd>SPACE</kbd><span class="kl">JUMP</span><kbd>J</kbd><span class="kl">LIGHT</span><kbd>K</kbd><span class="kl">HEAVY</span><kbd>L</kbd><span class="kl">DASH</span><kbd>SHIFT</kbd><span class="kl">AIR-DASH</span><kbd>S</kbd><span class="kl">BLOCK</span><kbd>Q</kbd><span class="kl">AWAKEN</span><kbd>E</kbd><span class="kl">BREAKER</span></span>
-      <span class="keygroup"><b>P2</b><kbd>←</kbd><kbd>→</kbd><span class="kl">MOVE</span><kbd>↑</kbd><span class="kl">JUMP</span><kbd>1</kbd><span class="kl">LIGHT</span><kbd>2</kbd><span class="kl">HEAVY</span><kbd>3</kbd><span class="kl">DASH</span><kbd>↓</kbd><span class="kl">BLOCK</span><kbd>4</kbd><span class="kl">AWAKEN</span><kbd>5</kbd><span class="kl">BREAKER</span></span>
-    </div>
-    <div class="foot-right"><button class="btn-small" id="menu-arena">ARENA: PLAZA</button><button class="btn-small" id="menu-sound">SOUND: ON</button></div>
-  </div>
+  <div class="mm-foot"><button id="menu-arena"></button><button id="menu-sound">Sound: on</button></div>
 </section>
 
 <!-- ============ ONLINE PANEL ============ -->
 <div class="overlay hidden" id="online-panel">
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="online-title">
     <div class="panel-head">
-      <h2 id="online-title">ONLINE 1V1</h2>
-      <button class="panel-close" id="online-close" aria-label="Close online panel">${CLOSE_ICON}<span class="esc">ESC</span> CLOSE</button>
+      <h2 id="online-title">Online 1v1</h2>
+      <button class="panel-close" id="online-close" aria-label="Close online panel">${CLOSE_ICON}<span class="esc">ESC</span> Close</button>
     </div>
     <p class="lede">Pick your fighter, then open a room or enter a friend's code. The server runs the match. Host plays as Player 1; the player who joins is Player 2.</p>
-    <div class="online-pick"><span>YOUR FIGHTER</span><div class="pick-row" id="online-pick-row"><button class="pick-btn on" data-ochar="0">ROOK</button><button class="pick-btn" data-ochar="1">CABLE</button><button class="pick-btn" data-ochar="2">BLASTFORGE</button><button class="pick-btn" data-ochar="3">CIPHER</button></div></div>
+    <div class="online-pick"><span>Your fighter</span><div class="pick-row" id="online-pick-row"><button class="pick-btn on" data-ochar="0">ROOK</button><button class="pick-btn" data-ochar="1">CABLE</button><button class="pick-btn" data-ochar="2">BLASTFORGE</button><button class="pick-btn" data-ochar="3">CIPHER</button></div></div>
     <div class="online-grid">
       <div class="online-box">
-        <h3>CREATE ROOM</h3>
+        <h3>Create room</h3>
         <p>You play as Player 1.</p>
-        <button class="btn primary" id="btn-create-room" data-sfx="confirm">OPEN ROOM</button>
+        <button class="btn primary" id="btn-create-room" data-sfx="confirm">Open room</button>
       </div>
       <div class="online-box">
-        <h3>JOIN ROOM</h3>
+        <h3>Join room</h3>
         <p>You play as Player 2.</p>
-        <input class="code-input" id="room-code-input" maxlength="5" placeholder="ROOM CODE" aria-label="Room code" autocapitalize="characters" autocomplete="off" spellcheck="false" inputmode="text" />
-        <button class="btn cyan" id="btn-join-room" data-sfx="confirm">JOIN ROOM</button>
+        <input class="code-input" id="room-code-input" maxlength="5" placeholder="Room code" aria-label="Room code" autocapitalize="characters" autocomplete="off" spellcheck="false" inputmode="text" />
+        <button class="btn cyan" id="btn-join-room" data-sfx="confirm">Join room</button>
       </div>
     </div>
     <div class="online-status" id="online-status">Open a room or enter a code.</div>
     <div class="wait-box hidden" id="wait-box">
       <div class="room-code-big" id="room-code-big">-----</div>
-      <button class="btn-small" id="btn-copy-code">COPY CODE</button>
-      <p id="wait-text">WAITING FOR CHALLENGER</p>
+      <button class="btn-small" id="btn-copy-code">Copy code</button>
+      <p id="wait-text">Waiting for challenger</p>
     </div>
   </div>
 </div>
@@ -111,23 +83,23 @@ const TEMPLATE = `
 <div class="overlay hidden" id="select-panel">
   <div class="panel select-card" role="dialog" aria-modal="true" aria-labelledby="select-title">
     <div class="panel-head">
-      <h2 id="select-title">VS AI · CHOOSE FIGHTERS</h2>
-      <button class="panel-close" id="select-close" aria-label="Close fighter select">${CLOSE_ICON}<span class="esc">ESC</span> CLOSE</button>
+      <h2 id="select-title">Against the computer, choose fighters</h2>
+      <button class="panel-close" id="select-close" aria-label="Close fighter select">${CLOSE_ICON}<span class="esc">ESC</span> Close</button>
     </div>
     <p class="lede" id="select-lede">Pick your fighter and the AI opponent.</p>
     <div class="select-cols">
       <div class="select-col" id="sel-col-0">
-        <h3 id="sel-title-0">YOUR FIGHTER</h3>
+        <h3 id="sel-title-0">Your fighter</h3>
         <div class="pick-row" id="sel-row-0"><button class="pick-btn on" data-side="0" data-char="0">ROOK</button><button class="pick-btn" data-side="0" data-char="1">CABLE</button><button class="pick-btn" data-side="0" data-char="2">BLASTFORGE</button><button class="pick-btn" data-side="0" data-char="3">CIPHER</button></div>
         <div class="pick-info" id="sel-info-0"></div>
       </div>
       <div class="select-col" id="sel-col-1">
-        <h3 id="sel-title-1">AI OPPONENT</h3>
+        <h3 id="sel-title-1">AI opponent</h3>
         <div class="pick-row" id="sel-row-1"><button class="pick-btn" data-side="1" data-char="0">ROOK</button><button class="pick-btn on" data-side="1" data-char="1">CABLE</button><button class="pick-btn" data-side="1" data-char="2">BLASTFORGE</button><button class="pick-btn" data-side="1" data-char="3">CIPHER</button></div>
         <div class="pick-info" id="sel-info-1"></div>
       </div>
     </div>
-    <div class="select-actions"><button class="btn primary" id="btn-select-go" data-sfx="confirm">START FIGHT</button></div>
+    <div class="select-actions"><button class="btn primary" id="btn-select-go" data-sfx="confirm">Start fight</button></div>
   </div>
 </div>
 
@@ -135,65 +107,65 @@ const TEMPLATE = `
 <div class="hud hidden" id="hud">
   <div class="fpanel p1" id="hud-p1">
     <div class="fpanel-top">
-      <span class="fname" id="name-p1">ROOK</span><span class="ftag" id="tag-p1">SHADOW // VIOLET</span>
+      <span class="fname" id="name-p1">ROOK</span><span class="ftag" id="tag-p1">Shadow, violet</span>
       <span class="pips" id="pips-p1"><i class="pip"></i><i class="pip"></i></span>
     </div>
     <div class="hp-track"><div class="hp-lag" id="lag-p1"></div><div class="hp-fill" id="hp-p1"></div><span class="hp-num" id="hpnum-p1">100</span></div>
-    <div class="aw-row"><div class="aw-track" id="awtrack-p1"><div class="aw-fill" id="aw-p1"></div></div><span class="aw-label" id="awlabel-p1">AWAKENING 0%</span></div>
+    <div class="aw-row"><div class="aw-track" id="awtrack-p1"><div class="aw-fill" id="aw-p1"></div></div><span class="aw-label" id="awlabel-p1">Awakening 0%</span></div>
   </div>
   <div class="center-hud">
     <div class="timer" id="timer">60</div>
-    <div class="round-label"><span id="round-num">ROUND 1</span><span class="round-extra"> · FIRST TO 2</span></div>
-    <div class="hud-tools"><button id="hud-sound" class="snd" aria-label="Toggle sound">${SND_ON}${SND_OFF}<span class="snd-text">ON</span></button><button id="hud-exit" aria-label="Exit to menu">EXIT</button></div>
+    <div class="round-label"><span id="round-num">Round 1</span><span class="round-extra">, first to 2</span></div>
+    <div class="hud-tools"><button id="hud-sound" class="snd" aria-label="Toggle sound">${SND_ON}${SND_OFF}<span class="snd-text">ON</span></button><button id="hud-exit" aria-label="Exit to menu">Exit</button></div>
   </div>
   <div class="fpanel p2" id="hud-p2">
     <div class="fpanel-top">
-      <span class="fname" id="name-p2">CABLE</span><span class="ftag" id="tag-p2">STORM // WHITE-BLUE</span>
+      <span class="fname" id="name-p2">CABLE</span><span class="ftag" id="tag-p2">Storm, white-blue</span>
       <span class="pips" id="pips-p2"><i class="pip"></i><i class="pip"></i></span>
     </div>
     <div class="hp-track"><div class="hp-lag" id="lag-p2"></div><div class="hp-fill" id="hp-p2"></div><span class="hp-num" id="hpnum-p2">100</span></div>
-    <div class="aw-row"><div class="aw-track" id="awtrack-p2"><div class="aw-fill" id="aw-p2"></div></div><span class="aw-label" id="awlabel-p2">AWAKENING 0%</span></div>
+    <div class="aw-row"><div class="aw-track" id="awtrack-p2"><div class="aw-fill" id="aw-p2"></div></div><span class="aw-label" id="awlabel-p2">Awakening 0%</span></div>
   </div>
-  <div class="net-pill hidden" id="net-pill">ONLINE</div>
+  <div class="net-pill hidden" id="net-pill">Online</div>
 </div>
 
 <!-- ============ BOTTOM SKILL HOTBAR ============ -->
 <div class="hotbar hidden" id="hotbar">
-  <div class="hslot s-light" data-slot="light"><span class="hicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5M13 5h6v6M4 12c2.5 4.5 5.5 7 10 8"/></svg></span><span class="hname">LIGHT</span><span class="hkey">J</span><i class="hcd"></i></div>
-  <div class="hslot s-heavy" data-slot="heavy"><span class="hicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.5 5.6 6 .7-4.5 4 1.3 6-5.3-3.2L6.7 18.8l1.3-6-4.5-4 6-.7z"/></svg></span><span class="hname">HEAVY</span><span class="hkey">K</span><i class="hcd"></i></div>
-  <div class="hslot s-dash" data-slot="dash"><span class="hicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l6 6-6 6M12 6l6 6-6 6"/></svg></span><span class="hname">DASH</span><span class="hkey">L</span><i class="hcd"></i></div>
-  <div class="hslot s-guard" data-slot="guard"><span class="hicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.2c0 4.3-2.9 7.9-7 9.8-4.1-1.9-7-5.5-7-9.8V6z"/></svg></span><span class="hname">BLOCK</span><span class="hkey">S</span><i class="hcd"></i></div>
-  <div class="hslot s-awaken" data-slot="awaken"><span class="hicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c3 4.2 6.2 6.6 6.2 10.6a6.2 6.2 0 01-12.4 0c0-2.1 1-3.6 2.5-4.9.3 2.1 1 3.3 2.1 3.8.4-3.6 1-6.6 1.6-9.5z"/></svg></span><span class="hname">AWAKEN</span><span class="hkey">Q</span><i class="hcd"></i></div>
-  <div class="hslot s-breaker" data-slot="breaker"><span class="hicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4.5 13.5H10L9 22l8.5-11.5H12z"/></svg></span><span class="hname">BREAKER</span><span class="hkey">E</span><i class="hcd"></i></div>
+  <div class="hslot s-light" data-slot="light"><span class="hicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5M13 5h6v6M4 12c2.5 4.5 5.5 7 10 8"/></svg></span><span class="hname">Light</span><span class="hkey">J</span><i class="hcd"></i></div>
+  <div class="hslot s-heavy" data-slot="heavy"><span class="hicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.5 5.6 6 .7-4.5 4 1.3 6-5.3-3.2L6.7 18.8l1.3-6-4.5-4 6-.7z"/></svg></span><span class="hname">Heavy</span><span class="hkey">K</span><i class="hcd"></i></div>
+  <div class="hslot s-dash" data-slot="dash"><span class="hicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l6 6-6 6M12 6l6 6-6 6"/></svg></span><span class="hname">Dash</span><span class="hkey">L</span><i class="hcd"></i></div>
+  <div class="hslot s-guard" data-slot="guard"><span class="hicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.2c0 4.3-2.9 7.9-7 9.8-4.1-1.9-7-5.5-7-9.8V6z"/></svg></span><span class="hname">Block</span><span class="hkey">S</span><i class="hcd"></i></div>
+  <div class="hslot s-awaken" data-slot="awaken"><span class="hicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c3 4.2 6.2 6.6 6.2 10.6a6.2 6.2 0 01-12.4 0c0-2.1 1-3.6 2.5-4.9.3 2.1 1 3.3 2.1 3.8.4-3.6 1-6.6 1.6-9.5z"/></svg></span><span class="hname">Awaken</span><span class="hkey">Q</span><i class="hcd"></i></div>
+  <div class="hslot s-breaker" data-slot="breaker"><span class="hicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4.5 13.5H10L9 22l8.5-11.5H12z"/></svg></span><span class="hname">Breaker</span><span class="hkey">E</span><i class="hcd"></i></div>
 </div>
 
 <!-- ============ ROAM HUD ============ -->
 <div class="roam-hud hidden" id="roam-hud">
   <div class="roam-top">
-    <span class="roam-kicker">ROAM · PLAZA 09 · <b id="roam-fighter">ROOK</b></span>
-    <i class="roam-net" id="roam-net">AI WALKERS</i>
+    <span class="roam-kicker">Roam, plaza 09, <b id="roam-fighter">ROOK</b></span>
+    <i class="roam-net" id="roam-net">AI walkers</i>
     <span class="roam-tip"><span class="tip-long">Walk up + attack (<kbd>J</kbd> / <kbd>K</kbd>) to fight</span><span class="tip-short">Attack up close to fight</span></span>
   </div>
   <div class="roam-target hidden" id="roam-target"></div>
   <div class="roam-btns">
-    <button class="btn primary" id="btn-roam-fight" data-sfx="confirm">FIGHT NOW <kbd>F</kbd></button>
-    <button class="btn-small" id="btn-roam-emote" data-sfx="confirm">EMOTE <kbd>B</kbd></button>
-    <button class="btn-small" id="btn-roam-cam">RESET CAM <kbd>R</kbd></button>
-    <button class="btn-small" id="btn-roam-menu">MENU <kbd>ESC</kbd></button>
+    <button class="btn primary" id="btn-roam-fight" data-sfx="confirm">Fight now <kbd>F</kbd></button>
+    <button class="btn-small" id="btn-roam-emote" data-sfx="confirm">Emote <kbd>B</kbd></button>
+    <button class="btn-small" id="btn-roam-cam">Reset cam <kbd>R</kbd></button>
+    <button class="btn-small" id="btn-roam-menu">Menu <kbd>ESC</kbd></button>
   </div>
   <div class="emote-panel hidden" id="emote-panel" role="group" aria-label="Emotes">
-    <span class="emote-title">EMOTE</span>
-    <button class="emote-btn" data-emote="wave" data-sfx="confirm"><b>1</b>WAVE</button>
-    <button class="emote-btn" data-emote="taunt" data-sfx="confirm"><b>2</b>TAUNT</button>
-    <button class="emote-btn" data-emote="sit" data-sfx="confirm"><b>3</b>SIT</button>
-    <button class="emote-btn" data-emote="cheer" data-sfx="confirm"><b>4</b>CHEER</button>
-    <button class="emote-close" id="emote-close">CLOSE <kbd>B</kbd></button>
+    <span class="emote-title">Emote</span>
+    <button class="emote-btn" data-emote="wave" data-sfx="confirm"><b>1</b>Wave</button>
+    <button class="emote-btn" data-emote="taunt" data-sfx="confirm"><b>2</b>Taunt</button>
+    <button class="emote-btn" data-emote="sit" data-sfx="confirm"><b>3</b>Sit</button>
+    <button class="emote-btn" data-emote="cheer" data-sfx="confirm"><b>4</b>Cheer</button>
+    <button class="emote-close" id="emote-close">Close <kbd>B</kbd></button>
   </div>
-  <div class="roam-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> MOVE · DRAG TO LOOK · WHEEL / PINCH TO ZOOM (IN = FIRST PERSON) · <kbd>SHIFT</kbd> SPRINT · <kbd>R</kbd> RESET CAM</div>
+  <div class="roam-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move, drag to look, wheel / pinch to zoom (in = first person), <kbd>Shift</kbd> Sprint, <kbd>R</kbd> Reset cam</div>
 </div>
 
-<div class="combo p1" id="combo-p1"><span class="combo-hits" id="combo-hits-p1">2 HITS</span><span class="combo-dmg" id="combo-dmg-p1">0 DMG</span></div>
-<div class="combo p2" id="combo-p2"><span class="combo-hits" id="combo-hits-p2">2 HITS</span><span class="combo-dmg" id="combo-dmg-p2">0 DMG</span></div>
+<div class="combo p1" id="combo-p1"><span class="combo-hits" id="combo-hits-p1">2 hits</span><span class="combo-dmg" id="combo-dmg-p1">0 dmg</span></div>
+<div class="combo p2" id="combo-p2"><span class="combo-hits" id="combo-hits-p2">2 hits</span><span class="combo-dmg" id="combo-dmg-p2">0 dmg</span></div>
 
 <div class="announce" id="announce"><div class="ann-main" id="ann-main"></div><div class="ann-sub" id="ann-sub"></div></div>
 <div class="toast" id="toast"></div>
@@ -202,29 +174,29 @@ const TEMPLATE = `
 <div class="overlay hidden" id="result">
   <div class="panel result-card" role="dialog" aria-modal="true" aria-labelledby="result-title">
     <img class="result-seal" src="/leak-mark-mono.svg" alt="" width="40" height="40" />
-    <div class="result-kicker" id="result-kicker">MATCH COMPLETE</div>
-    <h2 class="result-title" id="result-title">ROOK WINS</h2>
-    <p class="result-sub" id="result-sub">2 – 0 · PLAZA 09</p>
+    <div class="result-kicker" id="result-kicker">Match complete</div>
+    <h2 class="result-title" id="result-title">ROOK wins</h2>
+    <p class="result-sub" id="result-sub">2 – 0, plaza 09</p>
     <div class="result-btns">
-      <button class="btn primary" id="btn-rematch" data-sfx="confirm">REMATCH</button>
-      <button class="btn ghost" id="btn-result-menu">MAIN MENU</button>
+      <button class="btn primary" id="btn-rematch" data-sfx="confirm">Rematch</button>
+      <button class="btn ghost" id="btn-result-menu">Main menu</button>
     </div>
   </div>
 </div>
 
 <!-- ============ TOUCH CONTROLS ============ -->
 <div class="touch-layer" id="touch">
-  <div class="stick" id="stick" aria-label="Move joystick"><div class="stick-ring"></div><div class="stick-knob" id="stick-knob"></div><span class="stick-label">MOVE</span></div>
-  <button class="roam-fight" id="tbtn-fight" aria-label="Start fight">FIGHT</button>
-  <button class="roam-emote-btn" id="tbtn-emote" aria-label="Emotes">EMOTE</button>
-  <button class="roam-cam" id="tbtn-cam" aria-label="Reset camera">CAM</button>
+  <div class="stick" id="stick" aria-label="Move joystick"><div class="stick-ring"></div><div class="stick-knob" id="stick-knob"></div><span class="stick-label">Move</span></div>
+  <button class="roam-fight" id="tbtn-fight" aria-label="Start fight">Fight</button>
+  <button class="roam-emote-btn" id="tbtn-emote" aria-label="Emotes">Emote</button>
+  <button class="roam-cam" id="tbtn-cam" aria-label="Reset camera">Cam</button>
   <div class="pad">
-    <button class="tbtn t-awaken" data-t="awaken" aria-label="Awakening">AWAKEN</button>
-    <button class="tbtn t-dash" data-t="dash" aria-label="Dash">DASH</button>
-    <button class="tbtn t-light" data-t="light" aria-label="Light attack">LIGHT</button>
-    <button class="tbtn t-break" data-t="break" aria-label="Breaker">BREAKER</button>
-    <button class="tbtn t-block" data-t="block" aria-label="Block and parry">BLOCK</button>
-    <button class="tbtn t-heavy" data-t="heavy" aria-label="Heavy attack">HEAVY</button>
+    <button class="tbtn t-awaken" data-t="awaken" aria-label="Awakening">Awaken</button>
+    <button class="tbtn t-dash" data-t="dash" aria-label="Dash">Dash</button>
+    <button class="tbtn t-light" data-t="light" aria-label="Light attack">Light</button>
+    <button class="tbtn t-break" data-t="break" aria-label="Breaker">Breaker</button>
+    <button class="tbtn t-block" data-t="block" aria-label="Block and parry">Block</button>
+    <button class="tbtn t-heavy" data-t="heavy" aria-label="Heavy attack">Heavy</button>
   </div>
 </div>
 `;
@@ -292,6 +264,9 @@ export class UI {
       if (!b || b.disabled || b.classList.contains('tbtn') || b.classList.contains('roam-fight')) return;
       audio.play(b.dataset.sfx === 'confirm' ? 'ui_confirm' : 'ui_click', { power: 0.7 });
     });
+    this.root.querySelectorAll<HTMLElement>('#mm-pick button').forEach((b) => b.addEventListener('click', () => this.setPick(Number(b.dataset.c))));
+    const brawl = (training: boolean) => this.actions.onStartBattle({ char: this.roomPick[0] as CharId, bots: training ? 1 : Number((this.$('mm-bots') as HTMLSelectElement).value), level: Number((this.$('mm-level') as HTMLSelectElement).value), minutes: Number((this.$('mm-time') as HTMLSelectElement).value), training });
+    this.$('btn-brawl').addEventListener('click', () => brawl(false)); this.$('btn-practice').addEventListener('click', () => brawl(true)); this.setPick(0, true);
     this.$('btn-ai').addEventListener('click', () => this.openSelect('ai'));
     this.$('btn-roam').addEventListener('click', () => this.openSelect('roam'));
     this.$('btn-roam-fight').addEventListener('click', () => this.actions.onRoamFight());
@@ -340,9 +315,15 @@ export class UI {
     this.codeInput.addEventListener('blur', () => { /* keep */ });
   }
 
+  /** Choose the fighter shown on the title screen; the other modes start from the same pick. */
+  get pick() { return this.roomPick[0] as CharId; }
+  setPick(c: number, quiet = false) {
+    this.roomPick = [c, this.roomPick[1]]; this.selectPick = [c, c === 1 ? 0 : 1]; this.$('mm-line').textContent = CHAR_DESCS[c]; this.root.querySelectorAll<HTMLElement>('#mm-pick button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === c)));
+    if (!quiet) this.actions.onPreview(c, this.selectPick[1]);
+  }
   setArenaLabel(variant: string) {
     const el = this.$('menu-arena');
-    const label = 'ARENA: ' + variant.toUpperCase();
+    const label = 'Duel stage: ' + variant;
     if (el.textContent !== label) el.textContent = label;
   }
 
@@ -363,9 +344,9 @@ export class UI {
     const mode = this.selectMode;
     const title = this.$('select-title'), lede = this.$('select-lede'), go = this.$('btn-select-go');
     const t0 = this.$('sel-title-0'), t1 = this.$('sel-title-1');
-    if (mode === 'ai') { title.textContent = 'VS AI · CHOOSE FIGHTERS'; lede.textContent = 'Pick your fighter and the AI opponent.'; t0.textContent = 'YOUR FIGHTER'; t1.textContent = 'AI OPPONENT'; go.textContent = 'START FIGHT'; }
-    else if (mode === 'local') { title.textContent = 'LOCAL 2P · CHOOSE FIGHTERS'; lede.textContent = 'Player 1 and Player 2 each pick a fighter. In a Blastforge mirror, Player 2 gets the blue core; in a Cipher mirror, Player 2 gets the magenta shards.'; t0.textContent = 'PLAYER 1'; t1.textContent = 'PLAYER 2'; go.textContent = 'START LOCAL 2P'; }
-    else { title.textContent = 'ROAM · CHOOSE FIGHTER'; lede.textContent = 'Pick who you walk the Plaza as. Press F or Enter to start a fight.'; t0.textContent = 'YOUR FIGHTER'; t1.textContent = 'NEXT OPPONENT'; go.textContent = 'START ROAM'; }
+    if (mode === 'ai') { title.textContent = 'One on one'; lede.textContent = 'Best of three, one minute a round.'; t0.textContent = 'Your fighter'; t1.textContent = 'Opponent'; go.textContent = 'Start fight'; }
+    else if (mode === 'local') { title.textContent = 'Two players'; lede.textContent = 'Two players on one keyboard. Pick the same fighter and Player 2 gets the second colours.'; t0.textContent = 'Player 1'; t1.textContent = 'Player 2'; go.textContent = 'Start fight'; }
+    else { title.textContent = 'Walk the plaza'; lede.textContent = 'Pick who you walk the Plaza as. Press F or Enter to start a fight.'; t0.textContent = 'Your fighter'; t1.textContent = 'Next opponent'; go.textContent = 'Go for a walk'; }
     const col1 = this.$('sel-col-1');
     col1.style.display = mode === 'roam' ? 'none' : '';
     this.selectPanel.querySelector('.panel')?.classList.toggle('roam-pick', mode === 'roam');
@@ -381,7 +362,7 @@ export class UI {
         b.classList.toggle('magenta', on && magenta);
       });
       const info = this.$('sel-info-' + side);
-      info.innerHTML = this.pickInfoHtml(c, side === 1 && c === 3 ? 'GLITCH // MAGENTA' : undefined) + (blue ? '<p class="pick-note">PLAYER 2 USES THE BLUE CORE</p>' : magenta ? '<p class="pick-note magenta">PLAYER 2 USES THE MAGENTA SHARDS</p>' : '');
+      info.innerHTML = this.pickInfoHtml(c, side === 1 && c === 3 ? 'Magenta glass' : undefined) + (blue ? '<p class="pick-note">Player 2 burns blue</p>' : magenta ? '<p class="pick-note magenta">Player 2 uses the magenta shards</p>' : '');
       info.className = 'pick-info c' + c + (blue ? ' ice' : '') + (magenta ? ' magenta' : '');
     }
   }
@@ -396,7 +377,7 @@ export class UI {
   closeSelect() {
     this.selectOpen = false; this.selectMode = null;
     this.selectPanel.classList.add('hidden');
-    this.actions.onPreview(0, 1);
+    this.actions.onPreview(this.roomPick[0], this.selectPick[1]);
   }
   private confirmSelect() {
     if (!this.selectMode) return;
@@ -410,9 +391,11 @@ export class UI {
 
   private copyCode() {
     const code = this.roomCodeBig.textContent ?? '';
-    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).then(() => { this.waitText.textContent = 'CODE COPIED · WAITING FOR CHALLENGER'; }).catch(() => {});
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).then(() => { this.waitText.textContent = 'Code copied, waiting for challenger'; }).catch(() => {});
   }
 
+  /** The rooftop draws its own screen, so everything here steps aside. */
+  showBattle() { this.showFight(); this.hud.classList.add('hidden'); this.$('hotbar').classList.add('hidden'); this.fightFx.classList.remove('on'); this.touch.classList.remove('on'); }
   showMenu() {
     this.menu.classList.remove('hidden');
     this.selectPanel.classList.add('hidden'); this.selectOpen = false; this.selectMode = null;
@@ -476,7 +459,7 @@ export class UI {
     if (waitingCode) {
       this.waitBox.classList.remove('hidden');
       this.roomCodeBig.textContent = waitingCode;
-      this.waitText.textContent = 'WAITING FOR CHALLENGER';
+      this.waitText.textContent = 'Waiting for challenger';
       this.btnCreate.disabled = true;
       // Bring the code into view on short screens.
       window.setTimeout(() => { if (!this.waitBox.classList.contains('hidden')) this.waitBox.scrollIntoView({ block: 'nearest' }); }, 30);
@@ -498,7 +481,7 @@ export class UI {
 
   setSound(muted: boolean) {
     this.soundMuted = muted;
-    this.$('menu-sound').textContent = muted ? 'SOUND: OFF' : 'SOUND: ON';
+    this.$('menu-sound').textContent = muted ? 'Sound: off' : 'Sound: on';
     const hs = this.$('hud-sound');
     hs.classList.toggle('off', muted);
     this.$('hud-sound').querySelector('.snd-text')!.textContent = muted ? 'OFF' : 'ON';
@@ -528,13 +511,13 @@ export class UI {
   }
   showResult(winner: number, names: [string, string], online: boolean, detail: string, lobbyBack = false) {
     const title = this.$('result-title');
-    title.textContent = winner === 0 ? names[0] + ' WINS' : names[1] + ' WINS';
+    title.textContent = winner === 0 ? names[0] + ' wins' : names[1] + ' wins';
     const wName = winner === 0 ? names[0] : names[1];
     title.className = 'result-title' + (wName === 'CABLE' ? ' cable-win' : wName === 'BLASTFORGE' ? ' forge-win' : wName === 'CIPHER' ? ' cipher-win' : '');
-    this.$('result-kicker').textContent = lobbyBack ? (online ? 'ONLINE LOBBY DUEL COMPLETE' : 'PLAZA DUEL COMPLETE') : online ? 'ONLINE MATCH COMPLETE' : 'MATCH COMPLETE';
+    this.$('result-kicker').textContent = lobbyBack ? (online ? 'Online lobby duel complete' : 'Plaza duel complete') : online ? 'Online match complete' : 'Match complete';
     this.$('result-sub').textContent = detail;
     const rematch = this.$('btn-rematch') as HTMLButtonElement;
-    rematch.textContent = lobbyBack ? 'BACK TO PLAZA' : 'REMATCH';
+    rematch.textContent = lobbyBack ? 'Back to plaza' : 'Rematch';
     rematch.style.display = (online && !lobbyBack) ? 'none' : '';
     this.closeEmotes(); this.setRoamTarget(null);
     this.hideAnnounce();
@@ -590,10 +573,10 @@ export class UI {
         track.classList.toggle('full', !active && f.meter >= 100 && !locked);
         track.classList.toggle('active', active);
         let label: string;
-        if (active) label = forge ? `CORE REMOVED ${secsLeft}s · -2 HP/S` : cipher ? `SHATTERED CODE ${secsLeft}s` : 'AWAKENED';
-        else if (locked) label = 'AWAKENING LOCKED · HP < 15';
-        else if (f.meter >= 100) label = 'AWAKENING READY';
-        else label = `AWAKENING ${Math.floor(f.meter)}%`;
+        if (active) label = forge ? `CORE REMOVED ${secsLeft}s · -2 HP/S` : cipher ? `SHATTERED CODE ${secsLeft}s` : 'Awakened';
+        else if (locked) label = 'Awakening locked, HP < 15';
+        else if (f.meter >= 100) label = 'Awakening ready';
+        else label = `Awakening ${Math.floor(f.meter)}%`;
         const lbl = this.$('awlabel-' + p);
         if (lbl.textContent !== label) lbl.textContent = label;
       }
@@ -603,8 +586,8 @@ export class UI {
         this.last.combo[i] = f.combo; this.last.comboDmg[i] = f.comboDmg;
         const el = this.$('combo-' + p);
         el.classList.toggle('show', showCombo);
-        this.$('combo-hits-' + p).textContent = `${f.combo} HIT${f.combo === 1 ? '' : 'S'}`;
-        this.$('combo-dmg-' + p).textContent = `${f.comboDmg} DMG`;
+        this.$('combo-hits-' + p).textContent = `${f.combo} hit${f.combo === 1 ? '' : 'S'}`;
+        this.$('combo-dmg-' + p).textContent = `${f.comboDmg} dmg`;
       } else if (!showCombo) {
         this.$('combo-' + p).classList.remove('show');
       }
@@ -616,7 +599,7 @@ export class UI {
     }
     if (this.last.round !== st.round) {
       this.last.round = st.round;
-      this.$('round-num').textContent = `ROUND ${st.round}`;
+      this.$('round-num').textContent = `Round ${st.round}`;
     }
     // ---- bottom skill hotbar: cooldown sweeps for the local player's fighter ----
     const me = info.me ?? 0;
@@ -657,7 +640,7 @@ export class UI {
       this.last.online = netKey;
       if (info.online) {
         this.netPill.classList.remove('hidden');
-        this.netPill.textContent = `ONLINE · ${info.online.status} · ${Math.round(info.online.ping)} MS`;
+        this.netPill.textContent = `Online, ${info.online.status}, ${Math.round(info.online.ping)} ms`;
         this.netPill.classList.toggle('bad', info.online.ping > 180 || info.online.status !== 'LIVE');
       } else {
         this.netPill.classList.add('hidden');
@@ -675,7 +658,7 @@ export class UI {
     this.last.chars = key;
     this.$('name-p1').textContent = CHAR_NAMES[c1] ?? 'ROOK'; this.$('tag-p1').textContent = CHAR_TAGS[c1] ?? CHAR_TAGS[0];
     this.$('name-p2').textContent = CHAR_NAMES[c2] ?? 'CABLE';
-    this.$('tag-p2').textContent = c2 === 2 ? 'FORGE // ICE-BLUE' : c2 === 3 ? 'GLITCH // MAGENTA' : (CHAR_TAGS[c2] ?? CHAR_TAGS[1]);
+    this.$('tag-p2').textContent = c2 === 2 ? 'Blue furnace' : c2 === 3 ? 'Magenta glass' : (CHAR_TAGS[c2] ?? CHAR_TAGS[1]);
     const p1 = this.$('hud-p1'), p2 = this.$('hud-p2');
     p1.classList.toggle('char2', c1 === 2);
     p2.classList.toggle('char2', c2 === 2);
@@ -694,7 +677,7 @@ export class UI {
   hideResult() { this.result.classList.add('hidden'); }
 
   /** Show the loading screen with a real play tip. Starts a fresh wipe-in; safe to call at boot and at match start. */
-  showLoader(tip: string, pct = 0, stage = 'LOADING ASSETS') {
+  showLoader(tip: string, pct = 0, stage = 'Loading assets') {
     const el = this.loaderEl; if (!el) return;
     window.clearTimeout(this.loaderTimer);
     el.classList.remove('done', 'gone');

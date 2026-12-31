@@ -53,7 +53,7 @@ const FRAG = /* glsl */`
     else if (k == 4 || k == 9) { float e = fbm(vec2(atan(vUv.y, vUv.x) * 2.6 + sd, r * 3.0 - age)); float w = mix(0.2, 0.035, age); float d = abs(r - 0.9 + w + (e - 0.5) * 0.1);
       a = smoothstep(w, w * 0.2, d) * smoothstep(age, age + 0.3, e + 0.25) * vCol.a; if (k == 9) { a *= 0.8; c *= uLight; } else add = 0.35; }
     else if (k == 5) { vec2 q = vUv * vec2(1.25, 0.95); float f = fbm(q * 2.1 + sd - vec2(0.0, uTime * 0.9 + age * 2.2)); float d = 1.0 - length(q * vec2(1.0, q.y > 0.0 ? 0.72 : 1.1)); float t = d * 1.15 + f * 0.95 - 0.55 - age * 0.95;
-      a = smoothstep(0.0, 0.16, t) * vCol.a; c = mix(vec3(0.5, 0.03, 0.0), vec3(2.4, 0.5, 0.04), smoothstep(0.0, 0.32, t)); c = mix(c, vec3(4.2, 2.2, 0.6), smoothstep(0.32, 0.75, t)); add = 0.55; }
+      a = smoothstep(0.0, 0.16, t) * vCol.a; c = mix(vec3(0.5, 0.03, 0.0), vec3(1.9, 0.4, 0.04), smoothstep(0.0, 0.32, t)); c = mix(c, vec3(2.9, 1.45, 0.42), smoothstep(0.32, 0.75, t)); add = 0.55; }
     else if (k == 6) { // living shadow: black, ragged, violet only where it tears
       float f = fbm(vUv * 2.4 + sd - vec2(0.0, age * 1.6)); float t = 1.0 - r + (f - 0.5) * 1.1 - age * 0.95; a = smoothstep(0.0, 0.07, t) * vCol.a; float rim = smoothstep(0.2, 0.02, t); c = mix(vec3(0.006, 0.004, 0.012), vCol.rgb, rim); add = rim * 0.55; }
     else if (k == 7) { vec2 q = abs(vUv); float d = q.x * 1.9 + q.y; a = step(d, 1.0) * vCol.a; float s = smoothstep(0.2, 0.9, sin(uTime * 14.0 + sd * 3.0 + vUv.y * 2.0)); c *= 0.35 + 2.0 * s; add = 0.5; }
@@ -124,7 +124,7 @@ export class VFX {
   reset() { this.ps.length = 0; this.trails.length = 0; this.chunks.length = 0; this.lights.length = 0; for (const d of this.decals) d.m.visible = false; this.shake = this.punch = 0; }
 
   // ------------------------------------------------------------------ primitives
-  private add(k: K, p: { x: number; y: number; z: number }, v: { x: number; y: number; z: number }, life: number, s0: number, s1: number, c: readonly number[], a = 1, o: Partial<P> = {}) {
+  add(k: K, p: { x: number; y: number; z: number }, v: { x: number; y: number; z: number }, life: number, s0: number, s1: number, c: readonly number[], a = 1, o: Partial<P> = {}) {
     if (this.ps.length >= (this.lite ? MAX * 0.55 : MAX)) this.ps.shift();
     this.ps.push({ k, x: p.x, y: p.y, z: p.z, vx: v.x, vy: v.y, vz: v.z, t: 0, life, s0, s1, rot: rnd(6.28), vr: sgn() * 0.8, r: c[0], g: c[1], b: c[2], a, drag: 2, grav: 0, len: 0, seed: Math.random(), delay: 0, ...o });
   }
@@ -206,7 +206,7 @@ export class VFX {
     else this.add(K.Glint, p, { x: sgn() * 0.5, y: rnd(0.2, 1), z: sgn() * 0.5 }, rnd(0.6, 1.2), rnd(0.02, 0.06), 0.01, INK[3][1], 1, { drag: 0.6, vr: sgn() * 6 });
   }
   flame(p: V, d: V, speed: number, size: number, n = 1) { for (let i = 0; i < n; i++) this.add(K.Fire, p, { x: d.x * speed + sgn() * speed * 0.14, y: d.y * speed + sgn() * speed * 0.1 + 0.4, z: d.z * speed + sgn() * speed * 0.14 }, rnd(0.3, 0.55), size * 0.3, size * rnd(0.8, 1.3), [1, 1, 1], 1, { drag: 2, vr: 0, rot: 0 }); }
-  shade(p: V, d: V, speed: number, size: number, n = 1) { for (let i = 0; i < n; i++) this.add(K.Shadow, p, { x: d.x * speed + sgn(), y: d.y * speed + sgn(), z: d.z * speed + sgn() }, rnd(0.3, 0.6), size * 0.45, size * rnd(0.8, 1.3), INK[0][1], 0.95, { drag: 3 }); }
+  shade(p: V, d: V, speed: number, size: number, n = 1, life = 1) { for (let i = 0; i < n; i++) this.add(K.Shadow, p, { x: d.x * speed + sgn(), y: d.y * speed + sgn(), z: d.z * speed + sgn() }, rnd(0.3, 0.6) * life, size * 0.45, size * rnd(0.8, 1.3), INK[0][1], 0.95, { drag: 3 }); }
   smoke(p: V, size: number, c: readonly number[] = [0.12, 0.115, 0.11], a = 0.5, up = 1.2) { this.add(K.Smoke, p, { x: sgn() * 0.3, y: up, z: sgn() * 0.3 }, rnd(1, 1.9), size * 0.5, size * 1.6, c, a, { drag: 0.8 }); }
 
   // ------------------------------------------------------------------ frame
