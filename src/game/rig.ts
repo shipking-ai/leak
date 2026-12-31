@@ -22,6 +22,8 @@ export const DIMS: Record<CharId, CharDims> = [
   { hipY: 0.97, torso: 0.58, neck: 0.11, headOff: 0.20, headR: 0.16, upperArm: 0.46, foreArm: 0.44, thigh: 0.49, shin: 0.49, shoulderZ: 0.275, hipZ: 0.145, shoulderDrop: 0.065, bodyR: 0.165 },
   // CIPHER: tall, lean levitating swordsman (long split coat tails, floating shard blades, glass halo)
   { hipY: 1.035, torso: 0.58, neck: 0.105, headOff: 0.20, headR: 0.152, upperArm: 0.47, foreArm: 0.46, thigh: 0.515, shin: 0.515, shoulderZ: 0.225, hipZ: 0.122, shoulderDrop: 0.06, bodyR: 0.14 },
+  // BLOOD KING: plate armour, wide shoulders
+  { hipY: 0.98, torso: 0.58, neck: 0.11, headOff: 0.21, headR: 0.165, upperArm: 0.46, foreArm: 0.44, thigh: 0.49, shin: 0.49, shoulderZ: 0.29, hipZ: 0.145, shoulderDrop: 0.065, bodyR: 0.17 },
 ];
 
 // 11 pose parameters + root vertical offset. Angles are absolute, measured from straight down, positive forward.
@@ -292,7 +294,7 @@ export function computeJointsFor(ctx: PoseCtx): Joints {
 }
 
 export interface RagConstraint { a: JointName; b: JointName; rest: number; stiff: number; }
-const ragCache: RagConstraint[][] = [[], [], [], []];
+const ragCache: RagConstraint[][] = Object.values(DIMS).map(() => []);
 export function ragConstraints(char: CharId): RagConstraint[] {
   const cached = ragCache[char];
   if (cached.length) return cached;

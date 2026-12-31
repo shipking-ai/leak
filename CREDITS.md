@@ -9,6 +9,7 @@ All third-party models, textures and animation clips shipped by LEAK are self-ho
 | `public/assets/chars/rook.glb` | **Modular Character Outfits – Fantasy** (Standard free version): `Female_Ranger` (`MI_Ranger` outfit, BaseColor / Normal / ORM) + **Universal Base Characters** (Standard): `Superhero_Female` head, eyes, brows and hair | Quaternius | CC0 1.0 | Outfit and base body merged onto one 65-joint skeleton, base body cropped to the head/eyes/brows, outfit textures recolored to a dark violet shadow palette, textures re-encoded as WebP |
 | `public/assets/chars/cable.glb` | Same two packs: `Male_Ranger` outfit + `Superhero_Male` head, eyes, brows, beard and hair | Quaternius | CC0 1.0 | Same merge/crop; outfit textures recolored to black / orange hi-vis with steel accents, WebP |
 | `public/assets/chars/blastforge.glb` | Same two packs: `Male_Ranger` outfit + `Superhero_Male` head, eyes, brows and hair | Quaternius | CC0 1.0 | Same merge/crop; outfit textures recolored to blackened iron and leather with bronze-orange accents, WebP |
+| `public/assets/chars/bloodking.glb` | Body and hands: **Universal Base Characters** (Standard). Armour, helm, horns, crown and cape are original, modelled in `scripts/blender/fighters_build.py` from the project owner's own character art | Quaternius (body) | CC0 1.0 (body) | Sculpted, baked and compressed |
 | `public/assets/anim/clips.glb` | **Universal Animation Library** and **Universal Animation Library 2** (Standard) | Quaternius | CC0 1.0 | 17 named clips retargeted/trimmed onto the same skeleton (`idle`, `idle_ready`, `walk`, `jog`, `run`, `dash`, `block`, `light1`, `light2`, `light3`, `heavy`, `hit`, `knockback`, `ko`, `getup`, `awaken`, `awaken_idle`) |
 
 The fighter identity gear (hard hat, goggles, storm pack, cable coil, hooded mask, scarf, horned
@@ -35,3 +36,12 @@ License files:
 - `public/assets/licenses/Quaternius-Modular-Character-Outfits-CC0.txt`
 - `public/assets/licenses/Quaternius-Universal-Animation-Library-CC0.txt`
 - `public/assets/licenses/Quaternius-Universal-Animation-Library-2-CC0.txt`
+
+## Battlegrounds roof, stages and interface
+
+- Rooftop props, surfaces and the sky and stage panoramas: Poly Haven (polyhaven.com), CC0.
+- Fighter animation clips: Mesh2Motion asset library, CC0.
+- Barlow Condensed typeface by Jeremy Tribby: SIL Open Font License 1.1 (via @fontsource/barlow-condensed).
+- Music: original, synthesised by scripts/music/make_beats.py. No samples or loops.
+- Garden roof planks and lawn (weathered_planks, leafy_grass): Poly Haven (polyhaven.com), CC0.
+- Downtown facades, cars, street lamps, planters and street furniture: Poly Haven (polyhaven.com), CC0.

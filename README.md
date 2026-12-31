@@ -6,6 +6,39 @@ A 3D fighting game with free roaming on a bright city plaza. Round 6 moved the s
 - Sites site ID: `ab3b0882-73a1-43dd-90ef-d1898899578a`
 - Preview: https://leak-zpmxpz-preview.freebuff.site
 
+## Battlegrounds
+
+The main mode is a free-for-all on a rooftop: you against up to seven bots, first to 15 knockouts or most when time runs out. Fighters have a four-hit string, a block with a late perfect block, a dash, a combo escape on a cooldown, four specials and an awakening with a finisher. Props break, red drums and gas bottles explode, and people can be thrown off.
+
+It rains on the roof, in the plaza and on the outdoor duel stages: streaks, splashes, puddle ripples, wet surfaces and distant lightning (`src/engine/rain.ts`). The title screen has a switch for it.
+
+The soundtrack is four original beats (`src/music.ts`): Roof 14 and Red Crown are rage, Static is jerk, Stay Down is plugg. Fights shuffle the first three; menus and the plaza play Stay Down. `python3 scripts/music/make_beats.py public/assets/music` rebuilds them and needs numpy, scipy and ffmpeg.
+
+The map is two rooftops. Roof 14 has the court, the plant deck and the stairhouse; the garden roof is one storey down across an alley.
+
+- **Walkway and crane:** a steel walkway joins the roofs. Every 30 seconds a horn sounds and a wrecking ball crosses it three times. The title screen has a switch to turn the crane off.
+- **Fans:** three extractor fans throw anyone who steps on them to a fixed spot, marked by the arrows.
+- **Walls:** a thrown body cracks a stretch of parapet; a second one, or one very hard throw, goes through it. Broken stretches stay broken for the match.
+- **Supplies:** medkits (40 health), batteries (half the awaken bar, or all specials back while awakened) and heavy gloves (35% more damage for 10 seconds, usually in the centre of a roof). They drop twice as often in the last minute.
+
+| Input | Action |
+| --- | --- |
+| WASD, mouse | Move, look |
+| Left click or J | Attack. Hold Space on hit four for an uppercut; hit four in the air slams down |
+| Right click or F | Block |
+| Q or Shift | Dash, or escape while being hit |
+| 1 to 4 | Specials |
+| G | Awaken, then the finisher |
+| Tab | Lock on |
+
+There are five fighters: ROOK, CABLE, BLASTFORGE, CIPHER and BLOOD KING. BLOOD KING drags people in on a chain (Tithe), raises a row of blood lances (Impale), headbutts them off his horns (Gore), leaps with an axe (Verdict) and finishes with Coronation; a quarter of the damage his specials do comes back to him as health.
+
+Touch and gamepad work too. Code lives in `src/bg/`: `sim.ts` is the rules (60 Hz, seeded, no graphics), `skills.ts` the moves, `map.ts` the layout, `choreo.ts` the animation keys, `view.ts` drawing and sound, `battle.ts` camera and controls, `hud.ts` the screen, `roof.ts` and `yard.ts` the 3D scene. This mode is offline; online play is still the one-on-one duel.
+
+`npm test` runs the rule tests for both modes.
+
+Fighters are built by `scripts/blender/fighters_build.py`. The older per-character meshes, the immediate-mode particle code and the unused canvas renderer have been removed, so sections below that mention them describe earlier versions.
+
 ## Play
 
 Open the live URL on a laptop or a phone. Click/tap **VS AI**, **ROAM**, **LOCAL 2P** or **ONLINE 1V1**. VS AI, Local 2P and Roam open a character select panel where P1 and P2 pick ROOK, CABLE, BLASTFORGE or CIPHER (Roam shows the next opponent automatically). Online has its own fighter picker before opening or joining a room.
@@ -13,6 +46,7 @@ Open the live URL on a laptop or a phone. Click/tap **VS AI**, **ROAM**, **LOCAL
 ### Roam mode
 - `W` `A` `S` `D` or arrow keys walk, `Shift` sprints.
 - Drag with mouse or finger to orbit the free-look third-person camera; mouse wheel or pinch to zoom.
+- **Walk the plaza** opens a 150 m downtown district: a plaza, streets, alleys and twelve blocks of solid buildings. The layout and collision live in `src/game/cityMap.ts`, the 3D scene in `src/game/city.ts`, and `scripts/citytest.ts` checks that nobody can walk through a wall or off the map.
 - Walk into the glowing ring in the plaza, press `F` / `Enter`, or tap **FIGHT NOW** to start a match against the AI.
 - `Esc` or **MENU** returns to the title screen.
 

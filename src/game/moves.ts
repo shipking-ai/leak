@@ -1,5 +1,7 @@
-export type MoveId = 'light1' | 'light2' | 'light3' | 'heavy';
-export type CharId = 0 | 1 | 2 | 3;
+// launcher (block + heavy): anti-air riser. throw (block + light, close): beats blocking. air: jump-in strike.
+export type MoveId = 'light1' | 'light2' | 'light3' | 'heavy' | 'launcher' | 'throw' | 'air';
+type CoreMove = 'light1' | 'light2' | 'light3' | 'heavy';
+export type CharId = 0 | 1 | 2 | 3 | 4;
 
 export interface MoveDef {
   id: MoveId;
@@ -28,8 +30,8 @@ const move = (
 // Index 0 = ROOK (fast, sharp, tendril launcher), index 1 = CABLE (heavy, slow, slam),
 // index 2 = BLASTFORGE (medium speed, medium-heavy damage, fire control, slow dash recovery),
 // index 3 = CIPHER (fastest movement, lowest HP/damage, longest combos, Rewrite Step teleport).
-// ROOK, CABLE and BLASTFORGE entries are unchanged.
-export const MOVES: Record<CharId, Record<MoveId, MoveDef>> = {
+// index 4 = BLOOD KING (armoured executioner: long reach, hits like a door, slow to start).
+const CORE_MOVES: Record<CharId, Record<CoreMove, MoveDef>> = {
   0: {
     light1: move('light1', 10, 3, 9, 5, 1.95, 14, 1.1, false, 0, 0, false, 1.3, 0.032),
     light2: move('light2', 12, 3, 10, 6, 2.05, 16, 1.5, false, 0, 0, false, 1.45, 0.045),
@@ -57,21 +59,44 @@ export const MOVES: Record<CharId, Record<MoveId, MoveDef>> = {
     // Rewrite Step: 12-tick glitch telegraph, teleports behind at tick 11, long recovery, big block lock.
     heavy: move('heavy', 12, 4, 34, 13, 2.35, 26, 3.6, false, 0, 0, true, 1.75, 0.015),
   },
+  4: {
+    light1: move('light1', 12, 4, 12, 7, 2.05, 16, 1.3, false, 0, 0, false, 1.35, 0.028),
+    light2: move('light2', 14, 4, 13, 8, 2.15, 19, 1.7, false, 0, 0, false, 1.5, 0.042),
+    light3: move('light3', 18, 5, 21, 13, 2.45, 26, 7.0, false, 5.8, 0, false, 1.85, 0.056),
+    heavy: move('heavy', 38, 6, 33, 24, 3.2, 35, 6.0, true, 5.4, 8.6, true, 2.5, 0.022),
+  },
 };
 
-export const CHAIN: Record<MoveId, MoveId | null> = { light1: 'light2', light2: 'light3', light3: null, heavy: null };
+// Universal moves, tuned per fighter: [startup, recovery, damage] for ROOK, CABLE, BLASTFORGE, CIPHER, BLOOD KING.
+const LAUNCHER: [number, number, number][] = [[10, 24, 9], [13, 28, 13], [13, 28, 12], [10, 24, 8], [13, 28, 13]];
+const THROW: [number, number, number][] = [[6, 26, 11], [7, 28, 15], [7, 28, 14], [6, 26, 10], [7, 28, 15]];
+const AIR: [number, number, number][] = [[6, 10, 7], [8, 12, 10], [8, 12, 9], [6, 10, 6], [8, 12, 10]];
+const universal = (c: CharId): Record<'launcher' | 'throw' | 'air', MoveDef> => ({
+  launcher: move('launcher', LAUNCHER[c][0], 4, LAUNCHER[c][1], LAUNCHER[c][2], 1.95, 30, 2.0, true, 2.2, 10.2, false, 1.2, 0.034),
+  throw: move('throw', THROW[c][0], 3, THROW[c][1], THROW[c][2], 1.42, 30, 5.0, true, 7.4, 5.2, false, 0.9, 0.03),
+  air: move('air', AIR[c][0], 9, AIR[c][1], AIR[c][2], 1.95, 22, 2.6, false, 0, 0, false, 1.2, 0),
+});
+export const MOVES: Record<CharId, Record<MoveId, MoveDef>> = {
+  0: { ...CORE_MOVES[0], ...universal(0) }, 1: { ...CORE_MOVES[1], ...universal(1) },
+  2: { ...CORE_MOVES[2], ...universal(2) }, 3: { ...CORE_MOVES[3], ...universal(3) }, 4: { ...CORE_MOVES[4], ...universal(4) },
+};
+
+export const CHAIN: Record<MoveId, MoveId | null> = { light1: 'light2', light2: 'light3', light3: null, heavy: null, launcher: null, throw: null, air: null };
+export const THROW_RANGE = 1.6;
 export const moveTotal = (m: MoveDef) => m.startup + m.active + m.recovery;
-export const CHAR_NAMES = ['ROOK', 'CABLE', 'BLASTFORGE', 'CIPHER'] as const;
-export const CHAR_TAGS = ['SHADOW // VIOLET', 'STORM // WHITE-BLUE', 'FORGE // MOLTEN', 'GLITCH // GREEN'] as const;
+export const CHAR_NAMES = ['ROOK', 'CABLE', 'BLASTFORGE', 'CIPHER', 'BLOOD KING'] as const;
+export const CHAR_TAGS = ['Shadow', 'Storm', 'Furnace', 'Broken glass', 'Iron and blood'] as const;
 export const CHAR_STATS: { power: number; speed: number; reach: number; weight: number }[] = [
   { power: 62, speed: 92, reach: 86, weight: 40 },
   { power: 96, speed: 52, reach: 58, weight: 88 },
   { power: 86, speed: 44, reach: 62, weight: 90 },
   { power: 42, speed: 100, reach: 70, weight: 36 },
+  { power: 92, speed: 48, reach: 78, weight: 84 },
 ];
 export const CHAR_DESCS = [
-  'Fast light chains, a dash and a long-range tendril heavy. His Awakening fills the arena with violet shadow.',
-  'Slow, heavy hits and a leaping ground slam. His Awakening adds white-blue lightning.',
-  'Molten slam leaves a burning patch. Perfect parry is Core Flare. His Awakening, Core Removed, lasts 8 seconds and drains his HP.',
-  'Fastest movement and a three-hit shard chain. Rewrite Step teleports behind the opponent. Null Pointer swaps places on a perfect parry. Shattered Code echoes light hits.',
+  'Runaway with something living in his shadow. Quick hands, long reach, drags people across the floor.',
+  'Line worker who took the storm home. Slow, close and heavy. Loves a suplex.',
+  'A furnace that walked out of the foundry. Fire at range, and nobody holds the middle better.',
+  'Somebody broke, and the pieces kept moving. Teleports, counters, and cuts you from behind.',
+  'A king who never took the helm off. Drags you in on a chain, and every special feeds him.',
 ];
