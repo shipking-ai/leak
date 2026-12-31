@@ -13,7 +13,8 @@ export const EMOTES: { id: EmoteId; label: string; dur: number }[] = [
 export const EMOTE_DUR: Record<EmoteId, number> = { wave: 2.4, taunt: 2.2, sit: 5.0, cheer: 2.8 };
 export function isEmote(v: unknown): v is EmoteId { return v === 'wave' || v === 'taunt' || v === 'sit' || v === 'cheer'; }
 
-export const ROAM = { minX: -14.7, maxX: 14.7, minZ: -6.0, maxZ: 16.2 };
+import { open, slide } from './game/cityMap';
+export const ROAM = { minX: -20, maxX: 20, minZ: -17, maxZ: 17 };
 /** How close another fighter must be before an attack (or confirm) starts a duel. */
 export const CHALLENGE_RANGE = 2.9;
 /** Extra distance an online challenge is allowed to cover (server-side lag tolerance). */
@@ -85,14 +86,15 @@ export class Lobby {
   private makeAi(meChar: CharId): LobbyActor {
     // cycle through the full roster so every fighter type shows up, and alternate the mirror palettes
     // (Blastforge molten / ice-blue, Cipher green / magenta)
-    const order: CharId[] = [0, 1, 2, 3].map((k) => ((meChar + 1 + k) % 4) as CharId);
+    const order: CharId[] = [0, 1, 2, 3, 4].map((k) => ((meChar + 4 + k) % 5) as CharId);
     const idx = this.roster++;
-    const char = order[idx % 4];
-    const side: 0 | 1 = (char === 2 || char === 3) && Math.floor(idx / 4) % 2 === 1 ? 1 : 0;
+    const char = order[idx % 5];
+    const side: 0 | 1 = char >= 2 && Math.floor(idx / 5) % 2 === 1 ? 1 : 0;
     const sp = SPAWNS[idx % SPAWNS.length];
     let x = clamp(sp[0] + (this.rng() - 0.5) * 1.6, ROAM.minX + 0.8, ROAM.maxX - 0.8);
     if (Math.hypot(x - 0, sp[1] - 10.6) < 2.6) x += x >= 0 ? 2.6 : -2.6;
-    const z = clamp(sp[1] + (this.rng() - 0.5) * 1.2, ROAM.minZ + 0.8, ROAM.maxZ - 0.8);
+    let z = clamp(sp[1] + (this.rng() - 0.5) * 1.2, ROAM.minZ + 0.8, ROAM.maxZ - 0.8);
+    [x, z] = slide(x, z);
     const a: LobbyActor = {
       id: 'ai:' + idx, name: this.makeName(), char, side, online: false,
       x, z, yaw: Math.atan2(-x, 6 - z), speed: 0,
@@ -186,20 +188,24 @@ export class Lobby {
   private pickTarget(a: LobbyActor, o: LobbyStepOpts) {
     let bx = a.x, bz = a.z, bestScore = -1e9;
     for (let i = 0; i < 7; i++) {
-      const x = ROAM.minX + 1.2 + this.rng() * (ROAM.maxX - ROAM.minX - 2.4);
-      const z = ROAM.minZ + 1.4 + this.rng() * (ROAM.maxZ - ROAM.minZ - 2.4);
+      const t = this.rng() * 6.283, far = 3 + this.rng() * 15, x = a.x + Math.cos(t) * far, z = a.z + Math.sin(t) * far;
+      if (!open(a.x, a.z, x, z)) continue;
       const dSelf = Math.hypot(x - a.x, z - a.z);
       const dPlayer = Math.hypot(x - o.playerX, z - o.playerZ);
       const dAvoid = o.avoid ? Math.hypot(x - o.avoid.x, z - o.avoid.z) - o.avoid.r : 9;
-      let score = Math.min(dSelf, 9) * 0.6;
+      let score = Math.min(dSelf, 14) * 0.4 - Math.max(0, dPlayer - 16) * 0.35;
       if (dSelf < 2.5) score -= 6;
       if (dPlayer < 2.2) score -= 8;
       if (dAvoid < 1.6) score -= 12;
-      if (x > -4 && x < 4 && z > 3 && z < 9) score += 2.2; // hang around the plaza centre where the action is
       score += this.rng() * 2;
       if (score > bestScore) { bestScore = score; bx = x; bz = z; }
     }
     a.tx = bx; a.tz = bz; a.mode = 'walk'; a.cruise = 1.6 + this.rng() * 1.35;
+  }
+
+  /** Bystanders step back to the edge of the court when a duel starts, out of the camera's way. */
+  clearCourt(except: string | null) {
+    for (const a of this.actors) { if (a.online || a.id === except) continue; const d = Math.hypot(a.x, a.z); if (d >= 10.6) continue; const t = d > 0.1 ? Math.atan2(a.z, a.x) : this.rng() * 6.28; [a.x, a.z] = slide(Math.cos(t) * 11, Math.sin(t) * 11); a.dx = a.x; a.dz = a.z; a.yaw = a.yawT = Math.atan2(-a.x, -a.z); a.mode = 'idle'; a.wait = 3 + this.rng() * 6; a.vx = a.vz = 0; }
   }
 
   step(dt: number, o: LobbyStepOpts) {
@@ -226,8 +232,7 @@ export class Lobby {
       if (a.emote) {
         a.emoteT += step;
         a.vx *= Math.exp(-step * 10); a.vz *= Math.exp(-step * 10);
-        a.x = clamp(a.x + a.vx * step, ROAM.minX + 0.3, ROAM.maxX - 0.3);
-        a.z = clamp(a.z + a.vz * step, ROAM.minZ + 0.4, ROAM.maxZ - 0.4);
+        [a.x, a.z] = slide(a.x + a.vx * step, a.z + a.vz * step);
         if (a.emoteT >= EMOTE_DUR[a.emote]) {
           a.emote = null; a.emoteT = 0; a.wait = 0.6 + this.rng() * 1.6;
           a.mode = this.rng() < 0.5 ? 'look' : 'idle'; a.lookT = 0.3 + this.rng();
@@ -261,8 +266,7 @@ export class Lobby {
           if (ml > cap) { mx *= cap / ml; mz *= cap / ml; }
           const k = 1 - Math.exp(-step * 5);
           a.vx += (mx - a.vx) * k; a.vz += (mz - a.vz) * k;
-          a.x = clamp(a.x + a.vx * step, ROAM.minX + 0.3, ROAM.maxX - 0.3);
-          a.z = clamp(a.z + a.vz * step, ROAM.minZ + 0.4, ROAM.maxZ - 0.4);
+          [a.x, a.z] = slide(a.x + a.vx * step, a.z + a.vz * step);
           a.speed = Math.hypot(a.vx, a.vz);
           if (a.speed > 0.25) a.yawT = Math.atan2(a.vx, a.vz);
           if (td < 0.5) {
@@ -274,8 +278,7 @@ export class Lobby {
         } else {
           // idle / look around
           a.vx *= Math.exp(-step * 9); a.vz *= Math.exp(-step * 9);
-          a.x = clamp(a.x + a.vx * step, ROAM.minX + 0.3, ROAM.maxX - 0.3);
-          a.z = clamp(a.z + a.vz * step, ROAM.minZ + 0.4, ROAM.maxZ - 0.4);
+          [a.x, a.z] = slide(a.x + a.vx * step, a.z + a.vz * step);
           a.speed = Math.hypot(a.vx, a.vz);
           a.wait -= step; a.lookT -= step;
           if (dp < 2.7 && !o.avoid) {

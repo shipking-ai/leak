@@ -124,7 +124,7 @@ function lobbyLocalSnapshot(): LobbyInfo {
     const opp = lobPlayers.find((p) => p.id === oppId);
     duel = {
       mine, ended: d.sim.phase === 'matchOver', youAre, oppId,
-      oppName: opp?.name ?? 'RIVAL', oppChar: d.sim.f[1 - youAre].char,
+      oppName: opp?.name ?? 'Rival', oppChar: d.sim.f[1 - youAre].char,
       youChar: d.sim.f[youAre].char, youSideChar: d.sim.f[youAre].char,
     };
   }
@@ -160,7 +160,7 @@ function applyLobbySnapshot(snap: LobbySnap) {
     ld = {
       side, latest: null, pred: null, predAcc: 0, snapDirty: false, lastSeq: 0,
       localHeld: 0, localPress: 0, sendPress: 0, pendingPress: 0, hist: new Map(),
-      oppId, oppName: opp?.name ?? 'RIVAL', oppChar: next.sim.f[1 - side].char, youChar: next.sim.f[side].char,
+      oppId, oppName: opp?.name ?? 'Rival', oppChar: next.sim.f[1 - side].char, youChar: next.sim.f[side].char,
       ended: false, reported: false, events: [], sent: 0, sentCount: 0,
     };
   }
@@ -219,7 +219,7 @@ async function lobbyTick(g: number): Promise<void> {
       lobFails++;
       if (authLost || lobFails >= 8) {
         lobOffline = true; lobStatus = 'OFFLINE'; lobFails = 0;
-        deps?.ui.toast('LOBBY: ' + lastErr.toUpperCase(), 'breaker', 1800);
+        deps?.ui.toast('Lobby: ' + lastErr.toUpperCase(), 'breaker', 1800);
         return;
       }
       delay = Math.min(900, 140 + lobFails * 110);
@@ -230,7 +230,7 @@ async function lobbyTick(g: number): Promise<void> {
     lobFails++;
     if (lobFails >= 8) {
       lobOffline = true; lobStatus = 'OFFLINE';
-      deps?.ui.toast('LOBBY: CONNECTION LOST', 'breaker', 1800);
+      deps?.ui.toast('Lobby: connection lost', 'breaker', 1800);
       return;
     }
     delay = Math.min(900, 120 + lobFails * 110);
@@ -370,7 +370,7 @@ function consume(data: SnapRes) {
 }
 
 function updateWaitingStatus() {
-  deps?.ui.setOnlineStatus(room ? 'ROOM OPEN · SHARE THE CODE' : 'CONNECTING…', room ? 'ok' : '', room ? room.code : undefined);
+  deps?.ui.setOnlineStatus(room ? 'Room open, share the code' : 'Connecting…', room ? 'ok' : '', room ? room.code : undefined);
 }
 
 async function pollOnce(g: number): Promise<void> {
@@ -386,7 +386,7 @@ async function pollOnce(g: number): Promise<void> {
     if (g !== gen) return;
     if (!data.ok) {
       deps?.ui.setOnlineStatus(data.error || 'Connection lost.', 'err');
-      deps?.ui.toast('ONLINE: ' + (data.error || 'CONNECTION LOST'), 'breaker', 1600);
+      deps?.ui.toast('Online: ' + (data.error || 'Connection lost'), 'breaker', 1600);
       if (!inMatch) resetPanel(g);
       return;
     }
@@ -423,7 +423,7 @@ function beginMatch(g: number) {
   deps?.ui.closeOnlinePanel();
   deps?.onEnterMatch();
   const myChar = latest ? latest.f[room.side].char : room.side;
-      deps?.ui.toast(`ONLINE · YOU ARE ${CHAR_NAMES[myChar] ?? 'ROOK'}`, 'breaker', 1400);
+      deps?.ui.toast(`Online, you are ${CHAR_NAMES[myChar] ?? 'ROOK'}`, 'breaker', 1400);
   if (g === gen) schedulePoll(g, 80);
 }
 
@@ -431,7 +431,7 @@ async function apiCreate(char = 0) {
   if (lobSess) lobbyLeaveSession();
   resetState();
   const g = gen;
-  deps?.ui.setOnlineStatus('OPENING ROOM…', '');
+  deps?.ui.setOnlineStatus('Opening room…', '');
   try {
     const data = await postJson('/api/rooms/create', { char });
     if (g !== gen) return;
@@ -450,7 +450,7 @@ async function apiJoin(code: string, char = 1) {
   if (lobSess) lobbyLeaveSession();
   resetState();
   const g = gen;
-  deps?.ui.setOnlineStatus(`JOINING ${code}…`, '');
+  deps?.ui.setOnlineStatus(`Joining ${code}…`, '');
   try {
     const data = await postJson('/api/rooms/join', { code, char });
     if (g !== gen) return;

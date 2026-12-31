@@ -7,6 +7,8 @@
  * game code: audio.registerSample('hit_heavy', '/sounds/hit_heavy.webm').
  */
 
+import { Music } from './music';
+
 export type SoundEvent =
   | 'hit_light'
   | 'hit_medium'
@@ -34,12 +36,16 @@ export type SoundEvent =
   | 'cipher_rewrite'
   | 'cipher_echo'
   | 'cipher_dive'
-  | 'cipher_slash';
+  | 'cipher_slash'
+  | 'horn'
+  | 'fan'
+  | 'rubble'
+  | 'pickup';
 
 export interface PlayOptions {
   power?: number;
   pan?: number;
-  char?: 'rook' | 'cable' | 'blastforge' | 'cipher';
+  char?: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking';
 }
 
 type AnyAudioContext = AudioContext;
@@ -76,6 +82,10 @@ const REVERB: Record<SoundEvent, ReverbSetting> = {
   cipher_echo: { wet: 0.36, tail: 0.45 },
   cipher_dive: { wet: 0.26, tail: 0.35 },
   cipher_slash: { wet: 0.16, tail: 0.2 },
+  horn: { wet: 0.5, tail: 1.2 },
+  fan: { wet: 0.2, tail: 0.3 },
+  rubble: { wet: 0.4, tail: 0.8 },
+  pickup: { wet: 0.2, tail: 0.3 },
 };
 
 interface SampleEntry {
@@ -174,6 +184,7 @@ export class AudioEngine {
         if (!this.graphReady) this.buildGraph();
         this.startIntensityLayer();
         if (this.wantAmbience) this.startAmbience();
+        if (this.dryBus) this.music.attach(this.ctx, this.dryBus);
         void this.loadPendingSamples();
       }
     } catch {
@@ -815,6 +826,27 @@ export class AudioEngine {
         this.crackle(v, t + 0.1, 0.2, 6, 0.12 * amp);
         break;
       }
+      case 'horn': {
+        // two blasts of a site air horn: a detuned reed pair, no melody
+        const v = this.openVoice(1.7, event, opts); if (!v) return;
+        for (const at of [0, 0.78]) { for (const f of [233, 294, 296.5]) this.tone(v, t + at, 'sawtooth', f * 0.97, f, 0.62, { gain: 0.11 * amp, attack: 0.03 }); this.noise(v, t + at, 0.6, { type: 'bandpass', f0: 900, f1: 800, q: 1.2, gain: 0.05 * amp, attack: 0.03 }); }
+        break;
+      }
+      case 'fan': {
+        const v = this.openVoice(0.8, event, opts); if (!v) return;
+        this.noise(v, t, 0.7, { type: 'bandpass', f0: 300, f1: 1900, q: 0.8, gain: 0.55 * amp, attack: 0.03 }); this.tone(v, t, 'triangle', 90, 260, 0.45, { gain: 0.2 * amp, attack: 0.01 }); this.noise(v, t, 0.12, { type: 'lowpass', f0: 260, f1: 90, gain: 0.5 * amp });
+        break;
+      }
+      case 'rubble': {
+        const v = this.openVoice(1.5, event, opts); if (!v) return;
+        this.tone(v, t, 'sine', 88, 32, 0.45, { gain: 0.7 * amp }); this.noise(v, t, 0.5, { type: 'lowpass', f0: 1500, f1: 160, gain: 0.7 * amp }); for (let i = 0; i < 9; i++) { const at = t + 0.08 + Math.random() * 0.85; this.noise(v, at, 0.07 + Math.random() * 0.06, { type: 'bandpass', f0: 500 + Math.random() * 1500, f1: 260, q: 2, gain: (0.34 - (at - t) * 0.25) * amp }); }
+        break;
+      }
+      case 'pickup': {
+        const v = this.openVoice(0.4, event, opts); if (!v) return;
+        this.noise(v, t, 0.05, { type: 'highpass', f0: 2400, gain: 0.2 * amp }); this.tone(v, t, 'triangle', 392, 392, 0.12, { gain: 0.2 * amp }); this.tone(v, t + 0.07, 'triangle', 587, 587, 0.22, { gain: 0.22 * amp });
+        break;
+      }
       case 'cipher_slash': {
         // Rewrite Step release / light chain cut: fast glass whoosh.
         const v = this.openVoice(0.34, event, opts);
@@ -839,7 +871,7 @@ export class AudioEngine {
   }
 
   /** Rook hits are darker and tighter; Cable hits are snappier with live sparks. */
-  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | 'cipher' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
+  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
     if (char === 'rook') {
       const mul = size === 'light' ? 0.4 : size === 'medium' ? 0.7 : 1;
       this.tone(v, t, 'triangle', 76, 46, 0.24 * mul + 0.08, { gain: 0.2 * amp * mul, attack: 0.01 });
@@ -855,6 +887,12 @@ export class AudioEngine {
       this.noise(v, t + 0.003, 0.16, { type: 'bandpass', f0: 720, f1: 240, q: 0.9, gain: 0.24 * amp * mul, attack: 0.01 });
       const count = size === 'light' ? 2 : size === 'medium' ? 4 : 7;
       this.crackle(v, t + 0.01, size === 'light' ? 0.06 : 0.12, count, 0.11 * amp);
+    } else if (char === 'bloodking') {
+      // Mailed fist: a low thud, plate ringing off it, something wet underneath.
+      const mul = size === 'light' ? 0.45 : size === 'medium' ? 0.75 : 1;
+      this.tone(v, t, 'sine', 84, 36, 0.26 * mul + 0.08, { gain: 0.28 * amp * mul, attack: 0.006 });
+      this.noise(v, t + 0.012, 0.13, { type: 'lowpass', f0: 1500, f1: 260, q: 3.2, gain: 0.2 * amp * mul, attack: 0.012 });
+      this.metalRing(v, t, [610, 1130], 0.1 + 0.1 * mul, 0.035 * amp * mul);
     } else if (char === 'cipher') {
       // Glassy crack and a short digital chirp so CIPHER hits read sharp and synthetic.
       const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;
@@ -929,9 +967,16 @@ export class AudioEngine {
     if (ctx && this.intensityGain) {
       const t = ctx.currentTime;
       this.intensityGain.gain.cancelScheduledValues(t);
-      this.intensityGain.gain.setTargetAtTime(this.intensity * 0.075, t, 0.25);
+      this.intensityGain.gain.setTargetAtTime(this.music.playing ? 0 : this.intensity * 0.075, t, 0.25);
     }
   }
+
+  // ----------------------------------------------------------------------- music
+
+  readonly music = new Music();
+  private rainLevel = 1; private rainNode: GainNode | null = null;
+  /** Match the rain you hear to the rain you see. */
+  setRain(level: number): void { if (level === this.rainLevel) return; this.rainLevel = level; if (this.ctx && this.rainNode) this.rainNode.gain.setTargetAtTime(level * 0.7, this.ctx.currentTime, 0.6); }
 
   private makeRainBuffer(seconds: number): AudioBuffer {
     const ctx = this.ctx!;
@@ -1001,7 +1046,8 @@ export class AudioEngine {
       lp.frequency.value = 5600;
       lp.Q.value = 0.4;
       const rainGain = ctx.createGain();
-      rainGain.gain.value = 0.55;
+      rainGain.gain.value = this.rainLevel * 0.7;
+      this.rainNode = rainGain;
 
       // Slow stereo sway for the rain bed.
       const sway = ctx.createOscillator();

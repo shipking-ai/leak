@@ -2,13 +2,16 @@
 import { CHAIN, MOVES } from './moves';
 import { IN_AWAKEN, IN_BLOCK, IN_BREAK, IN_DASH, IN_HEAVY, IN_JUMP, IN_LEFT, IN_LIGHT, IN_RIGHT, MatchState } from '../sim';
 
-interface AIParams { block: number; parry: number; chain: number; aggro: number; special: number; breaker: number; dash: number; }
+interface AIParams { block: number; parry: number; chain: number; aggro: number; special: number; breaker: number; dash: number; grab: number; antiAir: number; jump: number; }
 
 const LEVELS: AIParams[] = [
-  { block: 0.022, parry: 0.004, chain: 0.07, aggro: 0.065, special: 0.06, breaker: 0.16, dash: 0.012 },
-  { block: 0.042, parry: 0.013, chain: 0.13, aggro: 0.11, special: 0.09, breaker: 0.34, dash: 0.025 },
-  { block: 0.065, parry: 0.024, chain: 0.22, aggro: 0.16, special: 0.13, breaker: 0.6, dash: 0.04 },
+  { block: 0.022, parry: 0.004, chain: 0.07, aggro: 0.065, special: 0.06, breaker: 0.16, dash: 0.012, grab: 0.012, antiAir: 0.02, jump: 0.002 },
+  { block: 0.042, parry: 0.013, chain: 0.13, aggro: 0.11, special: 0.09, breaker: 0.34, dash: 0.025, grab: 0.035, antiAir: 0.07, jump: 0.004 },
+  { block: 0.065, parry: 0.024, chain: 0.22, aggro: 0.16, special: 0.13, breaker: 0.6, dash: 0.04, grab: 0.07, antiAir: 0.16, jump: 0.006 },
+  // Arcade boss: reads faster, punishes harder.
+  { block: 0.11, parry: 0.045, chain: 0.4, aggro: 0.24, special: 0.17, breaker: 0.9, dash: 0.055, grab: 0.11, antiAir: 0.26, jump: 0.008 },
 ];
+export const AI_LEVELS = LEVELS.length;
 
 export class AIController {
   params: AIParams;
@@ -80,6 +83,16 @@ export class AIController {
       const mv = MOVES[me.char][me.attack];
       if (CHAIN[me.attack] && !me.chainQueued && me.attackTicks >= mv.startup - 1 && me.hitDone && Math.random() < p.chain) return IN_LIGHT;
       return 0;
+    }
+
+    if ((me.state === 'idle' || me.state === 'block') && me.y <= 0.001) {
+      // Command moves: grab a turtling opponent, swat jump-ins out of the air.
+      if (opp.state === 'block' && dist <= 1.5 && Math.random() < p.grab) return IN_BLOCK | IN_LIGHT;
+      if (opp.y > 0.7 && opp.vy < 2 && dist <= 2.1 && !opp.rag && Math.random() < p.antiAir) return IN_BLOCK | IN_HEAVY;
+      if (me.char !== 3 && opp.state === 'idle' && dist > 2.4 && dist < 4.6 && Math.random() < p.jump) return dir | IN_JUMP;
+    } else if (me.char !== 3 && me.state === 'idle' && me.y > 0.5) {
+      if (me.vy < 1 && dist <= 2.2 && Math.random() < 0.2) return dir | IN_LIGHT;
+      return dir;
     }
 
     if (me.state === 'idle' || me.state === 'block') {

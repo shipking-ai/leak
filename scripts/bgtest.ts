@@ -1,0 +1,46 @@
+// Headless checks for the Battlegrounds rules. Exits non-zero on failure.
+import { alive, BF, createWorld, EVADE_CD, Ev, idle, Inp, stepWorld, World } from '../src/bg/sim';
+import { CRANE, LOW, PADS, SOLIDS } from '../src/bg/map';
+import { craneAt, floorAt } from '../src/bg/sim';
+import { KITS } from '../src/bg/skills';
+import type { CharId } from '../src/game/moves';
+let bad = 0; const ok = (n: string, c: boolean, x: unknown = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${n}${c ? '' : ' ' + JSON.stringify(x)}`); if (!c) bad++; };
+const duel = (a: CharId, b: CharId, gap = 1.3): World => { const w = createWorld([{ char: a, name: 'a', bot: false }, { char: b, name: 'b', bot: false }], 7, { training: true }); Object.assign(w.f[0], { x: 0, z: 0, yaw: 0, inv: 0 }); Object.assign(w.f[1], { x: 0, z: gap, yaw: Math.PI, inv: 0 }); return w; };
+const run = (w: World, n: number, p: (t: number, f: BF) => Partial<Inp> = () => ({}), q: (t: number, f: BF) => Partial<Inp> = () => ({})) => { const e: Ev[] = []; for (let t = 0; t < n; t++) e.push(...stepWorld(w, [{ ...idle(0), ...p(t, w.f[0]) }, { ...idle(Math.PI), ...q(t, w.f[1]) }])); return e; };
+const hits = (e: Ev[]) => e.filter((x) => x.k === 'hit').length;
+
+for (const c of [0, 1, 2, 3, 4] as CharId[]) {
+  const n = ['ROOK', 'CABLE', 'BLASTFORGE', 'CIPHER', 'BLOOD KING'][c];
+  let w = duel(c, 0), e = run(w, 150, () => ({ atk: true })); ok(`${n} string lands four hits and ends in a knockback`, hits(e) >= 4 && w.f[1].z > 4, { h: hits(e), z: w.f[1].z });
+  w = duel(c, 0); let top = 0; run(w, 150, (t) => ({ atk: true, jumpHeld: true }), () => { top = Math.max(top, w.f[1].y); return {}; }); ok(`${n} held jump turns the finisher into an uppercut`, top > 1.8, top);
+  for (const s of [1, 2, 3, 4] as const) { const sk = KITS[c].skills[s - 1]; if (sk.counter) continue; w = duel(c, 0, sk.range > 5 ? 3.6 : 1.4); const hp = w.f[1].hp; run(w, 220, (t) => ({ skill: t === 0 ? s : 0 })); ok(`${n} ${sk.name} connects`, w.f[1].hp < hp - 3, w.f[1].hp); ok(`${n} ${sk.name} hands control back`, w.f[0].st === 'free', w.f[0].st); ok(`${n} ${sk.name} goes on cooldown`, w.f[0].cds[s - 1] > 0); }
+  w = duel(c, 0, 3.2); w.f[0].meter = 100; const hp = w.f[1].hp; run(w, 330, (t) => ({ skill: t === 0 || t === 90 ? 5 : 0 })); ok(`${n} awakens, then lands ${KITS[c].super.name}`, w.f[1].hp < hp - 15 && w.f[0].ult <= 0, { hp: w.f[1].hp, u: w.f[0].ult });
+}
+let w = duel(3, 0), e = run(w, 120, (t) => ({ skill: t === 0 ? 3 : 0 }), (t) => ({ atk: t === 6 })); ok('CIPHER Still Water answers an attack', e.some((x) => x.k === 'counter') && w.f[1].hp < 100, w.f[1].hp);
+w = duel(4, 0, 3.6); w.f[0].hp = 40; run(w, 120, (t) => ({ skill: t === 0 ? 4 : 0 })); ok('BLOOD KING specials feed him', w.f[0].hp > 45, w.f[0].hp);
+w = duel(4, 0, 6); run(w, 40, (t) => ({ skill: t === 0 ? 1 : 0 })); ok('BLOOD KING Tithe drags its victim in', w.f[1].z < 3, w.f[1].z);
+w = duel(0, 1); e = run(w, 60, (t) => ({ atk: t === 14 }), () => ({ block: true })); ok('guard stops a jab', e.some((x) => x.k === 'block') && w.f[1].hp === KITS[1].hp);
+w = duel(0, 1); e = run(w, 30, (t) => ({ atk: t === 0 }), (t) => ({ block: t >= 5 })); ok('late guard is a perfect block and staggers the attacker', e.some((x) => x.k === 'perfect') && w.f[0].st === 'stun', w.f[0].st);
+w = duel(0, 1); w.f[1].yaw = 0; e = run(w, 60, (t) => ({ atk: t === 14 }), (t, f) => { f.yaw = 0; return { block: true, aim: 0 }; }); ok('guard does not cover the back', w.f[1].hp < KITS[1].hp || e.some((x) => x.k === 'hit'), w.f[1].hp);
+w = duel(0, 1); e = run(w, 40, () => ({ atk: true }), (t, f) => ({ dash: f.st === 'stun' && f.t > 3 })); ok('evade breaks a string once', e.filter((x) => x.k === 'evade').length === 1 && w.f[1].evade > EVADE_CD - 60, w.f[1].evade);
+w = duel(0, 1); Object.assign(w.f[0], { x: -8, y: LOW.y, z: 22.9, yaw: Math.PI }); Object.assign(w.f[1], { x: -8, y: LOW.y, z: 21.7 }); e = run(w, 260, () => ({ atk: true, aim: Math.PI })); const k = e.find((x) => x.k === 'ko') as Extract<Ev, { k: 'ko' }> | undefined; ok('knocked off the open edge is a ring-out for the attacker', !!k && k.ring && k.a === 0 && w.f[0].kills === 1, k);
+run(w, 200); ok('the fallen fighter comes back', alive(w.f[1]) || w.f[1].st === 'spawn', w.f[1].st);
+w = duel(0, 1); Object.assign(w.f[0], { x: 7.4, z: -6.9 }); Object.assign(w.f[1], { x: 8.4, z: -5.7 }); w.props.forEach((p) => { p.hp = 1; }); e = run(w, 200, () => ({ atk: true, aim: 2.6 })); ok('props break', e.some((x) => x.k === 'break'), 0);
+// ---- the map
+ok('walkway is unbroken from roof to roof', [...Array(80)].every((_, n) => { const z = 13 + n * 0.1, h = floorAt(0.1, z, 3); return h > -2.5 && h <= 0; }), 0);
+w = duel(0, 1); Object.assign(w.f[0], { x: 0.1, z: 12.5, yaw: 0 }); Object.assign(w.f[1], { x: -9, z: -9 }); run(w, 150, () => ({ mz: 1 })); ok('a person can walk down it', w.f[0].z > 21 && Math.abs(w.f[0].y - LOW.y) < 0.1, [w.f[0].z, w.f[0].y]);
+run(w, 190, () => ({ mz: -1 })); ok('and back up', w.f[0].z < 13 && Math.abs(w.f[0].y) < 0.1, [w.f[0].z, w.f[0].y]);
+for (const [n, q] of PADS.entries()) { w = duel(0, 1); Object.assign(w.f[0], { x: q.x, y: q.y, z: q.z }); Object.assign(w.f[1], { x: -9, z: -9 }); e = run(w, 130, () => ({ atk: n === 1 })); ok(`fan ${n + 1} lands where it should`, e.some((x) => x.k === 'launch') && Math.hypot(w.f[0].x - q.to[0], w.f[0].z - q.to[1]) < 2.2 && Math.abs(w.f[0].y - q.to[2]) < 1.3, [w.f[0].x, w.f[0].y, w.f[0].z]); }
+{ const s = SOLIDS.find((o) => o.wall !== undefined && o.x0 === 18 && o.z0 < 2 && o.z1 > 2)!; w = duel(0, 1); const n = w.live.length; const shove = () => { Object.assign(w.f[1], { x: 16.2, y: 0.1, z: (s.z0 + s.z1) / 2, vx: 13, vy: 3, vz: 0, st: 'fly', t: 0, inv: 0, fz: 0, ground: false }); return run(w, 40); }; e = shove(); ok('one hard throw cracks the parapet', e.some((x) => x.k === 'wallhit' && !x.gone) && w.live.length === n, w.live.length); e = shove(); ok('a second sends them through it', e.some((x) => x.k === 'wallhit' && x.gone) && w.live.length === n - 1 && w.f[1].x > 18.4, w.f[1].x); ok('other matches start with whole walls', duel(0, 1).live.length === SOLIDS.length); }
+{ w = createWorld([{ char: 0, name: 'a', bot: false }, { char: 1, name: 'b', bot: false }], 5); Object.assign(w.f[0], { x: 0.1, y: -1.2, z: CRANE.z, inv: 0 }); Object.assign(w.f[1], { x: -9, y: 0, z: -9, inv: 0 }); w.tick = CRANE.every - CRANE.half * CRANE.passes - CRANE.warn - 2; const horn = run(w, 4); e = run(w, CRANE.warn + CRANE.half + 5, (_, f) => { if (f.hp === KITS[0].hp) Object.assign(f, { x: 0.1, z: CRANE.z }); return {}; }); ok('the crane sounds a horn, then hits whoever is on the walkway', horn.some((x) => x.k === 'horn') && e.some((x) => x.k === 'hit' && x.src === 'crane'), w.f[0].hp); const a = craneAt(CRANE.every - 1), b = craneAt(CRANE.every); ok('the ball never jumps', Math.hypot(a.x - b.x, a.y - b.y) < 0.2, [a.x, b.x]); }
+{ w = duel(0, 1); w.items.push({ id: 90, k: 'heal', x: 0, y: 0, z: 0, t: 60, spot: 0 }); w.f[0].hp = 40; e = run(w, 3); ok('a medkit heals', e.some((x) => x.k === 'pickup') && w.f[0].hp >= 80, w.f[0].hp); w.items.push({ id: 91, k: 'fury', x: 0, y: 0, z: 0, t: 60, spot: 0 }); run(w, 3); const h = w.f[1].hp; Object.assign(w.f[0], { x: 0, z: 0 }); run(w, 14, (t) => ({ atk: t === 0 })); ok('gloves raise damage', h - w.f[1].hp > KITS[0].m1[0].dmg * 1.2, h - w.f[1].hp); }
+// a whole match between bots must finish, stay in bounds and have real fights in it
+for (const seed of [1, 2, 3]) {
+  w = createWorld([0, 1, 2, 3, 4, 1].map((c, i) => ({ char: c as CharId, name: 'B' + i, bot: true, level: 1 })), seed * 991, { minutes: 5, goal: 15 }); const hist: Record<string, number> = {}; let kos = 0, rings = 0, nan = false, m = 0, skills = 0, n = 0, ev = 0, low = 0, all = 0; const t0 = Date.now();
+  while (!w.over && n++ < 20000) { for (const x of stepWorld(w, [])) { if (x.k === 'ko') { kos++; if (x.ring) rings++; } if (x.k === 'cast') skills++; if (x.k === 'evade') ev++; } for (const f of w.f) { if (!Number.isFinite(f.x + f.y + f.z + f.hp)) nan = true; hist[f.st] = (hist[f.st] ?? 0) + 1; if (f.st === 'free') if (f.ground && floorAt(f.x, f.z, f.y + 0.3) < -5 && f.y > -5 && !w.props.some((p) => Math.hypot(p.x - f.x, p.z - f.z) < 1.5)) m++; low += f.z > 19 ? 1 : 0; all++; } }
+  console.log(`   seed ${seed}: ${Math.round((100 * low) / all)}% of time on the garden roof, ${(n / 60).toFixed(0)}s, ${kos} KOs, ${rings} ring-outs, ${skills} specials, ${ev} evades, ${((Date.now() - t0) / n).toFixed(3)} ms/tick, ${w.f.map((f) => f.name + ':' + f.char + ' ' + f.kills + '/' + f.deaths).join(' ')}`);
+  if (kos < 20) console.log(JSON.stringify(hist), w.f.map((f) => [f.x.toFixed(1), f.y.toFixed(1), f.z.toFixed(1), f.st, f.ai.tgt, f.ai.wait.toFixed(0)].join()).join(' | '));
+  ok(`bot match ${seed} ends with a sane result`, !nan && w.over > 0 && kos >= 20 && rings < kos * 0.6 && m < 30 && low > all * 0.08 && low < all * 0.8, { low, all, nan, kos, rings, m });
+}
+{ const mk = () => { const q = createWorld([0, 1, 2, 3].map((c) => ({ char: c as CharId, name: '' + c, bot: true, level: 2 })), 5); for (let t = 0; t < 3000; t++) stepWorld(q, []); return q.f.map((f) => [f.x, f.y, f.hp, f.kills]).toString(); }; ok('same seed, same match', mk() === mk()); }
+if (bad) throw new Error(`${bad} failed`);

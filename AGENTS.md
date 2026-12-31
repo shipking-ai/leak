@@ -5,7 +5,7 @@ State of the project and open work: [`docs/AI-HANDOFF.md`](docs/AI-HANDOFF.md). 
 
 ## What LEAK is
 
-LEAK is a browser 3D fighting game: four fighters (`ROOK`, `CABLE`, `BLASTFORGE`, `CIPHER`), VS AI, local 2P, free-roam plaza lobby and online 1v1. Everything is client-side TypeScript with three.js 0.170 (WebGL2), built by Vite 7, plus one Cloudflare Worker (`server/worker.ts`) with a D1 database that acts as the authoritative online referee. Hosting is Freebuff Sites. No UI framework, no test runner, no linter.
+LEAK is a browser 3D fighting game: five fighters (`ROOK`, `CABLE`, `BLASTFORGE`, `CIPHER`, `BLOOD KING`), a 3D rooftop brawl (Battlegrounds), VS AI, local 2P, free-roam plaza lobby and online 1v1. Everything is client-side TypeScript with three.js 0.170 (WebGL2), built by Vite 7, plus one Cloudflare Worker (`server/worker.ts`) with a D1 database that acts as the authoritative online referee. Hosting is Freebuff Sites. No UI framework, no test runner, no linter.
 
 ## Layout
 
@@ -13,10 +13,11 @@ LEAK is a browser 3D fighting game: four fighters (`ROOK`, `CABLE`, `BLASTFORGE`
 | --- | --- |
 | `src/main.ts` | Fixed-step loop, camera, mode switching, adaptive resolution, debug API `window.__LEAK__` |
 | `src/sim.ts` | Deterministic 60 Hz fight simulation shared by browser and Worker. Hits, timings, HP, Awakening, rounds |
-| `src/game/moves.ts` | `CharId = 0..3`, `MOVES[char][move]`, names, stats, tags, descriptions |
+| `src/game/moves.ts` | `CharId = 0..4`, `MOVES[char][move]`, names, stats, tags, descriptions |
 | `src/game/characters.ts` | `FighterStage`: loads the GLBs, clones rigs, applies P1/P2 palettes, `dress*` gear, animation state machine, per-fighter additive pose layers, shard helpers (`cipherBladeL/R`, `cipherOrbit`, `cipherOrbit2`) |
 | `src/game/gear.ts` | Code-built identity gear for Rook, Cable, Blastforge and the old CIPHER fallback (`dressCipher`) |
-| `src/game/rig.ts`, `rookMesh.ts`, `cableMesh.ts`, `skinRig.ts`, `meshkit.ts` | Older procedural fighter code. `rig.ts` still holds `DIMS`; `renderer.ts` (old WebGL2 renderer) is unused reference |
+| `src/bg/` | Battlegrounds: `map.ts` layout, `sim.ts` rules, `skills.ts` moves, `roof.ts` and `yard.ts` scene, `battle.ts` loop, `hud.ts` |
+| `src/engine/rain.ts`, `src/music.ts` | Weather and soundtrack |
 | `src/game/arena.ts`, `plaza.ts`, `fx.ts`, `fighterVisual.ts`, `ai.ts` | Arenas, plaza and props, effects, energy FX, AI controller |
 | `src/engine/renderer3d.ts` | `ThreeRenderer`: three.js night rain-city scene, PBR buckets, reflector ground, bloom, ACES |
 | `src/input.ts`, `audio.ts`, `ui.ts`, `style.css`, `online.ts`, `lobby.ts`, `orbit.ts` | Input, Web Audio synth, DOM UI, online client, roam lobby, camera orbit |
@@ -43,7 +44,7 @@ npm run build          # ~2 s  — dist/client + dist/worker/index.js (prints th
 npm run dev            # Vite on http://localhost:3000. Static client only: /api/* does NOT exist here
 ```
 
-Headless simulation test (must print 42 `PASS` lines and end with `CIPHER OK`):
+All offline checks: `npm test` (duel rules, Battlegrounds, downtown). The duel simulation on its own:
 
 ```bash
 npx esbuild scripts/simtest.ts --bundle --platform=node --format=esm --outfile=/tmp/simtest.mjs && node /tmp/simtest.mjs   # ~1 s
@@ -111,7 +112,7 @@ How a Blender fighter is made (CIPHER is the reference implementation):
 ### Verify a new model (all of it)
 
 1. tsc and build pass (above).
-2. `scripts/simtest.ts`: 42 PASS, ends `CIPHER OK` — proves gameplay did not change.
+2. `npm test`: no FAIL — proves gameplay did not change.
 3. Local Wrangler + `apitest`, `lobbytest`, `cipheronline`, `bfonline` — proves online rooms still work.
 4. Cycles renders (front, back, three-quarter, close-up, plus posed idle/attack/KO, side by side with the sheet). Look at them yourself.
 5. In the game: pick the fighter on the select screen, take a fight shot (P1 and P2), an Awakening shot and one live fight frame at 1280×720; confirm the new model shows (rig materials carry the new names), that P2 recolours, and that the fallback still works if the GLB is missing. Do not stop at the first pass.
@@ -133,6 +134,6 @@ How a Blender fighter is made (CIPHER is the reference implementation):
 
 ## Where things stand
 
-- Four fighters (Rook, Cable, Blastforge, CIPHER), live at https://leak.freebuff.site (production, owner-approved deploys only).
+- Five fighters. The 2026-12-31 overhaul is on `main` (see the top of `docs/AI-HANDOFF.md`); the four-fighter build is live until the next deploy at https://leak.freebuff.site (production, owner-approved deploys only).
 - CIPHER is complete end to end, including his own Blender-built model and palette.
 - Open work (mobile pass, admin accounts, remaining fighters in Blender, the owner's "run and name changes") is listed in [`docs/AI-HANDOFF.md`](docs/AI-HANDOFF.md).
