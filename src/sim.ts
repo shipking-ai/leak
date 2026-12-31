@@ -47,12 +47,12 @@ const CIPHER_DIVE_BOUNCE_VY = 8.4;
 const CIPHER_ECHO_DELAY = 20; // echo shard delay in fight ticks
 const CIPHER_ECHO_FACTOR = 0.3; // echo damage = 30% of the landed hit
 const CIPHER_ECHO_MAX = 3; // queued echoes per fighter
-const DASH_INVULN: [number, number, number, number] = [7, 5, 5, 9];
-const DASH_CD: [number, number, number, number] = [18, 24, 40, 16];
-const DASH_DUR: [number, number, number, number] = [14, 16, 24, 12];
-const DASH_MOVE: [number, number, number, number] = [14, 16, 15, 12];
-const DASH_SPEED: [number, number, number, number] = [25, 20, 26, 30];
-const RUN_SPEED: [number, number, number, number] = [6.3, 4.7, 5.2, 6.8];
+const DASH_INVULN: readonly number[] = [7, 5, 5, 9, 5];
+const DASH_CD: readonly number[] = [18, 24, 40, 16, 28];
+const DASH_DUR: readonly number[] = [14, 16, 24, 12, 16];
+const DASH_MOVE: readonly number[] = [14, 16, 15, 12, 16];
+const DASH_SPEED: readonly number[] = [25, 20, 26, 30, 21];
+const RUN_SPEED: readonly number[] = [6.3, 4.7, 5.2, 6.8, 4.95];
 
 export function maxHp(char: CharId): number { return char === 3 ? CIPHER_HP : HP_MAX; }
 export function awakenMaxTicks(char: CharId): number { return char === 2 ? FORGE_AWAKEN_TICKS : char === 3 ? CIPHER_AWAKEN_TICKS : AWAKEN_TICKS; }

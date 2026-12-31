@@ -20,6 +20,8 @@ The main mode is a free-for-all on a rooftop: you against up to seven bots, firs
 | G | Awaken, then the finisher |
 | Tab | Lock on |
 
+There are five fighters: ROOK, CABLE, BLASTFORGE, CIPHER and BLOOD KING. BLOOD KING drags people in on a chain (Tithe), raises a row of blood lances (Impale), headbutts them off his horns (Gore), leaps with an axe (Verdict) and finishes with Coronation; a quarter of the damage his specials do comes back to him as health.
+
 Touch and gamepad work too. Code lives in `src/bg/`: `sim.ts` is the rules (60 Hz, seeded, no graphics), `skills.ts` the moves, `map.ts` the layout, `choreo.ts` the animation keys, `view.ts` drawing and sound, `battle.ts` camera and controls, `hud.ts` the screen, `roof.ts` the 3D scene. This mode is offline; online play is still the one-on-one duel.
 
 `npm test` runs the rule tests for both modes.

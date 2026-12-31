@@ -12,11 +12,11 @@ import type { CharId } from './moves';
 const UP = new THREE.Vector3(0, 1, 0);
 const wrap = (d: number) => { while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
 
-export const CHAR_SCALE = [0.98, 1.09, 1.14, 1.05];
+export const CHAR_SCALE = [0.98, 1.09, 1.14, 1.05, 1.13];
 /** Ground speed each locomotion clip covers at rate 1, so feet stay planted. */
 const GAIT = { walk: 0.95, jog: 2.49, run: 3.21 };
-const GLOW: [number, number, number][] = [[0.75, 0.6, 0.85], [0.6, 0.75, 0.9], [0.85, 0.36, 0.1], [0.3, 0.42, 0.34]];
-const MIRROR_HUE = [2.35, -0.75, -2.55, 1.9];
+const GLOW: [number, number, number][] = [[0.75, 0.6, 0.85], [0.6, 0.75, 0.9], [0.85, 0.36, 0.1], [0.3, 0.42, 0.34], [0.7, 0.2, 0.12]];
+const MIRROR_HUE = [2.35, -0.75, -2.55, 1.9, -2.3];
 
 /** How each fighter carries themselves, layered over every relaxed or guarding pose. */
 interface Stance { idle: string; rate: number; bounce: number; bounceHz: number; sink: number; breath: number; breathHz: number; sway: number; add: Add; }
@@ -29,6 +29,9 @@ export const STANCE: Stance[] = [
     add: { spine_01: [-3, 0, 0], spine_03: [-4, 0, 0], Head: [5, 0, 0], upperarm_l: [22, 0, -12], upperarm_r: [22, 0, 12], lowerarm_l: [34, 0, 0], lowerarm_r: [34, 0, 0] } },
   { idle: 'levitate', rate: 0.8, bounce: 0, bounceHz: 0, sink: 0, breath: 1.2, breathHz: 0.2, sway: 3,
     add: { Head: [6, 0, 5], spine_02: [4, 0, 0] } },
+  // BLOOD KING: upright, chin down, one fist low as if it already held the axe
+  { idle: 'fight_idle', rate: 0.5, bounce: 0.005, bounceHz: 0.6, sink: 0.01, breath: 3.4, breathHz: 0.2, sway: 1.1,
+    add: { spine_01: [-7, 8, 0], spine_02: [-5, 6, 0], Head: [9, -12, 0], upperarm_l: [16, 0, -16], upperarm_r: [44, 0, 14], lowerarm_l: [18, 0, 0], lowerarm_r: [52, 0, 0] } },
 ];
 
 export interface StrikeOpts { limb?: string; hop?: number; spin?: number; flip?: number; lunge?: number; add?: Add; smear?: number; }
@@ -258,6 +261,7 @@ export class Fighter {
     P.rot('pelvis', 0, d, 0); P.rot('spine_01', 0, -d * 0.4, 0); P.rot('spine_02', 0, -d * 0.35, 0); P.rot('spine_03', 0, -d * 0.25, 0);
     if (over > 0 && dir > 0) { const o = Math.min(1.5, over); P.add({ pelvis: [7, 0, 0], spine_01: [5, 0, 0], spine_02: [4, 0, 0], Head: [-9, 0, 0], lowerarm_l: [10, 0, 0], lowerarm_r: [10, 0, 0] }, o); P.place.y += 0.05 * o * Math.abs(Math.sin(this.phase * Math.PI * 2)); }
     if (this.char === 1) P.add({ spine_02: [6, 0, 0], upperarm_l: [0, 0, -10], upperarm_r: [0, 0, 10] }, 1);
+    if (this.char === 4) P.add({ spine_01: [-5, 0, 0], spine_02: [-3, 0, 0], Head: [5, 0, 0], upperarm_l: [0, 0, -9], upperarm_r: [0, 0, 9] }, 1);
     if (this.char === 2) P.add({ spine_01: [5, 0, 0], upperarm_l: [0, 0, -12], upperarm_r: [0, 0, 12] }, 1);
   }
 
@@ -280,12 +284,12 @@ export class Fighter {
 
 // -------------------------------------------------------------------- loading
 const BASE = import.meta.env.BASE_URL;
-export const CHAR_FILES = ['rook', 'cable', 'blastforge', 'cipher'];
+export const CHAR_FILES = ['rook', 'cable', 'blastforge', 'cipher', 'bloodking'];
 
 export class FighterAssets {
   lib!: PoseLib;
-  private full: (THREE.Object3D | null)[] = [null, null, null, null];
-  private lite: (THREE.Object3D | null)[] = [null, null, null, null];
+  private full: (THREE.Object3D | null)[] = CHAR_FILES.map(() => null);
+  private lite: (THREE.Object3D | null)[] = CHAR_FILES.map(() => null);
   constructor(private phone: boolean, private aniso: number) {}
 
   async load(onProgress?: (loaded: number, total: number) => void) {
@@ -297,8 +301,8 @@ export class FighterAssets {
     const report = () => { const known = size.filter(Boolean).length; const tot = size.reduce((a, b) => a + b, 0); if (known) onProgress?.(got.reduce((a, b) => a + b, 0), (tot / known) * urls.length); };
     const res = await Promise.all(urls.map((u, i) => loader.loadAsync(u, (e) => { got[i] = e.loaded; size[i] = e.total || e.loaded * 1.5; report(); })));
     const dst = this.phone ? this.lite : this.full;
-    for (let i = 0; i < 4; i++) { dst[i] = this.prep(res[i].scene); }
-    this.lib = new PoseLib(res[0].scene, res[4].animations);
+    CHAR_FILES.forEach((_, i) => { dst[i] = this.prep(res[i].scene); });
+    this.lib = new PoseLib(res[0].scene, res[CHAR_FILES.length].animations);
     // the light bodies for crowds arrive quietly after the first screen is up
     if (!this.phone) void Promise.all(CHAR_FILES.map((n, i) => loader.loadAsync(`${BASE}assets/chars/${n}-lite.glb`).then((g) => { this.lite[i] = this.prep(g.scene); }))).catch(() => {});
   }

@@ -118,7 +118,7 @@ export function strike(w: World, a: BF | null, v: BF, dx: number, dz: number, h:
   // damage
   if (a) { a.combo = a.comboT > 0 ? a.combo + 1 : 1; a.comboDmg = a.combo === 1 ? 0 : a.comboDmg; a.comboT = 100; }
   const scale = Math.max(0.4, 1 - 0.055 * ((a?.combo ?? 1) - 1)), dmg = h.dmg * scale * (a && a.ult > 0 ? 1.2 : 1) * (v.st === 'fly' ? 0.8 : 1);
-  v.hp -= dmg; v.calm = 0; v.meter = Math.min(100, v.meter + dmg * 0.55);
+  v.hp -= dmg; v.calm = 0; if (a && kit(a).leech && h.src !== 'm1' && a.hp > 0) a.hp = Math.min(kit(a).hp, a.hp + dmg * kit(a).leech!); v.meter = Math.min(100, v.meter + dmg * 0.55);
   if (a) { a.dmg += dmg; a.comboDmg += dmg; if (a.ult <= 0) a.meter = Math.min(100, a.meter + dmg * 0.95); v.lastHit = a.id; v.lastHitT = 600; }
   w.ev.push({ k: 'hit', a: a?.id ?? -1, v: v.id, x, y, z, dx, dz, up: h.up, w: h.w, dmg, combo: a?.combo ?? 1, src: h.src });
   const stop = Math.round(3 + h.w * 6); v.fz = Math.max(v.fz, stop); if (a && !h.src.startsWith('shot')) a.fz = Math.max(a.fz, stop);
@@ -129,7 +129,7 @@ export function strike(w: World, a: BF | null, v: BF, dx: number, dz: number, h:
   const wt = kit(v).weight; hurt(v);
   if (h.slam) { v.vx = dx * 2; v.vz = dz * 2; v.vy = -17; set(v, 'fly'); v.bounced = false; }
   else if (h.up > 5 || h.kb > 8 || (v.st as St) === 'fly' || v.y - floorAt(v.x, v.z, v.y) > 0.6) { const lift = h.up > 5 || h.kb > 8 ? h.up : 4.2; v.vx = dx * h.kb / wt; v.vz = dz * h.kb / wt; v.vy = lift / Math.sqrt(wt); set(v, 'fly'); v.bounced = false; v.juggle++; }
-  else if (h.pull && a) { v.vx = (a.x + Math.sin(a.yaw) * 1.25 - v.x) * 5; v.vz = (a.z + Math.cos(a.yaw) * 1.25 - v.z) * 5; set(v, 'stun', h.stun); }
+  else if (h.pull && a) { v.vx = (a.x + Math.sin(a.yaw) * 1.25 - v.x) * 7.4; v.vz = (a.z + Math.cos(a.yaw) * 1.25 - v.z) * 7.4; set(v, 'stun', h.stun); }
   else { v.vx = dx * h.kb; v.vz = dz * h.kb; set(v, 'stun', h.stun); }
   return true;
 }
@@ -157,7 +157,7 @@ export function boom(w: World, x: number, y: number, z: number, r: number, own: 
 
 /** Sweep an attack volume over everybody it can reach. */
 function volume(w: World, f: BF, h: HitDef, src: string) {
-  const s = Math.sin(f.yaw), c = Math.cos(f.yaw), len = h.len ?? 0;
+  const s = Math.sin(f.yaw), c = Math.cos(f.yaw), len = h.len ?? 0, st0 = f.st;
   const near = (x: number, z: number) => { const lx = x - f.x, lz = z - f.z, a = clamp(lx * s + lz * c - h.fwd, 0, len), ex = lx - s * (h.fwd + a), ez = lz - c * (h.fwd + a); return Math.hypot(ex, ez); };
   for (const o of w.f) {
     if (o === f || !alive(o)) continue; const last = f.hitSet.get(o.id); if (last !== undefined && (!h.every || f.t - last < h.every)) continue;
@@ -166,6 +166,7 @@ function volume(w: World, f: BF, h: HitDef, src: string) {
     if (near(o.x, o.z) > h.r + R) continue; const ox = o.x - f.x, oz = o.z - f.z, slash = h.fwd < -1;
     const kb = h.kb < 0 ? -h.kb : h.kb, sg = h.kb < 0 ? -1 : 1;
     if (strike(w, f, o, h.radial ? ox * sg : slash ? s : s + ox * 0.15, h.radial ? oz * sg : slash ? c : c + oz * 0.15, { ...h, kb, src })) f.hitSet.set(o.id, f.t);
+    if (f.st !== st0) return; // caught someone, or got caught
   }
   for (const p of w.props) if (p.dead <= 0 && Math.abs(p.y - f.y) < 1.6 && !f.hitSet.has(1000 + p.id) && near(p.x, p.z) < h.r + PROP[p.k].r) { f.hitSet.set(1000 + p.id, f.t); breakProp(w, p, h.dmg * 2 + 4, s, c, f); }
 }

@@ -46,10 +46,19 @@ export const STRIKES: Record<MoveId, StrikeDef>[] = [
     throw: { clip: 'blast', at: 0.45, limb: 'hand_l', lunge: 0.2 },
     air: { clip: 'dual_cross', at: 0.39, limb: 'hand_r', add: { pelvis: [30, 0, 0] } },
   },
+  { // BLOOD KING: straight-backed and unhurried. Every blow is a sentence.
+    light1: { clip: 'jab_r', at: 0.38, limb: 'hand_r', lunge: 0.14, add: { spine_01: [-4, 8, 0] } },
+    light2: { clip: 'hook', at: 0.64, limb: 'hand_l', lunge: 0.2, add: { spine_01: [2, 12, 0] } },
+    light3: { clip: 'kick_front', at: 0.32, limb: 'foot_r', lunge: 0.32, add: { spine_01: [-12, 0, 0] } },
+    heavy: { clip: 'overhead', at: 0.56, limb: 'hand_r', hop: 0.2, lunge: 0.35, add: { spine_01: [16, 0, 0], spine_02: [12, 0, 0] } },
+    launcher: { clip: 'dual_combo', at: 0.6, limb: 'hand_r', lunge: 0.22, add: { spine_01: [-16, 0, 0] } },
+    throw: { clip: 'hook', at: 0.64, limb: 'hand_r', lunge: 0.25 },
+    air: { clip: 'jump_attack', at: 0.54, limb: 'hand_r' },
+  },
 ];
-export const WIN_CLIP = ['foldarms', 'victory2', 'victory', 'greet'];
-export const INTRO_CLIP = ['shakeoff', 'angry', 'power_up', 'power_burst'];
-export const AIR_CLIP = ['nin_idle', 'jump_air', 'jump_air', 'levitate'];
+export const WIN_CLIP = ['foldarms', 'victory2', 'victory', 'greet', 'foldarms'];
+export const INTRO_CLIP = ['shakeoff', 'angry', 'power_up', 'power_burst', 'foldarms'];
+export const AIR_CLIP = ['nin_idle', 'jump_air', 'jump_air', 'levitate', 'jump_air'];
 const EMOTE_CLIP: Record<EmoteId, string> = { wave: 'greet', taunt: 'shakeoff', sit: 'sit', cheer: 'dance2' };
 const HIT_CLIP: Record<MoveId, string> = { light1: 'hit', light2: 'hit_head', light3: 'knockback', heavy: 'knockback', launcher: 'knockback', throw: 'knockback', air: 'hit_head' };
 /** recoil strength and how much of it whips the head */

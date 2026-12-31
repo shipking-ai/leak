@@ -1175,6 +1175,20 @@ function withSeededRandom<T>(seed: number, fn: () => T): T {
     { echoAt, hitSnap, echoSnap, end: { hp: st.f[1].hp, state: st.f[1].state, combo: st.f[1].combo } });
 }
 
+// 34. BLOOD KING plays the 1v1 rules: whole matches against everyone, then a mirror, and each light and heavy lands.
+{
+  const origRandom = Math.random, out: unknown[] = []; let fine = true;
+  for (const [seed, c0, c1] of [[9201, 4, 0], [9202, 1, 4], [9203, 4, 2], [9204, 3, 4], [9205, 4, 4]] as const) {
+    let s = seed >>> 0; Math.random = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    const r = runAiMatch(seed, 2, 2, c0, c1); Math.random = origRandom;
+    if ((r.phase as string) !== 'matchOver' || !r.hp.every(Number.isFinite) || r.maxCombo < 2) fine = false;
+    out.push({ c0, c1, phase: r.phase, winner: r.winner, rounds: r.rounds, maxCombo: r.maxCombo });
+  }
+  console.log('   BLOOD KING 1v1:', JSON.stringify(out)); check('BLOOD KING finishes 1v1 matches against every fighter', fine, out);
+  const land = [IN_LIGHT, IN_HEAVY].map((key) => { const st = beginFightC(4, 0, -0.9, 0.9, 7), hp = st.f[1].hp; for (let t = 0; t < 90; t++) stepMatch(st, [t === 0 ? key : 0, 0]); return hp - st.f[1].hp; });
+  check('BLOOD KING light and heavy both connect', land[0] > 3 && land[1] > 15, land);
+}
+
 console.log(cipherFails === 0 ? 'CIPHER OK' : `CIPHER FAILED (${cipherFails})`);
 if (cipherFails > 0) throw new Error(`CIPHER FAILED (${cipherFails})`);
 

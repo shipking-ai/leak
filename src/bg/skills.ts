@@ -25,7 +25,7 @@ export interface HitDef {
   w: number;
 }
 export interface Shot { at: number; speed: number; r: number; life: number; yaw?: number; dmg: number; stun: number; kb: number; up: number; boom?: number; kind: 'slag' | 'shard'; }
-export interface Blast { at: number; fwd: number; side?: number; r: number; dmg: number; stun: number; kb: number; up: number; brk?: boolean; seek?: boolean; kind: 'fire' | 'bolt' | 'glass' | 'shadow'; }
+export interface Blast { at: number; fwd: number; side?: number; r: number; dmg: number; stun: number; kb: number; up: number; brk?: boolean; seek?: boolean; kind: 'fire' | 'bolt' | 'glass' | 'shadow' | 'blood'; }
 export interface Grab { dur: number; rel: number; dmg: number; kb: number; up: number; back?: boolean; run?: number; /** victim path: frame, ahead, height */ path: [number, number, number][]; tick?: [number, number]; }
 export interface Skill {
   id: string; name: string; dur: number; cd: number; range: number;
@@ -43,7 +43,7 @@ const h = (at: number, fwd: number, r: number, dmg: number, stun: number, kb: nu
 
 export interface M1 { S: number; A: number; R: number; dmg: number; step: number; r: number; }
 const m = (S: number, A: number, R: number, dmg: number, step: number, r = 1): M1 => ({ S, A, R, dmg, step, r });
-export interface Kit { hp: number; run: number; sprint: number; weight: number; m1: [M1, M1, M1, M1]; skills: [Skill, Skill, Skill, Skill]; super: Skill; }
+export interface Kit { hp: number; run: number; sprint: number; weight: number; m1: [M1, M1, M1, M1]; skills: [Skill, Skill, Skill, Skill]; super: Skill; /** share of special damage returned as health */ leech?: number; }
 
 export const KITS: Record<CharId, Kit> = {
   0: { hp: 100, run: 5.6, sprint: 8.2, weight: 1, m1: [m(7, 3, 9, 4, 3.2), m(7, 3, 10, 4, 3.4), m(8, 3, 11, 5, 3.6), m(11, 4, 20, 8, 4.2, 1.15)],
@@ -81,6 +81,15 @@ export const KITS: Record<CharId, Kit> = {
       { id: 'guillotine', name: 'Guillotine', dur: 78, cd: 840, range: 7.5, inv: [10, 26], leap: { at: 8, air: 40, h: 4.4 }, land: h(0, 0.5, 2.6, 18, 34, 4, -1, 1.25, { brk: true, otg: true }) },
     ],
     super: { id: 'panes', name: 'Thousand Cuts', dur: 140, cd: 0, range: 9, inv: [0, 118], hits: [h(28, 4.5, 5, 2, 26, 0, 0, 0.3, { to: 92, every: 6, brk: true, otg: true }), h(112, 4.5, 5.4, 22, 44, 15, 9, 1.6, { to: 115, brk: true, otg: true })] } },
+  4: { hp: 110, run: 5.0, sprint: 7.4, weight: 1.25, leech: 0.25, m1: [m(9, 3, 11, 5, 3.0), m(10, 3, 11, 5, 3.2), m(10, 3, 12, 6, 3.3), m(14, 4, 24, 10, 4.3, 1.25)],
+    skills: [
+      { id: 'tithe', name: 'Tithe', dur: 50, cd: 540, range: 9, hits: [h(18, 1, 0.8, 8, 42, 0, 0, 0.7, { to: 23, len: 8.6, pull: true })] },
+      { id: 'impale', name: 'Impale', dur: 62, cd: 660, range: 10, blasts: [2.0, 3.9, 5.8, 7.7, 9.6].map((fwd, i) => ({ at: 22 + i * 4, fwd, side: i % 2 ? 0.35 : -0.35, r: 1.45, dmg: 11, stun: 32, kb: 1.5, up: 12, brk: true, kind: 'blood' as const })) },
+      { id: 'gore', name: 'Gore', dur: 54, cd: 840, range: 6.5, armor: [4, 32], go: [[8, 30, 12.5]], hits: [h(10, 0.9, 1.1, 3, 30, 0, 0, 0.5, { to: 30, grab: true, brk: true })],
+        grab: { dur: 82, rel: 48, dmg: 16, kb: -12, up: 7.5, back: true, tick: [12, 1], path: [[0, 0.95, 0.4], [9, 0.5, 1.75], [38, 0.42, 1.85], [48, -0.5, 1.7]] } },
+      { id: 'verdict', name: 'Verdict', dur: 88, cd: 960, range: 8.5, armor: [6, 50], leap: { at: 14, air: 34, h: 3.6 }, land: h(0, 0.9, 3.5, 21, 38, 6, 10.5, 1.5, { radial: true, brk: true, otg: true }) },
+    ],
+    super: { id: 'coronation', name: 'Coronation', dur: 152, cd: 0, range: 7.5, armor: [0, 122], hits: [h(26, 0, 6.5, 2, 20, -4, 0, 0.2, { to: 80, every: 12, radial: true, brk: true }), h(92, 0, 8.5, 37, 46, 10, 15, 1.6, { to: 97, radial: true, brk: true, otg: true })] } },
 };
 /** Counter follow-up for Still Water. */
 export const RIPOSTE: Skill = { id: 'riposte', name: 'Still Water', dur: 46, cd: 0, range: 3, inv: [0, 16], hits: [h(13, 1.1, 1.6, 17, 40, 9, 9, 1.2, { to: 17, brk: true })] };

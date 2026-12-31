@@ -37,7 +37,7 @@ export class Battle {
   get active() { return !!this.world; }
 
   async start(o: BattleOpts) {
-    this.opts = o; const names = [...NAMES].sort(() => Math.random() - 0.5), chars: CharId[] = []; let bag: CharId[] = []; while (chars.length < o.bots) { if (!bag.length) bag = ([0, 1, 2, 3] as CharId[]).sort(() => Math.random() - 0.5); chars.push(bag.pop()!); }
+    this.opts = o; const names = [...NAMES].sort(() => Math.random() - 0.5), chars: CharId[] = []; let bag: CharId[] = []; while (chars.length < o.bots) { if (!bag.length) bag = ([0, 1, 2, 3, 4] as CharId[]).sort(() => Math.random() - 0.5); chars.push(bag.pop()!); }
     this.world = createWorld([{ char: o.char, name: 'You', bot: false }, ...chars.map((char, i) => ({ char, name: o.training ? 'Dummy' : names[i], bot: !o.training, level: o.level }))], (Date.now() & 0xffffff) | 1, { minutes: o.minutes, training: o.training });
     this.view.me = 0; this.view.setup(this.world); this.roof.group.visible = true; this.acc = 0; this.paused = false; this.locked = -1; this.slow = 0; this.intro = 1; this.tap = {}; this.keys.clear(); this.stick = { x: 0, y: 0 };
     this.orbit.setLimits(2.6, 9, -0.25, 1.15); const f = this.world.f[0]; this.orbit.reset(Math.PI / 2 - f.yaw, 0.24, 5); this.camPos = [f.x * 2.4, 9, f.z * 2.4]; this.camTar = [0, 1.5, 0];
