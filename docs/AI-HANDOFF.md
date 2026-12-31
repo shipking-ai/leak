@@ -7,11 +7,11 @@ Snapshot: 2026-12-31. Read [`AGENTS.md`](../AGENTS.md) first for rules, layout a
 Merged from pull request 1. **Where a section below disagrees with this one, this one is right.**
 
 - **On `main`, live only after the next Freebuff deploy.** That deploy must include the Worker as well as the client: the duel rules changed and both sides run `src/sim.ts`.
-- **After the deploy**, `https://leak.freebuff.site/` should serve `assets/index-DI-X8TBh.js` if built from this commit, or whatever hash your own `npm run build` prints.
+- **After the deploy**, `https://leak.freebuff.site/` should serve `assets/index-DIUMf0dy.js` if built from this commit, or whatever hash your own `npm run build` prints.
 - **New main mode:** Battlegrounds, a 3D rooftop brawl against bots (`src/bg/`). Offline only.
 - **Five fighters:** BLOOD KING is `CharId` 4. All five have Blender-built models from `scripts/blender/fighters_build.py`, so the notes about Quaternius bodies and code-built gear are history.
 - **Plaza:** a walkable 3D downtown (`src/game/city.ts`, `cityMap.ts`).
-- **Rain and music:** `src/engine/rain.ts`, `src/music.ts`. Beats are built by `scripts/music/` (needs Surge XT, Vital's Python package and the CC0 recordings listed in CREDITS.md). Loop lengths in `src/music.ts` must match what the script prints.
+- **Rain and music:** `src/engine/rain.ts`, `src/music.ts`. Beats are built by `scripts/music/` (needs Surge XT and the CC0 recordings listed in CREDITS.md). Loop lengths in `src/music.ts` must match what the script prints.
 - **Tests:** `npm test` runs every offline check and must end with no FAIL. The online scripts all pass against local Wrangler; run `lobbytest` and `cipheronline` one after the other, because they share one plaza.
 - **Not checked yet:** frame rate on real computers and phones, and gamepads.
 

@@ -55,7 +55,7 @@ const TEMPLATE = `
 <div class="overlay hidden" id="ost-panel">
   <div class="panel ost" role="dialog" aria-modal="true" aria-labelledby="ost-title">
     <div class="panel-head"><h2 id="ost-title">Soundtrack</h2><button class="panel-close" id="ost-close" aria-label="Close soundtrack">${CLOSE_ICON}<span class="esc">ESC</span> Close</button></div>
-    <ol class="ost-list" id="ost-list">${TRACKS.map((t, i) => `<li><button data-t="${i}" aria-pressed="false"><b>${t.name}</b><i>${t.style}</i></button></li>`).join('')}</ol>
+    <div class="ost-body"><img class="ost-cover" src="${import.meta.env.BASE_URL}assets/cover.jpg" width="640" height="640" loading="lazy" alt="LEAK soundtrack cover: Blood King in black armor in front of the word LEAK"><ol class="ost-list" id="ost-list">${TRACKS.map((t, i) => `<li><button data-t="${i}" aria-pressed="false"><b>${t.name}</b><i>${t.style}</i></button></li>`).join('')}</ol></div>
   </div>
 </div>
 

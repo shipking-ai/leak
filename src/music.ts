@@ -1,25 +1,25 @@
-// Soundtrack player. The beats come from scripts/music/make_beats.py. Each file carries a quarter second of wrapped audio
+// Soundtrack player. The beats come from scripts/music/ (flips.py, and make_beats.py for Sundown). Each file carries a quarter second of wrapped audio
 // at both ends, so looping on exact points stays seamless whatever padding a decoder leaves.
 export interface Track { id: string; name: string; style: string; loop: number }
 export const TRACKS: Track[] = [
-  { id: 'redeye', name: 'Red Eye', style: 'Rage guitar', loop: 75.789478 },
-  { id: 'frontstreet', name: 'Front Street', style: 'DMV crank', loop: 78.904104 },
-  { id: 'bloodtax', name: 'Blood Tax', style: 'Dark trap', loop: 81.454535 },
-  { id: 'moshpit', name: 'Moshpit', style: 'Rage', loop: 79.448277 },
-  { id: 'coldhands', name: 'Cold Hands', style: 'Trap', loop: 80.0 },
-  { id: 'snakeoil', name: 'Snake Oil', style: 'DMV crank', loop: 78.904104 },
-  { id: 'construction', name: 'Construction Site', style: 'DMV crank', loop: 77.837846 },
-  { id: 'verdict', name: 'Verdict', style: 'Dark trap', loop: 82.285714 },
+  { id: 'nightshift', name: 'Night Shift', style: 'Trap', loop: 66.0 },
+  { id: 'ghostride', name: 'Ghost Ride', style: 'Phonk', loop: 64.390249 },
   { id: 'sundown', name: 'Sundown', style: 'DMV crank', loop: 77.837846 },
-  { id: 'fireescape', name: 'Fire Escape', style: 'Jerk', loop: 84.0 },
-  { id: 'twoam', name: '2 AM', style: 'Dark trap', loop: 82.285714 },
-  { id: 'raindelay', name: 'Rain Delay', style: 'Trap', loop: 77.837846 },
-  { id: 'lastbus', name: 'Last Bus', style: 'Trap', loop: 82.285714 },
-  { id: 'halo', name: 'Halo', style: 'Ambient', loop: 53.333333 },
+  { id: 'cagematch', name: 'Cage Match', style: 'Rap metal', loop: 63.614467 },
+  { id: 'southeast', name: 'Southeast', style: 'DMV crank', loop: 71.351361 },
+  { id: 'nowitness', name: 'No Witness', style: 'Drill', loop: 74.36619 },
+  { id: 'blownspeaker', name: 'Blown Speaker', style: 'Rage', loop: 68.129025 },
+  { id: 'rooftopchase', name: 'Rooftop Chase', style: 'Drum and bass', loop: 61.395351 },
+  { id: 'hearse', name: 'Hearse', style: 'Dark trap', loop: 77.647052 },
+  { id: 'turnstile', name: 'Turnstile', style: 'Jersey club', loop: 72.328776 },
+  { id: 'redzone', name: 'Red Zone', style: 'Rage', loop: 69.473673 },
+  { id: 'twofaced', name: 'Two Faced', style: 'Trap', loop: 76.8 },
+  { id: 'lasttrain', name: 'Last Train', style: 'UK garage', loop: 78.805964 },
+  { id: 'slowrain', name: 'Slow Rain', style: 'Mellow', loop: 75.428571 },
 ];
 // Bump REV and rename the files whenever the beats are rendered again, so nobody hears a cached copy.
-const REV = 5;
-const PAD = 0.25, CALM = TRACKS.findIndex((t) => t.id === 'halo'), STAY = 95; // seconds a beat holds in a fight before the next one
+const REV = 6;
+const PAD = 0.25, CALM = TRACKS.findIndex((t) => t.id === 'slowrain'), STAY = 95; // seconds a beat holds in a fight before the next one
 export type Scene = 'calm' | 'fight';
 
 export class Music {
