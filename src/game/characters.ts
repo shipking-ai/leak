@@ -20,7 +20,30 @@ interface PlayOpts { fade?: number; once?: boolean; timeScale?: number; startAt?
 const GAIT = { walk: 0.95, jog: 2.49, run: 3.21 };
 // Fraction of each attack clip where the fist / foot reaches the target. The clip is started early so this
 // peak lands on the sim's hit timing.
-const CONTACT: Record<MoveId, number> = { light1: 0.35, light2: 0.36, light3: 0.64, heavy: 0.39 };
+// k scales the hand-keyed layer on top of the clip: motion-captured strikes need little of it.
+interface AttackClip { clip: string; at: number; k: number; }
+const ATTACK_CLIPS: Record<MoveId, AttackClip>[] = [
+  { // ROOK: kickboxer. Jab, side kick, roundhouse.
+    light1: { clip: 'jab_l', at: 0.5, k: 0.15 }, light2: { clip: 'kick_side', at: 0.32, k: 0 }, light3: { clip: 'kick_round', at: 0.32, k: 0 },
+    heavy: { clip: 'blast', at: 0.45, k: 0.7 }, launcher: { clip: 'kick_front', at: 0.32, k: 0 }, throw: { clip: 'hook', at: 0.62, k: 0 }, air: { clip: 'kick_side', at: 0.32, k: 0 },
+  },
+  { // CABLE: brawler. Straight, hook, overhead, ground pound.
+    light1: { clip: 'jab_r', at: 0.38, k: 0.15 }, light2: { clip: 'hook', at: 0.62, k: 0.1 }, light3: { clip: 'overhead', at: 0.52, k: 0 },
+    heavy: { clip: 'ground_pound', at: 0.27, k: 0 }, launcher: { clip: 'light2', at: 0.36, k: 1 }, throw: { clip: 'hook', at: 0.62, k: 0 }, air: { clip: 'jump_attack', at: 0.54, k: 0 },
+  },
+  { // BLASTFORGE: siege engine. Cross, hook, stomping front kick, two-handed slam.
+    light1: { clip: 'cross', at: 0.29, k: 0.15 }, light2: { clip: 'hook', at: 0.62, k: 0.1 }, light3: { clip: 'kick_front', at: 0.32, k: 0 },
+    heavy: { clip: 'overhead', at: 0.56, k: 0.2 }, launcher: { clip: 'light2', at: 0.36, k: 1 }, throw: { clip: 'blast', at: 0.45, k: 0.2 }, air: { clip: 'kick_side', at: 0.32, k: 0 },
+  },
+  { // CIPHER: blades. Cuts, crossing slash, spinning kick riser.
+    light1: { clip: 'light1', at: 0.35, k: 0.8 }, light2: { clip: 'hook', at: 0.62, k: 0.3 }, light3: { clip: 'dual_cross', at: 0.39, k: 0 },
+    heavy: { clip: 'dual_cross', at: 0.39, k: 0.5 }, launcher: { clip: 'kick_spin', at: 0.38, k: 0 }, throw: { clip: 'blast', at: 0.45, k: 0.2 }, air: { clip: 'dual_cross', at: 0.39, k: 0 },
+  },
+];
+const IDLE_CLIP = ['fight_idle', 'fight_idle', 'fight_idle', 'levitate'];
+const INTRO_CLIP = ['shakeoff', 'angry', 'power_up', 'levitate'];
+const WIN_CLIP = ['foldarms', 'victory2', 'victory', 'greet'];
+const AIR_CLIP = ['nin_idle', 'jump_air', 'jump_air', 'levitate'];
 
 const _q = new THREE.Quaternion();
 const AX_X = new THREE.Vector3(1, 0, 0), AX_Y = new THREE.Vector3(0, 1, 0), AX_Z = new THREE.Vector3(0, 0, 1);
@@ -35,11 +58,13 @@ const POSE_KEYS = [
   'upperarm_l', 'lowerarm_l', 'hand_l', 'upperarm_r', 'lowerarm_r', 'hand_r',
   'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r',
 ];
+// Command moves borrow the closest core pose.
+const POSE_OF: Record<MoveId, 'light1' | 'light2' | 'light3' | 'heavy'> = { light1: 'light1', light2: 'light2', light3: 'light3', heavy: 'heavy', launcher: 'light2', throw: 'light3', air: 'light2' };
 interface MovePoseSet { wind: Pose; hit: Pose; follow: Pose; }
 const DEG = Math.PI / 180;
 
 // ---- ROOK: sharp jabs and crosses, spinning lunge hook, two-hand tendril launcher ----
-const ROOK_MOVES: Record<MoveId, MovePoseSet> = {
+const ROOK_MOVES: Record<'light1' | 'light2' | 'light3' | 'heavy', MovePoseSet> = {
   light1: {
     wind: { spine_01: [4, 8, 0], spine_02: [5, 11, 0], spine_03: [4, 11, 0], Head: [0, -14, 0], upperarm_l: [20, 0, 8], lowerarm_l: [-65, 0, 0], upperarm_r: [-25, 0, -10], lowerarm_r: [-75, 0, 0], thigh_l: [-8, 0, 0], calf_l: [10, 0, 0], thigh_r: [6, 0, 0] },
     hit: { spine_01: [10, -8, 0], spine_02: [10, -11, 0], spine_03: [8, -11, 0], Head: [-4, 8, 0], upperarm_l: [-38, 4, -6], lowerarm_l: [15, 0, 0], upperarm_r: [15, 0, 0], lowerarm_r: [-35, 0, 0], thigh_l: [-14, 0, 0], calf_l: [12, 0, 0], thigh_r: [10, 0, 0] },
@@ -63,7 +88,7 @@ const ROOK_MOVES: Record<MoveId, MovePoseSet> = {
 };
 
 // ---- CABLE: heavy hook, rising body blow, two-arm shoulder charge, overhead ground slam ----
-const CABLE_MOVES: Record<MoveId, MovePoseSet> = {
+const CABLE_MOVES: Record<'light1' | 'light2' | 'light3' | 'heavy', MovePoseSet> = {
   light1: {
     wind: { spine_01: [-5, 12, 0], spine_02: [-6, 16, 0], spine_03: [-4, 16, 0], Head: [2, -18, 0], upperarm_l: [12, 0, 30], lowerarm_l: [-55, 0, 0], upperarm_r: [-25, 0, -10], lowerarm_r: [-70, 0, 0], thigh_l: [-10, 0, 0], calf_l: [18, 0, 0], thigh_r: [-10, 0, 0], calf_r: [18, 0, 0] },
     hit: { spine_01: [12, -12, 0], spine_02: [12, -16, 0], spine_03: [10, -16, 0], Head: [-4, 12, 0], upperarm_l: [-40, 0, -25], lowerarm_l: [-18, 0, 0], upperarm_r: [15, 0, 0], lowerarm_r: [-40, 0, 0], thigh_l: [-18, 0, 0], calf_l: [22, 0, 0], thigh_r: [12, 0, 0] },
@@ -86,7 +111,7 @@ const CABLE_MOVES: Record<MoveId, MovePoseSet> = {
   },
 };
 // ---- BLASTFORGE: flame straight, rising hook, double palm burst, two-handed molten ground slam ----
-const BLASTFORGE_MOVES: Record<MoveId, MovePoseSet> = {
+const BLASTFORGE_MOVES: Record<'light1' | 'light2' | 'light3' | 'heavy', MovePoseSet> = {
   light1: {
     wind: { spine_01: [4, -10, 0], spine_02: [5, -13, 0], spine_03: [4, -13, 0], Head: [0, 16, 0], upperarm_r: [22, 0, -8], lowerarm_r: [-70, 0, 0], upperarm_l: [-28, 0, 10], lowerarm_l: [-78, 0, 0], thigh_r: [-8, 0, 0], calf_r: [10, 0, 0], thigh_l: [6, 0, 0] },
     hit: { spine_01: [10, 12, 0], spine_02: [10, 15, 0], spine_03: [8, 15, 0], Head: [-4, -10, 0], upperarm_r: [-42, 0, 12], lowerarm_r: [10, 0, 0], upperarm_l: [18, 0, 0], lowerarm_l: [-35, 0, 0], thigh_r: [-14, 0, 0], calf_r: [12, 0, 0], thigh_l: [10, 0, 0] },
@@ -109,7 +134,7 @@ const BLASTFORGE_MOVES: Record<MoveId, MovePoseSet> = {
   },
 };
 // ---- CIPHER: blade-led glass cuts — right slash, rising left slash, crossing double cut, Rewrite Step ----
-const CIPHER_MOVES: Record<MoveId, MovePoseSet> = {
+const CIPHER_MOVES: Record<'light1' | 'light2' | 'light3' | 'heavy', MovePoseSet> = {
   light1: {
     wind: { spine_01: [0, 12, 0], spine_02: [0, 14, 0], spine_03: [0, 12, 0], Head: [0, -14, 0], upperarm_r: [24, 0, -18], lowerarm_r: [-72, 0, 0], upperarm_l: [-12, 0, 16], lowerarm_l: [-58, 0, 0] },
     hit: { spine_01: [4, -12, 0], spine_02: [4, -16, 0], spine_03: [3, -14, 0], Head: [-2, 10, 0], upperarm_r: [-66, 0, 28], lowerarm_r: [-8, 0, 0], upperarm_l: [12, 0, 18], lowerarm_l: [-46, 0, 0] },
@@ -131,7 +156,8 @@ const CIPHER_MOVES: Record<MoveId, MovePoseSet> = {
     follow: { spine_01: [-4, 0, 0], spine_02: [-4, 0, 0], Head: [-4, 0, 0], upperarm_l: [-6, 0, 36], lowerarm_l: [-14, 0, 0], upperarm_r: [-6, 0, -36], lowerarm_r: [-14, 0, 0] },
   },
 };
-const MOVE_POSES: Record<MoveId, MovePoseSet>[] = [ROOK_MOVES, CABLE_MOVES, BLASTFORGE_MOVES, CIPHER_MOVES];
+type CoreMove = 'light1' | 'light2' | 'light3' | 'heavy';
+const MOVE_POSES: Record<CoreMove, MovePoseSet>[] = [ROOK_MOVES, CABLE_MOVES, BLASTFORGE_MOVES, CIPHER_MOVES];
 const EMPTY_POSE: Pose = {};
 
 const DASH_POSES: Pose[] = [
@@ -197,7 +223,7 @@ const SPECIAL_POSES: { awaken: SpecialSet; breaker: SpecialSet }[] = [
   },
 ];
 
-const HIT_POSES: Record<MoveId, Pose>[] = [
+const HIT_POSES: Record<CoreMove, Pose>[] = [
   {
     light1: { spine_01: [-8, 0, 4], spine_02: [-10, 0, 0], spine_03: [-8, 0, 0], Head: [12, 0, -4], upperarm_l: [-12, 0, 14], lowerarm_l: [-35, 0, 0], upperarm_r: [-12, 0, -14], lowerarm_r: [-35, 0, 0] },
     light2: { spine_01: [-12, 6, 0], spine_02: [-14, 10, 0], spine_03: [-10, 12, 0], Head: [14, -12, 0], upperarm_l: [-16, 0, 20], lowerarm_l: [-30, 0, 0], upperarm_r: [-8, 0, -14], lowerarm_r: [-45, 0, 0], thigh_r: [10, 0, 0] },
@@ -397,18 +423,6 @@ class FighterRig {
     rot('Head', AX_Y, Math.sin(t * 0.8) * 0.045);
     rot('upperarm_r', AX_X, Math.sin(t * 1.9 + 0.3) * 0.05);
     rot('upperarm_l', AX_X, Math.sin(t * 1.9 + 0.9) * -0.05);
-    if (this.char === 3) {
-      // levitating carry pose layered on top of the idle clip: toes pointed, arms eased out of the clip's
-      // guard into a relaxed float, elbows soft and hands low
-      rot('foot_l', AX_X, 0.62);
-      rot('foot_r', AX_X, 0.58);
-      rot('upperarm_l', AX_X, 0.3);
-      rot('upperarm_r', AX_X, 0.3);
-      rot('lowerarm_l', AX_X, 0.42);
-      rot('lowerarm_r', AX_X, 0.42);
-      rot('upperarm_l', AX_Z, 0.26);
-      rot('upperarm_r', AX_Z, -0.26);
-    }
   }
 
   // Rotate a bone around a character-space axis (+X left, +Y up, +Z forward), independent of the
@@ -443,25 +457,25 @@ class FighterRig {
     const c = this.char;
     if (this.atk) {
       const { move, ticks, startup, active, recovery } = this.atk;
-      const set = MOVE_POSES[c][move];
-      if (ticks < startup) {
+      const set = MOVE_POSES[c][POSE_OF[move]], k = ATTACK_CLIPS[c][move].k;
+      if (k <= 0) { /* the clip carries the whole move */ } else if (ticks < startup) {
         const u = clamp(ticks / Math.max(1, startup - 1), 0, 1);
         const e = u * u * (3 - 2 * u);
-        this.applyMix(EMPTY_POSE, set.wind, e);
+        this.applyMix(EMPTY_POSE, set.wind, e, k);
       } else if (ticks < startup + active) {
         const u = clamp((ticks - startup) / Math.max(1, active - 1), 0, 1);
-        this.applyMix(set.hit, set.follow, u);
+        this.applyMix(set.hit, set.follow, u, k);
       } else {
         const u = clamp((ticks - startup - active) / Math.max(1, recovery), 0, 1);
         const e = u * u * (3 - 2 * u);
-        this.applyMix(set.follow, EMPTY_POSE, e);
+        this.applyMix(set.follow, EMPTY_POSE, e, k);
       }
     } else if (this.hitAnim) {
       const { move, ticks, stun } = this.hitAnim;
       const dur = Math.max(8, stun);
       const u = clamp(ticks / dur, 0, 1);
       const env = Math.min(1, 0.55 + ticks * 0.25) * Math.pow(1 - u, 1.25) * (0.75 + 0.25 * Math.exp(-u * 9));
-      this.applyMix(HIT_POSES[c][move], EMPTY_POSE, 0, env);
+      this.applyMix(HIT_POSES[c][POSE_OF[move]], EMPTY_POSE, 0, env * 0.7);
     } else if (this.special) {
       const { kind } = this.special;
       const set = SPECIAL_POSES[c][kind];
@@ -699,7 +713,7 @@ export class FighterStage {
         ['/assets/chars/cable.glb', 2116612],
         ['/assets/chars/blastforge.glb', 1970364],
         ['/assets/chars/cipher.glb', 938296],
-        ['/assets/anim/clips.glb', 3608832],
+        ['/assets/anim/clips.glb', 1727968],
       ];
       const totalBytes = files.reduce((n, f) => n + f[1], 0);
       const got = files.map(() => 0);
@@ -826,7 +840,7 @@ export class FighterStage {
     else rig.play('run', { fade: 0.14, timeScale: clamp(speed / r, 0.85, 2.25) });
   }
 
-  private fightState(rig: FighterRig, f: FighterState) {
+  private fightState(rig: FighterRig, f: FighterState, phase: string, winner: number) {
     const clips = rig.clips;
     rig.atk = null; rig.hitAnim = null; rig.special = null; rig.dashTicks = 0; rig.hitGlow = 0;
     rig.emote = null; rig.emoteT = 0; rig.emoteLift = 0;
@@ -862,11 +876,12 @@ export class FighterStage {
     if (st === 'attack' && f.attack) {
       const name = f.attack;
       const mv = MOVES[f.char][name];
-      const clip = clips[name];
+      const ac = ATTACK_CLIPS[f.char][name];
+      const clip = clips[ac.clip];
       const dur = clip?.duration ?? 0.8;
       const totalSec = moveTotal(mv) / 60;
       const startupSec = mv.startup / 60;
-      const contactT = CONTACT[name] * dur;
+      const contactT = ac.at * dur;
       // fit the clip to the sim move, but keep punches readable (cap the playback speed)
       let ts = Math.min(dur / totalSec, 2.3);
       let startAt = contactT - startupSec * ts;
@@ -875,7 +890,7 @@ export class FighterStage {
         ts = contactT / Math.max(0.08, startupSec);
         startAt = 0;
       }
-      rig.play(name, { once: true, timeScale: ts, startAt, fade: 0.08, key: 'atk:' + name });
+      rig.play(ac.clip, { once: true, timeScale: ts, startAt, fade: 0.07, key: 'atk:' + name });
       rig.atk = { move: name, ticks: f.attackTicks, startup: mv.startup, active: mv.active, recovery: mv.recovery };
     } else if (st === 'airslam') {
       // Falling gauntlet slam: heavy wind-up pose high in the air, slam pose as he drops.
@@ -891,7 +906,7 @@ export class FighterStage {
     } else if (st === 'hit') {
       const hitMove = f.hitMove ?? 'light1';
       // light3 and parry stagger use the full knockback clip; jabs and crosses use the chest recoil
-      const clipName = hitMove === 'light3' ? 'knockback' : 'hit';
+      const clipName = hitMove === 'light3' || hitMove === 'air' ? 'knockback' : hitMove === 'light2' ? 'hit_head' : 'hit';
       const restart = rig.prevState !== 'hit' || f.stateTicks < rig.prevTicks || rig.currentKey !== 'hit:' + clipName;
       const ts = clamp(clips[clipName].duration / Math.max(0.2, f.stun / 60), 1.0, 2.6);
       rig.play(clipName, { once: true, timeScale: ts, fade: 0.05, key: 'hit:' + clipName, restart });
@@ -917,13 +932,23 @@ export class FighterStage {
       } else {
         const sp = Math.abs(f.vx);
         const scale = this.charScale(f.char);
-        if (sp > 0.45) {
+        const won = (phase === 'roundOver' || phase === 'matchOver') && f.hp > 0 && winner === rig.side;
+        if (won) {
+          const w = WIN_CLIP[f.char];
+          rig.play(w, { fade: 0.35, timeScale: 1, key: 'win', once: w === 'victory' || w === 'victory2' });
+        } else if (phase === 'intro' && f.stateTicks < 84) {
+          rig.play(INTRO_CLIP[f.char], { fade: 0.3, timeScale: 1, once: f.char === 2, key: 'intro' });
+        } else if (f.y > 0.05) {
+          rig.play(AIR_CLIP[f.char], { fade: 0.1, timeScale: 1.2, key: 'air' });
+        } else if (sp > 0.45 && Math.sign(f.vx) !== f.facing) {
+          rig.play('walk_back', { fade: 0.14, timeScale: clamp(sp / (1.9 * scale), 0.8, 2.4) });
+        } else if (sp > 0.45) {
           this.gait(rig, sp, scale);
         } else if (f.awakenTicks > 0) {
           rig.play('awaken_idle', { fade: 0.25, timeScale: 1.0 });
           sway = 0.7;
         } else {
-          rig.play('idle_ready', { fade: 0.22, timeScale: 1.0 });
+          rig.play(IDLE_CLIP[f.char], { fade: 0.22, timeScale: 1.0 });
           sway = 1;
         }
       }
@@ -1032,8 +1057,8 @@ export class FighterStage {
       const x0 = ctx.view.f[0].x, x1 = ctx.view.f[1].x;
       this.place(a, x0, 0, 0, x0 <= x1 ? 0.86 : -0.86);
       this.place(b, x1, 0, 0, x1 >= x0 ? -0.86 : 0.86);
-      a.play('idle_ready', { fade: 0.3, timeScale: 0.95 }); a.swayTarget = 1;
-      b.play('idle_ready', { fade: 0.3, timeScale: 0.9 }); b.swayTarget = 1;
+      a.play(IDLE_CLIP[a.char], { fade: 0.3, timeScale: 0.9 }); a.swayTarget = 1;
+      b.play(IDLE_CLIP[b.char], { fade: 0.3, timeScale: 0.85 }); b.swayTarget = 1;
       a.tick(dt); b.tick(dt);
       return;
     }
@@ -1041,7 +1066,7 @@ export class FighterStage {
     for (const wr of usedWalkers) wr.tick(dt);
     for (const rig of [a, b]) {
       const f = ctx.view.f[rig.side];
-      this.fightState(rig, f);
+      this.fightState(rig, f, ctx.view.phase, ctx.view.winner);
       const aw = f.awakenTicks > 0;
       rig.awakenGlow = lerp(rig.awakenGlow, aw ? 1 : 0, 1 - Math.exp(-dt * 5));
       rig.tick(dt);
