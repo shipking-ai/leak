@@ -38,7 +38,7 @@ export type Ev =
   | { k: 'block'; a: number; v: number; x: number; y: number; z: number; dx: number; dz: number; w: number } | { k: 'perfect'; a: number; v: number } | { k: 'guardbreak'; v: number }
   | { k: 'wall'; v: number; x: number; y: number; z: number; w: number } | { k: 'crater'; x: number; y: number; z: number; r: number; char: CharId | -1; w: number } | { k: 'land'; id: number; w: number } | { k: 'jump'; id: number; air: boolean }
   | { k: 'break'; p: PropS; dx: number; dz: number } | { k: 'boom'; x: number; y: number; z: number; r: number; fire: boolean } | { k: 'blast'; x: number; y: number; z: number; b: Blast; id: number }
-  | { k: 'shot'; b: Ball } | { k: 'shotend'; b: Ball } | { k: 'evade'; id: number } | { k: 'awaken'; id: number } | { k: 'super'; id: number } | { k: 'blink'; id: number; x0: number; y0: number; z0: number; how: string } | { k: 'counter'; id: number; a: number }
+  | { k: 'shot'; b: Ball } | { k: 'shotend'; b: Ball } | { k: 'arc'; x0: number; y0: number; z0: number; x: number; y: number; z: number } | { k: 'evade'; id: number } | { k: 'awaken'; id: number } | { k: 'super'; id: number } | { k: 'blink'; id: number; x0: number; y0: number; z0: number; how: string } | { k: 'counter'; id: number; a: number }
   | { k: 'grab'; a: number; v: number } | { k: 'release'; a: number; v: number } | { k: 'ko'; a: number; v: number; ring: boolean; x: number; y: number; z: number; streak: number } | { k: 'spawn'; id: number } | { k: 'over'; id: number };
 
 export interface World { f: BF[]; balls: Ball[]; blasts: { t: number; x: number; y: number; z: number; own: number; b: Blast }[]; props: PropS[]; tick: number; left: number; goal: number; over: number; winner: number; rng: number; ev: Ev[]; nid: number; training: boolean;
@@ -181,6 +181,16 @@ export function boom(w: World, x: number, y: number, z: number, r: number, own: 
   for (const p of w.props) if (p.dead <= 0 && Math.hypot(p.x - x, p.z - z) < r + 0.4 && Math.abs(p.y - y) < r) breakProp(w, p, 22, p.x - x, p.z - z, own);
 }
 
+/** Lightning keeps going: from whoever it hit to the next closest body, weaker each time. */
+function arcTo(w: World, f: BF, from: BF, h: HitDef, src: string) {
+  for (let n = 0, dmg = h.dmg * 0.65; n < h.chain!; n++, dmg *= 0.75) {
+    let next: BF | null = null, best = 5.5;
+    for (const o of w.f) { if (o === f || !alive(o) || f.hitSet.has(o.id)) continue; const d = Math.hypot(o.x - from.x, o.z - from.z, o.y - from.y); if (d < best) { best = d; next = o; } }
+    if (!next) return; f.hitSet.set(next.id, f.t);
+    if (!strike(w, f, next, next.x - from.x, next.z - from.z, { ...h, dmg, w: h.w * 0.7, src })) return;
+    w.ev.push({ k: 'arc', x0: from.x, y0: from.y + 1.2, z0: from.z, x: next.x, y: next.y + 1.2, z: next.z }); from = next;
+  }
+}
 /** Sweep an attack volume over everybody it can reach. */
 function volume(w: World, f: BF, h: HitDef, src: string) {
   const s = Math.sin(f.yaw), c = Math.cos(f.yaw), len = h.len ?? 0, st0 = f.st;
@@ -191,7 +201,7 @@ function volume(w: World, f: BF, h: HitDef, src: string) {
     if (h.grab && f.grabId >= 0) break;
     if (near(o.x, o.z) > h.r + R + (f.adm?.giant ? 1 : 0)) continue; const ox = o.x - f.x, oz = o.z - f.z, slash = h.fwd < -1;
     const kb = h.kb < 0 ? -h.kb : h.kb, sg = h.kb < 0 ? -1 : 1;
-    if (strike(w, f, o, h.radial ? ox * sg : slash ? s : s + ox * 0.15, h.radial ? oz * sg : slash ? c : c + oz * 0.15, { ...h, kb, src })) f.hitSet.set(o.id, f.t);
+    if (strike(w, f, o, h.radial ? ox * sg : slash ? s : s + ox * 0.15, h.radial ? oz * sg : slash ? c : c + oz * 0.15, { ...h, kb, src })) { f.hitSet.set(o.id, f.t); if (h.chain) arcTo(w, f, o, h, src); }
     if (f.st !== st0) return; // caught someone, or got caught
   }
   for (const p of w.props) if (p.dead <= 0 && Math.abs(p.y - f.y) < 1.6 && !f.hitSet.has(1000 + p.id) && near(p.x, p.z) < h.r + PROP[p.k].r) { f.hitSet.set(1000 + p.id, f.t); breakProp(w, p, h.dmg * 2 + 4, s, c, f); }
@@ -370,8 +380,9 @@ export function stepWorld(w: World, inputs: (Inp | null)[]): Ev[] {
   for (let n = w.balls.length - 1; n >= 0; n--) {
     const b = w.balls[n]; b.t++; b.x += b.vx * DT; b.z += b.vz * DT; let end = b.t > b.d.life; const o = w.f[b.own];
     if (!end && live.some((s) => s.h > b.y && (s.b ?? 0) - 0.3 < b.y && solidHit(s, b.x, b.z, b.d.r * 0.5))) end = true;
-    for (const p of w.props) if (!end && p.dead <= 0 && b.y < p.y + PROP[p.k].h + 0.3 && b.y > p.y && Math.hypot(p.x - b.x, p.z - b.z) < PROP[p.k].r + b.d.r) { breakProp(w, p, b.d.dmg * 2, b.vx, b.vz, o); end = true; }
-    for (const f of w.f) if (!end && f !== o && !b.hit.has(f.id) && alive(f) && Math.hypot(f.x - b.x, f.z - b.z) < b.d.r + R && b.y > f.y - 0.1 && b.y < f.y + H + 0.2) { b.hit.add(f.id); if (b.d.boom) end = true; else if (strike(w, o, f, b.vx, b.vz, { ...b.d, w: 0.4, src: 'shot' })) end = true; }
+    for (const p of w.props) if (!end && p.dead <= 0 && b.y < p.y + PROP[p.k].h + 0.3 && b.y > p.y && Math.hypot(p.x - b.x, p.z - b.z) < PROP[p.k].r + b.d.r) { breakProp(w, p, b.d.dmg * 2, b.vx, b.vz, o); if (!b.d.every) end = true; }
+    if (b.d.every && b.t % b.d.every === 0) b.hit.clear();
+    for (const f of w.f) if (!end && f !== o && !b.hit.has(f.id) && alive(f) && Math.hypot(f.x - b.x, f.z - b.z) < b.d.r + R && b.y > f.y - 0.1 && b.y < f.y + H + 0.2) { b.hit.add(f.id); if (b.d.boom) end = true; else if (strike(w, o, f, b.vx, b.vz, { ...b.d, w: 0.4, src: 'shot' })) end = !b.d.every; }
     if (end) { w.balls.splice(n, 1); w.ev.push({ k: 'shotend', b }); if (b.d.boom) boom(w, b.x, b.y, b.z, b.d.boom, o, { ...b.d, w: 0.9, src: 'shot' }, false); }
   }
   for (let n = w.blasts.length - 1; n >= 0; n--) { const s = w.blasts[n]; if (s.t-- > 0) continue; w.blasts.splice(n, 1); w.ev.push({ k: 'blast', x: s.x, y: s.y, z: s.z, b: s.b, id: s.own }); const o = w.f[s.own]; for (const f of w.f) if (f !== o && Math.hypot(f.x - s.x, f.z - s.z) < s.b.r + R && Math.abs(f.y - s.y) < 2.6) strike(w, o, f, f.x - o.x, f.z - o.z, { ...s.b, w: 0.85, src: 'blast' }); for (const p of w.props) if (p.dead <= 0 && Math.hypot(p.x - s.x, p.z - s.z) < s.b.r + 0.3 && Math.abs(p.y - s.y) < 1.5) breakProp(w, p, 26, p.x - o.x, p.z - o.z, o); }

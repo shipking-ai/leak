@@ -5,7 +5,7 @@ State of the project and open work: [`docs/AI-HANDOFF.md`](docs/AI-HANDOFF.md). 
 
 ## What LEAK is
 
-LEAK is a browser 3D fighting game: five fighters (`ROOK`, `CABLE`, `BLASTFORGE`, `CIPHER`, `BLOOD KING`), a 3D rooftop brawl (Battlegrounds), VS AI, local 2P, free-roam plaza lobby and online 1v1. Everything is client-side TypeScript with three.js 0.170 (WebGL2), built by Vite 7, plus one Cloudflare Worker (`server/worker.ts`) with a D1 database that acts as the authoritative online referee. Hosting is Freebuff Sites. No UI framework, no test runner, no linter.
+LEAK is a browser 3D fighting game: six fighters (`ROOK`, `CABLE`, `BLASTFORGE`, `CIPHER`, `BLOOD KING`, `VOLTSTRIKE`), a 3D rooftop brawl (Battlegrounds), VS AI, local 2P, free-roam plaza lobby and online 1v1. Everything is client-side TypeScript with three.js 0.170 (WebGL2), built by Vite 7, plus one Cloudflare Worker (`server/worker.ts`) with a D1 database that acts as the authoritative online referee. Hosting is Freebuff Sites. No UI framework, no test runner, no linter.
 
 ## Layout
 
@@ -22,7 +22,7 @@ LEAK is a browser 3D fighting game: five fighters (`ROOK`, `CABLE`, `BLASTFORGE`
 | `src/engine/renderer3d.ts` | `ThreeRenderer`: three.js night rain-city scene, PBR buckets, reflector ground, bloom, ACES |
 | `src/input.ts`, `audio.ts`, `ui.ts`, `style.css`, `online.ts`, `lobby.ts`, `orbit.ts` | Input, Web Audio synth, DOM UI, online client, roam lobby, camera orbit |
 | `server/worker.ts` | Worker referee on D1: `/api/health`, `/api/rooms/{create,join,input,sync}`, `/api/lobby/{join,state,sync,leave}`. Creates its own tables on first use |
-| `public/assets/chars/*.glb`, `public/assets/anim/clips.glb` | The five GLBs the game loads. Licences: `public/assets/licenses/`, `CREDITS.md` |
+| `public/assets/chars/*.glb`, `public/assets/anim/clips.glb` | The fighter models (full and `-lite`) and the clips the game loads. Licences: `public/assets/licenses/`, `CREDITS.md` |
 | `scripts/build.mjs` | `npm run build`: Vite client to `dist/client`, esbuild Worker to `dist/worker/index.js` |
 | `scripts/simtest.ts` | Headless simulation checks (run with esbuild + node) |
 | `scripts/apitest.mjs`, `bfonline.mjs`, `lobbytest.mjs`, `cipheronline.mjs`, `bot.mjs` | Online referee tests and a room bot. Every test script takes the base URL as the first argument |
@@ -59,7 +59,7 @@ npm run build
 npx wrangler dev --config wrangler.local.toml --port 8787 --ip 127.0.0.1 --persist-to /tmp/leak-d1   # background it; prints "Ready on http://127.0.0.1:8787" in ~5–10 s
 curl -s http://127.0.0.1:8787/api/health        # {"ok":true,"game":"LEAK","referee":"D1",...}
 node scripts/apitest.mjs    http://127.0.0.1:8787    # ~3 s
-node scripts/lobbytest.mjs  http://127.0.0.1:8787    # ~11 s, ends LOBBYTEST OK
+node scripts/lobbytest.mjs  http://127.0.0.1:8787    # ~11 s, ends LOBBYTEST OK; run it on a fresh --persist-to folder, or before admintest
 node scripts/cipheronline.mjs http://127.0.0.1:8787  # ~20 s, ends CIPHERONLINE OK
 node scripts/bfonline.mjs   http://127.0.0.1:8787    # ~27 s, prints its summary JSON
 ```
@@ -137,6 +137,6 @@ How a Blender fighter is made (CIPHER is the reference implementation):
 
 ## Where things stand
 
-- Five fighters. The 2026-12-31 overhaul is on `main` (see the top of `docs/AI-HANDOFF.md`); the four-fighter build is live until the next deploy at https://leak.freebuff.site (production, owner-approved deploys only).
+- Six fighters. The 2026-12-31 overhaul is on `main` (see the top of `docs/AI-HANDOFF.md`); the four-fighter build is live until the next deploy at https://leak.freebuff.site (production, owner-approved deploys only).
 - CIPHER is complete end to end, including his own Blender-built model and palette.
 - Open work (mobile pass, admin accounts, remaining fighters in Blender, the owner's "run and name changes") is listed in [`docs/AI-HANDOFF.md`](docs/AI-HANDOFF.md).

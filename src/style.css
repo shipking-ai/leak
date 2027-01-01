@@ -952,7 +952,7 @@ kbd {
 /* ============ title screen ============ */
 .ld-rain, .ld-city, .ld-mark, .ld-stage::before { display: none; }
 .menu { display: block; padding: 0; overflow: auto; background: linear-gradient(90deg, rgb(15 13 11/.82) 0, rgb(15 13 11/.5) 34%, transparent 62%); }
-.mm { min-height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; width: min(620px, 100%); padding: 24px 24px 72px clamp(20px, 6vw, 104px); }
+.mm { min-height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; width: min(780px, 100%); padding: 24px 24px 72px clamp(20px, 6vw, 104px); }
 .mm-logo { margin: 0 0 14px -6px; font-weight: 800; font-size: clamp(104px, 17vw, 250px); line-height: .74; color: var(--cream); }
 .mm-pick { display: flex; flex-wrap: wrap; gap: 0 22px; }
 .mm-pick button { font-size: clamp(22px, 2vw, 30px); font-weight: 700; padding: 6px 0 4px; color: var(--dim); border-bottom: 5px solid transparent; }
@@ -967,7 +967,7 @@ kbd {
 .mm-more button { font-size: 23px; font-weight: 600; padding: 7px 0; border-bottom: 2px solid var(--line2); } .mm-more button:hover { border-color: var(--pink); }
 .mm-foot { position: fixed; right: 24px; bottom: 18px; display: flex; gap: 22px; font-size: 19px; } .mm-foot button { padding: 8px 0; color: var(--dim); } .mm-foot button:hover { color: var(--cream); }
 @media (max-width: 760px) and (orientation: portrait) { .menu { background: linear-gradient(0deg, rgb(15 13 11/.94) 0, rgb(15 13 11/.78) 46%, transparent 74%); } .mm { justify-content: flex-end; padding-bottom: 64px; } .mm-logo { font-size: 30vw; } .mm-line { margin: 8px 0 12px; } .mm-foot { left: 20px; right: auto; bottom: 10px; } }
-@media (max-height: 520px) { .mm { padding-top: 12px; padding-bottom: 12px; } .mm-logo { font-size: 76px; margin-bottom: 6px; } .mm-line { min-height: 0; margin: 4px 0 8px; font-size: 17px; } .mm-go { font-size: 25px; padding: 8px 22px 10px; } .mm-opts { margin: 8px 0; font-size: 17px; } .mm-more button { font-size: 19px; padding: 3px 0; } }
+@media (max-height: 520px) { .mm { padding-top: 12px; padding-bottom: 12px; } .mm-logo { font-size: 76px; margin-bottom: 6px; } .mm-line { min-height: 0; margin: 4px 0 8px; font-size: 17px; } .mm-go { font-size: 25px; padding: 8px 22px 10px; } .mm-opts { margin: 8px 0; font-size: 17px; } .mm-more button { font-size: 19px; padding: 3px 0; } .mm-foot { top: 8px; bottom: auto; font-size: 17px; gap: 18px; } }
 /* duel screen: one palette, colour only where it means something */
 .fpanel .hp-fill { background: var(--cream) !important; box-shadow: none !important; } .fpanel .hp-lag { background: var(--pink) !important; } .hp-track::after { display: none; } .hp-num { color: var(--ink); }
 .fpanel .aw-fill, .fpanel .aw-track.active .aw-fill { background: var(--pink) !important; box-shadow: none !important; }
@@ -979,6 +979,9 @@ kbd {
 /* Blood King */
 .pick-btn[data-char="4"], .pick-btn[data-ochar="4"] { --c0: #e0432a; }
 .pick-info.c4 { --accent: #e0432a; }
+.pick-info.c5 { --accent: #f0b33c; }
+.fpanel.p1.char5 .hp-track { border-left-color: #f0b33c; }
+.fpanel.p2.char5 .hp-track { border-right-color: #ff5a48; }
 .fpanel.p1.char4 .hp-track { border-left-color: #e0432a; }
 .fpanel.p2.char4 .hp-track { border-right-color: #6f7dff; }
 

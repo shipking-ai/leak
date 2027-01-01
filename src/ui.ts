@@ -677,11 +677,12 @@ export class UI {
     this.last.chars = key;
     this.$('name-p1').textContent = CHAR_NAMES[c1] ?? 'ROOK'; this.$('tag-p1').textContent = CHAR_TAGS[c1] ?? CHAR_TAGS[0];
     this.$('name-p2').textContent = CHAR_NAMES[c2] ?? 'CABLE';
-    this.$('tag-p2').textContent = c2 === 2 ? 'Blue furnace' : c2 === 3 ? 'Magenta glass' : c2 === 4 ? 'Cold blood' : (CHAR_TAGS[c2] ?? CHAR_TAGS[1]);
+    this.$('tag-p2').textContent = c2 === 2 ? 'Blue furnace' : c2 === 3 ? 'Magenta glass' : c2 === 4 ? 'Cold blood' : c2 === 5 ? 'Red sprite' : (CHAR_TAGS[c2] ?? CHAR_TAGS[1]);
     const p1 = this.$('hud-p1'), p2 = this.$('hud-p2');
     p1.classList.toggle('char2', c1 === 2);
     p2.classList.toggle('char2', c2 === 2);
     p1.classList.toggle('char4', c1 === 4); p2.classList.toggle('char4', c2 === 4);
+    p1.classList.toggle('char5', c1 === 5); p2.classList.toggle('char5', c2 === 5);
     p1.classList.toggle('char3', c1 === 3);
     p2.classList.toggle('char3', c2 === 3);
     p2.classList.toggle('forge-blue', c2 === 2);
