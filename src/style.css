@@ -1012,18 +1012,26 @@ kbd {
 .pick-btn[data-char="13"], .pick-btn[data-ochar="13"] { --c0: #e8c27e; }
 .pick-btn[data-char="14"], .pick-btn[data-ochar="14"] { --c0: #9a93ff; }
 .pick-btn[data-char="15"], .pick-btn[data-ochar="15"] { --c0: #ff5f78; }
+.pick-btn[data-char="16"], .pick-btn[data-ochar="16"] { --c0: #ff7ab8; }
+.pick-btn[data-char="17"], .pick-btn[data-ochar="17"] { --c0: #ff9c46; }
 .pick-info.c12 { --accent: #b98aff; }
 .pick-info.c13 { --accent: #e8c27e; }
 .pick-info.c14 { --accent: #9a93ff; }
 .pick-info.c15 { --accent: #ff5f78; }
+.pick-info.c16 { --accent: #ff7ab8; }
+.pick-info.c17 { --accent: #ff9c46; }
 .fpanel.p1.char12 .hp-track { border-left-color: #b98aff; }
 .fpanel.p1.char13 .hp-track { border-left-color: #e8c27e; }
 .fpanel.p1.char14 .hp-track { border-left-color: #9a93ff; }
 .fpanel.p1.char15 .hp-track { border-left-color: #ff5f78; }
+.fpanel.p1.char16 .hp-track { border-left-color: #ff7ab8; }
+.fpanel.p1.char17 .hp-track { border-left-color: #ff9c46; }
 .fpanel.p2.char12 .hp-track { border-right-color: #ffc46a; }
 .fpanel.p2.char13 .hp-track { border-right-color: #7fb0e8; }
 .fpanel.p2.char14 .hp-track { border-right-color: #ff9a7a; }
 .fpanel.p2.char15 .hp-track { border-right-color: #8fe0c0; }
+.fpanel.p2.char16 .hp-track { border-right-color: #7fe0a8; }
+.fpanel.p2.char17 .hp-track { border-right-color: #7fb4ff; }
 .fpanel.p1.char4 .hp-track { border-left-color: #e0432a; }
 .fpanel.p2.char4 .hp-track { border-right-color: #6f7dff; }
 

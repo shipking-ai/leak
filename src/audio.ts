@@ -45,7 +45,7 @@ export type SoundEvent =
 export interface PlayOptions {
   power?: number;
   pan?: number;
-  char?: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash' | 'shipking' | 'wockee' | 'cassian' | 'silhouette' | 'widow';
+  char?: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash' | 'shipking' | 'wockee' | 'cassian' | 'silhouette' | 'widow' | 'vex' | 'gunner';
 }
 
 type AnyAudioContext = AudioContext;
@@ -871,7 +871,7 @@ export class AudioEngine {
   }
 
   /** Rook hits are darker and tighter; Cable hits are snappier with live sparks. */
-  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash' | 'shipking' | 'wockee' | 'cassian' | 'silhouette' | 'widow' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
+  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash' | 'shipking' | 'wockee' | 'cassian' | 'silhouette' | 'widow' | 'vex' | 'gunner' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
     if (char === 'rook') {
       const mul = size === 'light' ? 0.4 : size === 'medium' ? 0.7 : 1;
       this.tone(v, t, 'triangle', 76, 46, 0.24 * mul + 0.08, { gain: 0.2 * amp * mul, attack: 0.01 });
@@ -932,6 +932,17 @@ export class AudioEngine {
       this.noise(v, t, 0.05 + 0.04 * mul, { type: 'bandpass', f0: 1700, f1: 500, q: 0.8, gain: 0.5 * amp * mul, attack: 0.001 });
       this.tone(v, t, 'sine', 150, 48, 0.09 + 0.05 * mul, { gain: 0.34 * amp * mul, attack: 0.001 });
       this.tone(v, t + 0.055, 'square', 2300, 1700, 0.018, { gain: 0.05 * amp * mul, attack: 0.001 });
+    } else if (char === 'vex') {
+      // Two clicks of a handle, and a bubble going.
+      const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;
+      for (let i = 0; i < 2; i++) this.noise(v, t + i * 0.034, 0.014, { type: 'bandpass', f0: 4200, f1: 3000, q: 2.4, gain: 0.3 * amp * mul, attack: 0.001 });
+      this.tone(v, t + 0.02, 'sine', 420, 1250, 0.045, { gain: 0.16 * amp * mul, attack: 0.002 });
+    } else if (char === 'gunner') {
+      // The barrel first, then the street hearing about it.
+      const mul = size === 'light' ? 0.45 : size === 'medium' ? 0.8 : 1;
+      this.noise(v, t, 0.05 + 0.05 * mul, { type: 'lowpass', f0: 5200, f1: 700, q: 0.7, gain: 0.62 * amp * mul, attack: 0.001 });
+      this.tone(v, t, 'sine', 96, 30, 0.2 + 0.16 * mul, { gain: 0.6 * amp * mul, attack: 0.001 });
+      this.noise(v, t + 0.05, 0.3 * mul + 0.06, { type: 'bandpass', f0: 520, f1: 140, q: 0.6, gain: 0.2 * amp * mul, attack: 0.01 });
     } else if (char === 'silhouette') {
       // Cloth first, steel second.
       const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;

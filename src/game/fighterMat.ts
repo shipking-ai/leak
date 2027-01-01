@@ -83,7 +83,7 @@ const FRAG_HEAD = /* glsl */`
 
 /** Patch a loaded fighter material in place. */
 export function patchBody(m: THREE.MeshStandardMaterial, u: BodyUniforms, smear: boolean) {
-  const eyes = /* glsl */`if (uEyes > 0.5 && (vHead > 0.45 || length(vViewPosition) < 0.13 || (vCollar > 0.4 && vViewPosition.y < 0.16 && length(vViewPosition) < 0.62))) discard; // shoulder plates and collars never stand in front of the eyes`;
+  const eyes = /* glsl */`if (uEyes > 0.5 && (vHead > 0.45 || length(vViewPosition) < 0.13 || (vCollar > 0.4 && vViewPosition.y < 0.16 * uEyes * uEyes && length(vViewPosition) < 0.62 * uEyes))) discard; // shoulder plates and collars never stand in front of the eyes`;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
