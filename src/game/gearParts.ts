@@ -16,6 +16,7 @@ const FIT: Record<CharId, { up: number; fwd: number; r: number; back: number; ey
   { up: 0.18, fwd: 0.01, r: 0.114, back: 0.2, eye: 0.075 }, { up: 0.2, fwd: 0.0, r: 0.135, back: 0.24, eye: 0.08 }, { up: 0.18, fwd: 0.01, r: 0.114, back: 0.24, eye: 0.075 },
   { up: 0.2, fwd: 0.0, r: 0.134, back: 0.24, eye: 0.08 }, { up: 0.22, fwd: 0.0, r: 0.142, back: 0.34, eye: 0.08 },
   { up: 0.2, fwd: 0.0, r: 0.124, back: 0.25, eye: 0.08 }, { up: 0.18, fwd: 0.01, r: 0.112, back: 0.27, eye: 0.075 }, { up: 0.2, fwd: 0.0, r: 0.13, back: 0.3, eye: 0.09 },
+  { up: 0.28, fwd: 0.0, r: 0.15, back: 0.36, eye: 0.08 }, { up: 0.25, fwd: -0.01, r: 0.16, back: 0.3, eye: 0.08 }, { up: 0.22, fwd: 0.0, r: 0.124, back: 0.32, eye: 0.08 },
 ];
 const gold = () => new THREE.MeshStandardMaterial({ color: 0xc9962f, roughness: 0.28, metalness: 1 });
 const steel = () => new THREE.MeshStandardMaterial({ color: 0x8d949c, roughness: 0.3, metalness: 1 });
@@ -123,7 +124,7 @@ function boombox(glow: THREE.Color) {
 export function hangGear(model: THREE.Object3D, char: CharId, slot: 'head' | 'back', kind: number, power: number): THREE.Object3D | null {
   let body = null as THREE.SkinnedMesh | null; model.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh && !body) body = m; }); if (!body || !kind) return null;
   const sk = body.skeleton, i = sk.bones.findIndex((b) => (slot === 'head' ? /^head$/i : /^spine_03$/i).test(b.name)); if (i < 0) return null;
-  const F = FIT[char], at = new THREE.Vector3().setFromMatrixPosition(sk.boneInverses[i].clone().invert()), c = POWERS[power].c, glow = c ? new THREE.Color(...c) : new THREE.Color(...([[0.8, 0.5, 1], [0.4, 0.9, 1.3], [1.7, 0.5, 0.1], [0.2, 1.3, 0.8], [1.5, 0.12, 0.08], [0.35, 0.9, 1.9], [1.7, 0.3, 0.6], [0.7, 1.3, 1.8], [1.6, 1.2, 0.55], [1.9, 0.62, 0.12], [1.9, 0.3, 0.14], [0.3, 1.5, 1.9], [1.1, 0.5, 2.1], [1.3, 1.1, 0.7], [0.6, 0.55, 1.7], [1.8, 0.25, 0.4], [1.8, 0.4, 1.0], [1.7, 0.75, 0.25], [0.3, 1.8, 1.4], [1.6, 0.3, 0.3], [1.1, 0.6, 1.9]] as V[])[char]);
+  const F = FIT[char], at = new THREE.Vector3().setFromMatrixPosition(sk.boneInverses[i].clone().invert()), c = POWERS[power].c, glow = c ? new THREE.Color(...c) : new THREE.Color(...([[0.8, 0.5, 1], [0.4, 0.9, 1.3], [1.7, 0.5, 0.1], [0.2, 1.3, 0.8], [1.5, 0.12, 0.08], [0.35, 0.9, 1.9], [1.7, 0.3, 0.6], [0.7, 1.3, 1.8], [1.6, 1.2, 0.55], [1.9, 0.62, 0.12], [1.9, 0.3, 0.14], [0.3, 1.5, 1.9], [1.1, 0.5, 2.1], [1.3, 1.1, 0.7], [0.6, 0.55, 1.7], [1.8, 0.25, 0.4], [1.8, 0.4, 1.0], [1.7, 0.75, 0.25], [0.3, 1.8, 1.4], [1.6, 0.3, 0.3], [1.1, 0.6, 1.9], [1.1, 1.7, 0.3], [1.5, 0.5, 1.9], [1.8, 1.5, 0.4]] as V[])[char]);
   let g: THREE.Group;
   if (slot === 'head') {
     const top = F.up; if (kind === 1) { g = crown(F.r); g.position.set(0, top - 0.035, F.fwd); g.rotation.x = -0.1; }

@@ -46,7 +46,7 @@ export type SoundEvent =
 export interface PlayOptions {
   power?: number;
   pan?: number;
-  char?: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash' | 'shipking' | 'wockee' | 'cassian' | 'silhouette' | 'widow' | 'vex' | 'gunner' | 'echo' | 'marcus' | 'reflect';
+  char?: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash' | 'shipking' | 'wockee' | 'cassian' | 'silhouette' | 'widow' | 'vex' | 'gunner' | 'echo' | 'marcus' | 'reflect' | 'gravity' | 'voidbane' | 'spinover';
 }
 
 type AnyAudioContext = AudioContext;
@@ -883,7 +883,7 @@ export class AudioEngine {
   }
 
   /** Rook hits are darker and tighter; Cable hits are snappier with live sparks. */
-  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash' | 'shipking' | 'wockee' | 'cassian' | 'silhouette' | 'widow' | 'vex' | 'gunner' | 'echo' | 'marcus' | 'reflect' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
+  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash' | 'shipking' | 'wockee' | 'cassian' | 'silhouette' | 'widow' | 'vex' | 'gunner' | 'echo' | 'marcus' | 'reflect' | 'gravity' | 'voidbane' | 'spinover' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
     if (char === 'rook') {
       const mul = size === 'light' ? 0.4 : size === 'medium' ? 0.7 : 1;
       this.tone(v, t, 'triangle', 76, 46, 0.24 * mul + 0.08, { gain: 0.2 * amp * mul, attack: 0.01 });
@@ -944,6 +944,21 @@ export class AudioEngine {
       this.noise(v, t, 0.05 + 0.04 * mul, { type: 'bandpass', f0: 1700, f1: 500, q: 0.8, gain: 0.5 * amp * mul, attack: 0.001 });
       this.tone(v, t, 'sine', 150, 48, 0.09 + 0.05 * mul, { gain: 0.34 * amp * mul, attack: 0.001 });
       this.tone(v, t + 0.055, 'square', 2300, 1700, 0.018, { gain: 0.05 * amp * mul, attack: 0.001 });
+    } else if (char === 'gravity') {
+      // Something heavy arriving from above.
+      const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;
+      this.tone(v, t, 'sine', 176, 34, 0.18 + 0.14 * mul, { gain: 0.62 * amp * mul, attack: 0.001 });
+      this.noise(v, t + 0.01, 0.12 + 0.1 * mul, { type: 'lowpass', f0: 900, f1: 220, q: 0.8, gain: 0.34 * amp * mul, attack: 0.002 });
+    } else if (char === 'voidbane') {
+      // A long edge, and the air closing up behind it.
+      const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;
+      this.noise(v, t, 0.05 + 0.04 * mul, { type: 'bandpass', f0: 4600, f1: 1900, q: 2.4, gain: 0.34 * amp * mul, attack: 0.001 });
+      this.tone(v, t + 0.01, 'sawtooth', 96, 58, 0.2 + 0.12 * mul, { gain: 0.16 * amp * mul, attack: 0.004 });
+    } else if (char === 'spinover') {
+      // A fan blade at full speed.
+      const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;
+      this.noise(v, t, 0.06 + 0.05 * mul, { type: 'bandpass', f0: 2200, f1: 5200, q: 1.6, gain: 0.36 * amp * mul, attack: 0.001 });
+      this.tone(v, t, 'triangle', 1400, 900, 0.07 + 0.04 * mul, { gain: 0.12 * amp * mul, attack: 0.001 });
     } else if (char === 'echo') {
       // A wire going tight.
       const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;

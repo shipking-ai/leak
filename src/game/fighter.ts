@@ -15,13 +15,13 @@ import { hangGear } from './gearParts';
 const UP = new THREE.Vector3(0, 1, 0);
 const wrap = (d: number) => { while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
 
-export const CHAR_SCALE: Record<CharId, number> = [0.98, 1.09, 1.14, 1.05, 1.13, 1.04, 1.03, 1.11, 1.2, 1.0, 1.19, 1.24, 1.13, 1.07, 0.99, 1.08, 1.0, 1.2, 1.02, 1.08, 1.05];
+export const CHAR_SCALE: Record<CharId, number> = [0.98, 1.09, 1.14, 1.05, 1.13, 1.04, 1.03, 1.11, 1.2, 1.0, 1.19, 1.24, 1.13, 1.07, 0.99, 1.08, 1.0, 1.2, 1.02, 1.08, 1.05, 1, 1.07, 1.04];
 /** Ground speed each locomotion clip covers at rate 1, so feet stay planted. */
 const GAIT = { walk: 0.95, jog: 2.49, run: 3.21 };
-const GLOW: Record<CharId, [number, number, number]> = [[0.75, 0.6, 0.85], [0.6, 0.75, 0.9], [0.85, 0.36, 0.1], [0.3, 0.42, 0.34], [0.7, 0.2, 0.12], [0.35, 0.6, 1.1], [0.85, 0.4, 0.5], [0.5, 0.72, 0.95], [0.8, 0.62, 0.4], [0.95, 0.42, 0.12], [0.8, 0.26, 0.16], [0.28, 0.85, 1], [0.62, 0.36, 1.1], [0.5, 0.56, 0.72], [0.42, 0.4, 0.95], [0.85, 0.3, 0.4], [0.95, 0.3, 0.6], [0.8, 0.45, 0.2], [0.15, 0.85, 0.68], [0.6, 0.12, 0.12], [0.55, 0.28, 1.0]];
+const GLOW: Record<CharId, [number, number, number]> = [[0.75, 0.6, 0.85], [0.6, 0.75, 0.9], [0.85, 0.36, 0.1], [0.3, 0.42, 0.34], [0.7, 0.2, 0.12], [0.35, 0.6, 1.1], [0.85, 0.4, 0.5], [0.5, 0.72, 0.95], [0.8, 0.62, 0.4], [0.95, 0.42, 0.12], [0.8, 0.26, 0.16], [0.28, 0.85, 1], [0.62, 0.36, 1.1], [0.5, 0.56, 0.72], [0.42, 0.4, 0.95], [0.85, 0.3, 0.4], [0.95, 0.3, 0.6], [0.8, 0.45, 0.2], [0.15, 0.85, 0.68], [0.6, 0.12, 0.12], [0.55, 0.28, 1.0], [0.62, 0.95, 0.18], [0.8, 0.25, 1.0], [1.0, 0.82, 0.2]];
 /** How strong a warm colour can be and still count as skin, bone or gold that dye and mirror colours leave alone. */
-const KEEP: Record<CharId, number> = [0.66, 0.66, 0, 0, 1.2, 1.2, 0.66, 1.2, 1.2, 0.72, 0.9, 1.2, 0.9, 0.66, 0.9, 0.9, 0.8, 0.8, 0.85, 0.8, 0.9];
-const MIRROR_HUE: Record<CharId, number> = [2.35, -0.75, -2.55, 1.9, -2.3, 2.2, 2.6, -1.4, 1.2, 2.5, 2.2, 2.6, -1.5, 2.4, -1.6, 1.7, 2.6, 2.2, 2.4, 2.8, 2.2];
+const KEEP: Record<CharId, number> = [0.66, 0.66, 0, 0, 1.2, 1.2, 0.66, 1.2, 1.2, 0.72, 0.9, 1.2, 0.9, 0.66, 0.9, 0.9, 0.8, 0.8, 0.85, 0.8, 0.9, 0.85, 0.85, 0.85];
+const MIRROR_HUE: Record<CharId, number> = [2.35, -0.75, -2.55, 1.9, -2.3, 2.2, 2.6, -1.4, 1.2, 2.5, 2.2, 2.6, -1.5, 2.4, -1.6, 1.7, 2.6, 2.2, 2.4, 2.8, 2.2, 2.2, 2.5, 2.6];
 
 /** How each fighter carries themselves, layered over every relaxed or guarding pose. */
 interface Stance { idle: string; rate: number; bounce: number; bounceHz: number; sink: number; breath: number; breathHz: number; sway: number; add: Add; }
@@ -85,6 +85,15 @@ export const STANCE: Record<CharId, Stance> = [
   // REFLECT: the right arm hangs heavier than the left
   { idle: 'fight_idle', rate: 0.8, bounce: 0.014, bounceHz: 0.8, sink: 0.02, breath: 2, breathHz: 0.28, sway: 2,
     add: { spine_01: [2, 0, -3], spine_02: [0, 6, -2], Head: [0, -6, 4], upperarm_r: [0, 0, -8] } },
+  // GRAVITY KID: barely touching the floor
+  { idle: 'fight_idle', rate: 0.9, bounce: 0.03, bounceHz: 0.55, sink: -0.03, breath: 2.2, breathHz: 0.34, sway: 3,
+    add: { spine_01: [-4, 0, 0], spine_02: [-2, 0, 0], Head: [4, 0, 0] } },
+  // VOIDBANE: still, chin down, looking up at you
+  { idle: 'sword_idle', rate: 0.5, bounce: 0.006, bounceHz: 0.3, sink: 0.02, breath: 2, breathHz: 0.2, sway: 1.2,
+    add: { spine_01: [5, 0, 0], spine_02: [3, 0, 0], Head: [12, 0, 0] } },
+  // SPINOVER: on his toes, cannot stand still
+  { idle: 'fight_idle', rate: 1.15, bounce: 0.022, bounceHz: 1.5, sink: 0.05, breath: 1.8, breathHz: 0.4, sway: 2.6,
+    add: { spine_01: [9, 0, 0], spine_02: [5, 0, 0], Head: [-10, 0, 0] } },
 ];
 /** Fighters whose feet never touch the floor. */
 const floats = (c: CharId) => c === 3 || c === 8;
@@ -381,7 +390,7 @@ export class Fighter {
 
 // -------------------------------------------------------------------- loading
 const BASE = import.meta.env.BASE_URL;
-export const CHAR_FILES = ['rook', 'cable', 'blastforge', 'cipher', 'bloodking', 'voltstrike', 'halfsword', 'coldforge', 'epochus', 'lavaeyes', 'skullbash', 'shipking', 'wockee', 'cassian', 'silhouette', 'widow', 'vex', 'gunner', 'echo', 'marcus', 'reflect'];
+export const CHAR_FILES = ['rook', 'cable', 'blastforge', 'cipher', 'bloodking', 'voltstrike', 'halfsword', 'coldforge', 'epochus', 'lavaeyes', 'skullbash', 'shipking', 'wockee', 'cassian', 'silhouette', 'widow', 'vex', 'gunner', 'echo', 'marcus', 'reflect', 'gravity', 'voidbane', 'spinover'];
 
 export class FighterAssets {
   lib!: PoseLib;

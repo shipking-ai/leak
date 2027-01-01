@@ -25,6 +25,7 @@ export const INK: Record<CharId, [number, number, number][]> = [
   [[0.5, 0.36, 0.16], [2.7, 2.0, 1.0]], [[0.16, 0.13, 0.5], [0.95, 0.85, 2.6]], [[0.95, 0.05, 0.12], [2.3, 2.1, 2.7]],
   [[0.85, 0.08, 0.4], [3.0, 0.95, 1.9]], [[0.8, 0.27, 0.04], [3.1, 1.6, 0.55]],
   [[0.03, 0.62, 0.45], [0.7, 3.0, 2.3]], [[0.5, 0.03, 0.04], [2.7, 2.5, 2.4]], [[0.3, 0.1, 0.85], [2.3, 1.9, 3.4]],
+  [[0.28, 0.55, 0.04], [1.9, 3.0, 0.5]], [[0.42, 0.04, 0.62], [3.0, 0.9, 3.6]], [[0.6, 0.5, 0.22], [3.0, 2.6, 1.0]],
 ];
 /** SKULL BASH carries two dragons: the red one is in his palette, this is the other. */
 export const DRAKE: [number, number, number][] = [[2.1, 0.13, 0.05], [0.03, 1.3, 0.3]];
@@ -234,6 +235,9 @@ export class VFX {
     if (char === 18) { for (let i = 0; i < 2 + w * 3; i++) this.cut(p, 1 + w * 1.6, 0.012 + w * 0.008, rnd(0.1, 0.2), INK[18][1]); this.sparks(p, d, Math.round(4 + w * 10), 8 + w * 5, INK[18][1], 0.8); }
     if (char === 19) { this.cut(p, 1.1 + w * 1.8, 0.03 + w * 0.03, 0.1 + w * 0.05, INK[19][1]); this.sparks(p, d, Math.round(3 + w * 14), 10 + w * 8, [3, 2.6, 2.2], 0.8); if (w > 0.5) this.ring(p, d, 1 + w * 1.2, 0.16, INK[19][1], 0.5); }
     if (char === 20) { this.glassy(p, d, Math.round(3 + w * 10), 5 + w * 5); this.ring(p, d, 0.8 + w * 1.2, 0.2, INK[20][1], 0.5); }
+    if (char === 21) { this.rubble(p, Math.round(2 + w * 6), 0.07 + w * 0.05, 5 + w * 5); this.ring(p, d, 0.9 + w * 1.8, 0.2, INK[21][1], 0.8); if (w > 0.5) this.infall(p, 1.2 + w, 6, INK[21][1]); }
+    if (char === 22) { for (let i = 0; i < 1 + w * 3; i++) this.cut(p, 1.2 + w * 2, 0.02 + w * 0.02, rnd(0.1, 0.2), INK[22][1]); this.shade(p, d, 3 + w * 3, 0.4 + w * 0.3, Math.round(2 + w * 4), 0.5); }
+    if (char === 23) { for (let i = 0; i < 2 + w * 2; i++) this.cut(p, 1 + w * 1.6, 0.014 + w * 0.01, rnd(0.08, 0.16), INK[23][1]); this.puff(p, Math.round(2 + w * 4), 0.3 + w * 0.2, 3 + w * 4, 0.6, [0.5, 0.48, 0.44], 0.3, 0.4); }
     if (char === 16) { this.gum(p, d, Math.round(3 + w * 9), 4 + w * 4); for (let i = 0; i < 1 + w * 2; i++) this.cut(p, 0.8 + w * 1.2, 0.02 + w * 0.015, rnd(0.08, 0.16), INK[16][1]); }
     if (char === 17) { this.sparks(p, d, Math.round(6 + w * 20), 9 + w * 8, INK[17][1], 1); this.smoke(p, 0.4 + w * 0.5, [0.2, 0.19, 0.18], 0.24, 0.9); if (w > 0.5) { this.flame(p, d, 6, 0.5 + w * 0.5, 2); this.ring(p, d, 1.2 + w * 1.4, 0.2, INK[17][1], 0.6); } }
     if (char === 14) { this.shade(p, d, 2 + w * 3, 0.3 + w * 0.45, Math.round(2 + w * 4)); for (let i = 0; i < 1 + w * 2; i++) this.cut(p, 0.9 + w * 1.6, 0.025 + w * 0.02, rnd(0.1, 0.2), INK[14][1]); }
@@ -307,6 +311,9 @@ export class VFX {
     if (char === 18) { for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283; this.beam(v3(p.x, p.y + 0.2, p.z), v3(p.x + Math.cos(a) * r * 1.3, p.y + 1.1, p.z + Math.sin(a) * r * 1.3), 0.012, 0.3, INK[18][1]); } this.wave(p, r * 1.4, 0.35, INK[18][1], 0.6); }
     if (char === 19) { this.smoke(v3(p.x, p.y + 0.3, p.z), r * 0.45, [0.14, 0.14, 0.15], 0.36, 1.3); this.wave(p, r * 1.4, 0.3, INK[19][1], 0.5); }
     if (char === 20) { for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283; this.glassy(v3(p.x + Math.cos(a) * r * 0.4, p.y + 0.3, p.z + Math.sin(a) * r * 0.4), v3(Math.cos(a), 0.8, Math.sin(a)), 3, 8); } this.wave(p, r * 1.6, 0.4, INK[20][1], 0.8); }
+    if (char === 21) { this.rubble(p, this.lite ? 6 : 14, 0.13, 8); this.ring(v3(p.x, p.y + 0.2, p.z), v3(0, 1, 0), r * 2.4, 0.5, INK[21][1], 0.9); this.infall(v3(p.x, p.y + 0.8, p.z), r, 14, INK[21][1]); }
+    if (char === 22) { this.shade(v3(p.x, p.y + 0.4, p.z), v3(0, 1, 0), 6, r * 0.5, this.lite ? 7 : 14, 0.8); for (let i = 0; i < 4; i++) this.cut(v3(p.x, p.y + 0.7, p.z), r * 1.8, 0.03, 0.2, INK[22][1]); this.wave(p, r * 1.5, 0.4, INK[22][1], 0.8); }
+    if (char === 23) { for (let i = 0; i < 3; i++) this.ring(v3(p.x, p.y + 0.15 + i * 0.5, p.z), v3(0, 1, 0), r * (2.2 - i * 0.4), 0.28 + i * 0.07, INK[23][1], 0.6); this.puff(p, this.lite ? 5 : 11, r * 0.34, r * 3, 0.6, this.dust, 0.5, 0.7); }
     if (char === 16) { for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283; this.gum(v3(p.x + Math.cos(a) * r * 0.4, p.y + 0.3, p.z + Math.sin(a) * r * 0.4), v3(Math.cos(a), 0.7, Math.sin(a)), 3, 7); } this.wave(p, r * 1.5, 0.4, INK[16][1], 0.7); }
     if (char === 17) { for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283 + rnd(0.3), q = v3(Math.cos(a), 0.5, Math.sin(a)); this.sparks(p, q, 4, 13, INK[17][1], 1.1); } this.smoke(v3(p.x, p.y + 0.4, p.z), r * 0.5, [0.16, 0.15, 0.14], 0.4, 1.4); }
     if (char === 14) { for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283, q = v3(Math.cos(a), 0.25, Math.sin(a)); this.shade(v3(p.x + q.x * r * 0.5, p.y + 0.2, p.z + q.z * r * 0.5), q, 5, 0.6); } this.wave(p, r * 1.6, 0.45, INK[14][1], 0.7); }
@@ -334,6 +341,9 @@ export class VFX {
     else if (f.char === 2) this.add(K.Fire, p, { x: sgn() * 0.3, y: rnd(1, 2.2), z: sgn() * 0.3 }, rnd(0.3, 0.6), 0.1, rnd(0.16, 0.3), [1, 1, 1], 0.9, { drag: 0.5, vr: 0, rot: 0 });
     else if (f.char === 11) { f.joint(J[Math.floor(rnd(J.length))], p); this.sea(p, v3(0, 0.5, 0), 1, 1.6); f.joint('spine_03', p); p.y += 0.35; this.add(K.Smoke, p, { x: sgn() * 0.4, y: rnd(0.3, 0.9), z: sgn() * 0.4 }, 0.9, 0.3, 0.8, [0.2, 0.62, 0.74], 0.13); }
     else if (f.char === 13) { f.joint('hand_r', p); if (Math.random() < 0.5) this.smoke(p, 0.16, [0.5, 0.5, 0.54], 0.16, 1); else this.sparks(p, v3(0, 1, 0), 1, 2, INK[13][1], 0.8); }
+    else if (f.char === 21) { f.joint(Math.random() < 0.5 ? 'hand_l' : 'hand_r', p); this.infall(p, 0.6, 1, INK[21][1]); if (Math.random() < 0.06) this.add(K.Dust, v3(p.x + rnd(-0.6, 0.6), 0.1, p.z + rnd(-0.6, 0.6)), v3(0, 1.4, 0), 0.9, 0.05, 0.03, INK[21][1], 0.5); }
+    else if (f.char === 22) { f.joint(Math.random() < 0.5 ? 'hand_r' : 'foot_l', p); this.shade(p, v3(0, 1, 0), 0.7, 0.3, 1, 0.6); }
+    else if (f.char === 23) { f.joint(Math.random() < 0.5 ? 'lowerarm_l' : 'lowerarm_r', p); this.sparks(p, v3(0, 1, 0), 1, 1.2, INK[23][1], 0.5); }
     else if (f.char === 18) { f.joint('hand_l', p); this.sparks(p, v3(0, 1, 0), 1, 1.6, INK[18][1], 0.6); }
     else if (f.char === 19) { f.joint('hand_r', p); if (Math.random() < 0.4) this.smoke(p, 0.3, [0.16, 0.16, 0.17], 0.16, 1); }
     else if (f.char === 20) { f.joint(Math.random() < 0.5 ? 'hand_r' : 'lowerarm_r', p); this.glassy(p, v3(rnd(-0.5, 0.5), 0.6, rnd(-0.5, 0.5)), 1, 1.2, 0.05); }
