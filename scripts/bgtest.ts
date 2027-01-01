@@ -1,5 +1,5 @@
 // Headless checks for the Battlegrounds rules. Exits non-zero on failure.
-import { alive, BF, createWorld, EVADE_CD, Ev, idle, Inp, stepWorld, whole, World, adminAct } from '../src/bg/sim';
+import { alive, BF, createWorld, EVADE_CD, Ev, idle, Inp, foeOf, stepWorld, whole, World, adminAct } from '../src/bg/sim';
 import { CRANE, LOW, PADS, SOLIDS } from '../src/bg/map';
 import { craneAt, floorAt } from '../src/bg/sim';
 import { KITS } from '../src/bg/skills';
@@ -77,6 +77,12 @@ for (const [n, q] of PADS.entries()) { w = duel(0, 1); Object.assign(w.f[0], { x
 { w = duel(0, 1, 1.3); w.f[1].hp = 1; e = run(w, 60, () => ({ atk: true })); ok('one body is one knockout', e.filter((x) => x.k === 'ko').length === 1 && w.f[0].kills === 1, w.f[0].kills); }
 // earned fighters really are stronger
 { const win = [0, 0]; for (let n = 0; n < 12; n++) { w = createWorld([{ char: (n % 2 ? 4 : 5) as CharId, name: 'boss', bot: true, level: 1 }, { char: (n % 4) as CharId, name: 'b', bot: true, level: 1 }], 50 + n * 77, { minutes: 4, goal: 3, hazards: false }); let c = 0; while (!w.over && c++ < 15000) stepWorld(w, []); win[w.winner === 0 ? 0 : 1]++; } ok(`earned fighters beat the others most of the time (${win[0]} of 12)`, win[0] >= 9, win); }
+{ // who the first-person camera turns to
+  const q = createWorld([5, 0, 1, 2].map((c) => ({ char: c as CharId, name: '' + c, bot: false })), 7, { training: true }), [m, a, b, far] = q.f; const put = (f: BF, x: number, z: number) => Object.assign(f, { x, z, y: 0, inv: 0, st: 'free', hp: 90, lastHit: -1, lastHitT: 0 }); put(m, 0, 0); put(a, 0, 2); put(b, 2.6, 0); put(far, 0, -14);
+  ok('camera turns to the closest fighter', foeOf(q, m) === a); ok('camera stays on its target when another is only a little closer', foeOf(q, m, b.id) === b);
+  b.lastHit = m.id; b.lastHitT = 590; ok('camera prefers whoever you are hitting', foeOf(q, m) === b); a.st = b.st = 'dead'; ok('camera lets go when nobody is near', foeOf(q, m, a.id) === null);
+  m.adm = { auto: true, god: false, power: false, speed: false, nocd: false, fly: false, giant: false }; ok('with auto-fight it looks across the roof', foeOf(q, m) === far);
+}
 let garden = 0;
 // a whole match between bots must finish, stay in bounds and have real fights in it
 for (const seed of [1, 2, 3]) {

@@ -11,6 +11,8 @@ export class OrbitLook {
   dragging = false;
   private pointers = new Map<number, { x: number; y: number }>();
   private pinchDist = 0;
+  /** Seconds since the player last turned the view by hand. The first-person camera waits for this before it turns by itself. */
+  quiet = 9;
   /** Finger on the open screen: true on a tap or a still hold, false when it lifts. */
   onHit: ((down: boolean) => void) | null = null;
   private press = { id: -1, x: 0, y: 0, hit: false, timer: 0 };
@@ -44,6 +46,7 @@ export class OrbitLook {
         this.pinchDist = d;
         return;
       }
+      if (Math.abs(dx) + Math.abs(dy) > 1.5) this.quiet = 0;
       this.yaw -= dx * 0.0058;
       this.pitch = Math.max(this.minPitch, Math.min(this.maxPitch, this.pitch + dy * 0.0042));
     });

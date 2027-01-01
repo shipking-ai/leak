@@ -616,6 +616,10 @@ function updateCamera(view: Sim.MatchState, dt: number, time: number) {
   if (mode === 'roam') { on = orbit.first; f = stage.body(0); }
   else if (state && (mode === 'ai' || mode === 'online')) {
     const me = mode === 'online' ? (onlineHooks.side?.() ?? 0) : 0, own = state.f[me], opp = state.f[1 - me]; f = stage.body(me as 0 | 1);
+    orbit.quiet += dt;
+    if (orbit.first && orbit.quiet > 0.8) { // look back at the opponent, up or down with them too
+      const k = 1 - Math.exp(-dt * 7), want = clamp(Math.atan2(own.y - opp.y + 0.3, Math.max(0.9, Math.abs(opp.x - own.x))), -0.9, 0.8) + 0.17; orbit.yaw -= Math.atan2(Math.sin(orbit.yaw), Math.cos(orbit.yaw)) * k; orbit.pitch += (want - orbit.pitch) * k;
+    }
     yaw = (opp.x >= own.x ? 0 : Math.PI) + orbit.yaw; on = orbit.first && state.phase === 'fight' && !own.rag && own.hp > 0;
   }
   const fight = mode !== 'roam';
