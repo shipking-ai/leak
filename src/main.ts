@@ -1,7 +1,8 @@
+import { MapId, MAPS } from './bg/map';
 import { unlocks } from './unlocks';
 import { parseLook, POWERS } from './game/looks';
 import { City } from './game/city';
-import { FirstPerson } from './game/eye';
+import { eyeFov, FirstPerson } from './game/eye';
 import { slide, reach as cityReach } from './game/cityMap';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
@@ -181,16 +182,18 @@ const battle = new Battle(renderer, stage, fx, orbit, uiRoot, { exit: () => leav
 orbit.onHit = (down) => { if (mode === 'bg') battle.touchHit(down); else if (down && touchUI) input.tapHit(); };
 let homeStage: StageId = 'square';
 /** The rooftop brawl. It brings its own simulation, camera and screen, so the duel state stays empty. */
-async function startBattle(o: BattleOpts) {
+const BACKDROP = { roof: 'skyline', freight: 'freight', station: 'station' } as const, brawlStage = (id: StageId) => Object.values(BACKDROP).includes(id as 'skyline');
+async function startBattle(o0: Omit<BattleOpts, 'map'> & { map?: MapId }) {
+  const o: BattleOpts = { ...o0, map: o0.map ?? 'roof' }, say = MAPS[o.map].go, back = BACKDROP[o.map];
   if (loadingBusy) cancelLoading();
   if (mode === 'online') onlineHooks.cancel?.();
   const run = ++loadRun; loadingBusy = true;
-  if (stageId !== 'skyline') homeStage = stageId;
-  ui.showLoader(nextTip(), 6, 'Climbing to the roof');
+  if (!brawlStage(stageId)) homeStage = stageId;
+  ui.showLoader(nextTip(), 6, say);
   try {
-    await Promise.all([setStage('skyline', (f) => { if (run === loadRun) ui.setLoader(6 + f * 40, 'Climbing to the roof'); }), battle.roof.load((f) => { if (run === loadRun) ui.setLoader(46 + f * 48, 'Climbing to the roof'); })]);
+    await Promise.all([setStage(back, (f) => { if (run === loadRun) ui.setLoader(6 + f * 40, say); }), battle.load(o.map, (f) => { if (run === loadRun) ui.setLoader(46 + f * 48, say); })]);
   } catch (e) {
-    console.error(e); if (run !== loadRun) return; loadingBusy = false; ui.hideLoader(); void setStage(homeStage); ui.toast('The roof did not load. Check your connection.', 'warn', 2600); return;
+    console.error(e); if (run !== loadRun) return; loadingBusy = false; ui.hideLoader(); void setStage(homeStage); ui.toast(`${MAPS[o.map].name} did not load. Check your connection.`, 'warn', 2600); return;
   }
   if (run !== loadRun) return;
   mode = 'bg'; state = null; lobbyDuel = null; lobby.clear(); resetVisuals(); input.clearPressed(); input.releaseTouch(); stage.hideAll(); ui.showBattle(); updateTouchVisibility(); void battle.start(o);
@@ -203,7 +206,7 @@ const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 async function setStage(id: StageId, onProgress?: (f: number) => void): Promise<boolean> {
   stageId = id;
   fx.reset();
-  if (id !== 'skyline') ui.setArenaLabel(STAGES[id].name);
+  if (!brawlStage(id)) ui.setArenaLabel(STAGES[id].name);
   return renderer.arena.load(id, onProgress);
 }
 function toggleArena() {
@@ -305,7 +308,7 @@ async function startMatchLoad(p1: CharId, p2: CharId) {
 
 async function startRoam(p1: CharId = 0) {
   if (loadingBusy) cancelLoading();
-  const run = ++loadRun; loadingBusy = true; if (stageId !== 'skyline') homeStage = stageId;
+  const run = ++loadRun; loadingBusy = true; if (!brawlStage(stageId)) homeStage = stageId;
   ui.showLoader(nextTip(), 6, 'Walking downtown');
   try {
     await Promise.all([setStage('skyline', (f) => { if (run === loadRun) ui.setLoader(6 + f * 40, 'Walking downtown'); }), city.load((f) => { if (run === loadRun) ui.setLoader(46 + f * 48, 'Walking downtown'); })]);
@@ -355,7 +358,7 @@ function resumeLobby() {
 function leaveMatch() {
   cancelLoading();
   if (mode === 'bg') battle.stop();
-  city.group.visible = false; if (stageId === 'skyline') void setStage(homeStage);
+  city.group.visible = false; if (brawlStage(stageId)) void setStage(homeStage);
   if (mode === 'online') onlineHooks.cancel?.();
   mode = 'menu'; state = null; matchOverShown = false; acc = 0;
   lobbyDuel = null; playerEmote = null; playerEmoteT = 0;
@@ -502,7 +505,7 @@ function update(dt: number, now: number) {
   if (mode === 'bg') {
     if (!loadingBusy) battle.update(dt);
     if (!battle.paused) fx.update(dt);
-    if (camOverride?.lock) updateCamera(menuScene, dt, time); else { camPos = [...battle.view1]; camTarget = [...battle.tar1]; camFov = battle.lens; camRoll = battle.roll; }
+    if (camOverride?.lock) updateCamera(menuScene, dt, time); else { camPos = [...battle.view1]; camTarget = [...battle.tar1]; camFov = battle.lens; camRoll = battle.roll; gaze = battle.gaze; }
     awakenAmt = 0; finalBlow = 0; return;
   }
   if (mode === 'roam') {
@@ -604,6 +607,7 @@ function eyeKeys(mask: number, me: 0 | 1): number {
   return (mask & ~(Sim.IN_LEFT | Sim.IN_RIGHT)) | (mask & Sim.IN_LEFT ? Sim.IN_RIGHT : 0) | (mask & Sim.IN_RIGHT ? Sim.IN_LEFT : 0);
 }
 input.remap = (m) => (mode === 'ai' ? eyeKeys(m, 0) : mode === 'online' ? eyeKeys(m, (onlineHooks.side?.() ?? 0) as 0 | 1) : m);
+let gaze: [number, number] = [0, 0];
 const eye = new FirstPerson(); let outPos: Vec3 = [0, 2, 6], outTar: Vec3 = [0, 1, 0], outFov = 48; // the third-person rig underneath first person
 function updateCamera(view: Sim.MatchState, dt: number, time: number) {
   if (input.consumeKey('KeyV') && (mode === 'roam' || mode === 'ai' || mode === 'online')) orbit.toggleFirst();
@@ -612,7 +616,7 @@ function updateCamera(view: Sim.MatchState, dt: number, time: number) {
   if (camOverride?.lock) return;
   outPos = camPos; outTar = camTarget; outFov = camFov;
   // zoomed all the way in: look out of the fighter's own eyes, and step outside for falls and finishers
-  let on = false, yaw = orbit.yaw, f = null as ReturnType<typeof stage.body>;
+  let on = false, go = 0, yaw = orbit.yaw, f = null as ReturnType<typeof stage.body>;
   if (mode === 'roam') { on = orbit.first; f = stage.body(0); }
   else if (state && (mode === 'ai' || mode === 'online')) {
     const me = mode === 'online' ? (onlineHooks.side?.() ?? 0) : 0, own = state.f[me], opp = state.f[1 - me]; f = stage.body(me as 0 | 1);
@@ -620,13 +624,13 @@ function updateCamera(view: Sim.MatchState, dt: number, time: number) {
     if (orbit.first && orbit.quiet > 0.8) { // look back at the opponent, up or down with them too
       const k = 1 - Math.exp(-dt * 7), want = clamp(Math.atan2(own.y - opp.y + 0.3, Math.max(0.9, Math.abs(opp.x - own.x))), -0.9, 0.8) + 0.17; orbit.yaw -= Math.atan2(Math.sin(orbit.yaw), Math.cos(orbit.yaw)) * k; orbit.pitch += (want - orbit.pitch) * k;
     }
-    yaw = (opp.x >= own.x ? 0 : Math.PI) + orbit.yaw; on = orbit.first && state.phase === 'fight' && !own.rag && own.hp > 0;
+    yaw = (opp.x >= own.x ? 0 : Math.PI) + orbit.yaw; on = orbit.first && state.phase === 'fight' && own.hp > 0; go = own.rag ? 1 : 0;
   }
   const fight = mode !== 'roam';
   if (orbit.eyes) { orbit.minPitch = orbit.first ? -1.1 : fight ? 0.02 : -0.5; orbit.maxPitch = orbit.first ? 1.2 : 1.12; if (!orbit.first) orbit.pitch = clamp(orbit.pitch, orbit.minPitch, orbit.maxPitch); }
-  const lx = Math.cos(yaw), lz = Math.sin(yaw), k = eye.step(f, on, dt, lx, lz); if (k <= 0) return;
-  const p = orbit.pitch - (fight ? 0.17 : 0), cp = Math.cos(p), e = eye.at, a: Vec3 = [e.x, e.y, e.z], b: Vec3 = [e.x + lx * cp * 3, e.y - Math.sin(p) * 3, e.z + lz * cp * 3];
-  camPos = outPos.map((v, i) => lerp(v, a[i], k)) as Vec3; camTarget = outTar.map((v, i) => lerp(v, b[i], k)) as Vec3; camFov = lerp(outFov, renderer.width < renderer.height * 0.92 ? 80 : 68, k); camRoll *= 1 - k;
+  if (f) f.guard = fight; const k = eye.step(f, on, dt, yaw, orbit.pitch - (fight ? 0.17 : 0), go); gaze = [k, eye.lid]; if (k <= 0) return;
+  const e = eye.at, g = eye.dir, a: Vec3 = [e.x, e.y, e.z], b: Vec3 = [e.x + g.x * 3, e.y + g.y * 3, e.z + g.z * 3];
+  camPos = outPos.map((v, i) => lerp(v, a[i], k)) as Vec3; camTarget = outTar.map((v, i) => lerp(v, b[i], k)) as Vec3; camFov = lerp(outFov, eyeFov(renderer.width / renderer.height), k); camRoll = lerp(camRoll, eye.roll, k);
 }
 function rigCamera(view: Sim.MatchState, dt: number, time: number) {
   if (camOverride && camOverride.lock) {
@@ -728,7 +732,7 @@ let debugClock = 5000;
 let debugPaused = new URLSearchParams(location.search).has('pause');
 renderer.stage = new URLSearchParams(location.search).get('stage') ?? '';
 function animate(dt: number, time: number) {
-  if (mode === 'bg') { battle.roof.update(time); return; }
+  if (mode === 'bg') { battle.arena.update(time); return; }
   city.update(mode === 'roam' ? roam.x : 0, mode === 'roam' ? roam.z : 0);
   const view = state ?? menuScene;
   if (state && mode !== 'menu' && mode !== 'roam' && state.hitstop <= 0) duelFrame(state, fx, stage, dt);
@@ -781,7 +785,7 @@ function render(now: number) {
     focus: bg ?? (mode === 'roam' ? [roam.x, roam.z] : [midX, 0]),
     exposure: 1, bloom: finalBlow * 0.12 + zoom * 0.04,
     finalBlow, dim: 1 - awakenAmt * 0.25 - finalBlow * 0.3, soft: mode === 'menu' ? 1.6 : 0.4, lights: fx.pointLights,
-    rain: rainNow ? 1 : 0, ground: bg ? 'roof' : 'flat', bolt: weather(dispDt),
+    rain: rainNow ? 1 : 0, ground: bg ? ({ roof: 'roof', freight: 'train', station: 'none' } as const)[battle.opts.map] : 'flat', bolt: weather(dispDt), eyes: camOverride?.lock ? 0 : gaze[0], lid: gaze[1],
   };
   if (dispDt > 0) animate(dispDt, time);
   renderer.render(env);

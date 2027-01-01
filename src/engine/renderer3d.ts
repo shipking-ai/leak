@@ -21,6 +21,7 @@ const GradeShader = {
     tDiffuse: { value: null as THREE.Texture | null },
     uTime: { value: 0 },
     uVignette: { value: 0.4 },
+    uEyes: { value: 0 }, uLid: { value: 0 },
     uGrain: { value: 0.012 },
     uSat: { value: 1.02 },
     uContrast: { value: 1.05 },
@@ -29,7 +30,7 @@ const GradeShader = {
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform float uTime, uVignette, uGrain, uSat, uContrast, uFlash;
+    uniform sampler2D tDiffuse; uniform float uTime, uVignette, uGrain, uSat, uContrast, uFlash, uEyes, uLid;
     uniform vec3 uFlashColor;
     varying vec2 vUv;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -41,6 +42,9 @@ const GradeShader = {
       col.r = texture2D(tDiffuse, vUv + c * r2 * 0.003).r;
       col.g = texture2D(tDiffuse, vUv).g;
       col.b = texture2D(tDiffuse, vUv - c * r2 * 0.003).b;
+      // eyes are only sharp in the middle: detail falls away toward the edge of sight
+      float far = smoothstep(0.3, 0.62, length(c * vec2(0.92, 0.8))) * uEyes;
+      if (far > 0.01) { vec3 s = col; float R = far * 0.011; for (int i = 0; i < 8; i++) { float a = float(i) * 2.39996, q = sqrt((float(i) + 0.5) / 8.0); s += texture2D(tDiffuse, clamp(vUv + vec2(cos(a), sin(a) * 1.7) * q * R, 0.001, 0.999)).rgb; } col = s / 9.0; }
       // filmic contrast + saturation
       float l = dot(col, vec3(0.299, 0.587, 0.114));
       col = mix(vec3(l), col, uSat);
@@ -50,6 +54,8 @@ const GradeShader = {
       // vignette
       float vig = smoothstep(1.02, 0.32, length(c * vec2(1.05, 1.15)) * 1.3);
       col *= mix(1.0, 0.4 + 0.6 * vig, uVignette);
+      // eyelids
+      if (uLid > 0.001) { float gap = (1.0 - uLid) * (0.62 - 0.5 * c.x * c.x * uLid); col *= smoothstep(gap + 0.07, gap - 0.07, abs(c.y + 0.04 * uLid)) * (1.0 - uLid * 0.35); }
       // film grain
       float g = hash(vUv * vec2(1280.0, 720.0) + fract(uTime) * 71.0) - 0.5;
       col += g * uGrain * (0.55 + 0.6 * (1.0 - l));
@@ -207,7 +213,7 @@ export class ThreeRenderer {
     // camera
     this.camera.fov = (cam.fov * 180) / Math.PI;
     this.camera.aspect = env.aspect;
-    this.camera.near = 0.08; this.camera.far = 460;
+    this.camera.near = env.eyes > 0.5 ? 0.035 : 0.08; this.camera.far = 460;
     this.camera.position.set(cam.pos[0], cam.pos[1], cam.pos[2]);
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(cam.target[0], cam.target[1], cam.target[2]);
@@ -266,7 +272,7 @@ export class ThreeRenderer {
     gr.uFlashColor.value.set(env.flashColor[0], env.flashColor[1], env.flashColor[2]);
     gr.uSat.value = 1.04 - env.finalBlow * 0.35;
     gr.uContrast.value = 1.03 + env.finalBlow * 0.05;
-    gr.uVignette.value = 0.42 + env.finalBlow * 0.2;
+    gr.uVignette.value = 0.42 + env.finalBlow * 0.2; gr.uEyes.value = env.eyes; gr.uLid.value = env.lid * env.eyes;
 
     if (allowEnv) this.arena.renderMirror(this.scene, this.camera, [this.rain.group, this.arena.group]);
     this.composer.render();

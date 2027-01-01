@@ -28,7 +28,7 @@ const VERT = /* glsl */`
   attribute vec4 aPos; attribute vec4 aDir; attribute vec4 aCol; attribute vec4 aInfo; // aPos: xyz,size  aDir: stretch dir xyz,rotation  aInfo: kind, age, seed, length
   varying vec2 vUv; varying vec4 vCol; varying vec4 vInfo;
   void main(){
-    vUv = position.xy; vCol = aCol; vInfo = aInfo; vec4 mv = viewMatrix * vec4(aPos.xyz, 1.0); float s = aPos.w; int k = int(aInfo.x + 0.5);
+    vUv = position.xy; vCol = aCol; vInfo = aInfo; vec4 mv = viewMatrix * vec4(aPos.xyz, 1.0); float s = aPos.w; vCol.a *= smoothstep(0.25 + 0.35 * min(s, 1.6), 0.7 + 0.8 * min(s, 1.6), length(mv.xyz)); /* a burst right against the eyes thins out instead of blanking the view */ int k = int(aInfo.x + 0.5);
     if (k == 9) { // ground wave lies flat
       vec3 w = aPos.xyz + vec3(position.x, 0.0, -position.y) * s; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); return; }
     if (k == 4) { // ring faces its direction

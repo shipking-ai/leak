@@ -14,7 +14,13 @@ It rains on the roof, in the plaza and on the outdoor duel stages: streaks, spla
 
 The soundtrack is 14 beats (`src/music.ts`) across trap, DMV crank, rage, phonk, drill, Jersey club, drum and bass, garage and rap metal. `scripts/music/flips.py` and `make_beats.py` arrange them from CC0 loops and stems by other producers, credited in `CREDITS.md`. Fights shuffle everything except Slow Rain, which plays in the menu and the plaza. Click the beat name on the title screen to open the full list and pick one.
 
-The map is two rooftops. Roof 14 has the court, the plant deck and the stairhouse; the garden roof is one storey down across an alley.
+There are three maps, picked on the title screen (`MAPS` in `src/bg/map.ts`). Every rule, bot, camera and sign reads its map from there.
+
+- **Night Freight** (`src/bg/freight.ts`): two goods trains at speed, joined by plates. Fall off and you are left behind. A bridge too low to stand under comes through every 25 seconds.
+- **Last Stop** (`src/bg/station.ts`): an underground station. Nobody can fall off, but a through train crosses the track bed every 27 seconds.
+- **Level Nine**, the original, described below. Boss fights always happen here.
+
+Level Nine is two rooftops. Roof 14 has the court, the plant deck and the stairhouse; the garden roof is one storey down across an alley.
 
 - **Walkway and crane:** a steel walkway joins the roofs. Every 30 seconds a horn sounds and a wrecking ball crosses it three times. The title screen has a switch to turn the crane off.
 - **Fans:** three extractor fans throw anyone who steps on them to a fixed spot, marked by the arrows.
@@ -37,6 +43,10 @@ There are nine fighters: ROOK, CABLE, BLASTFORGE, CIPHER, BLOOD KING, VOLTSTRIKE
 HALF SWORD carries a sword that snapped in the middle. While he holds somebody's leaked power, or is awakened, the missing half grows back out of that element: longer reach and 20% more damage until he goes down. He sends a cut flying (Loose Cut), lunges through a guard (Strikepoint), takes the power out of the next thing that hits him (Drink It In), reels someone in on his shackle chain (Jailbreak) and finishes with Whole Again. COLDFORGE fires icicles, raises a row of ice spires, leaves an ice copy of himself where he was hit and comes back behind (Ice Sculpture), freezes everybody near him until the next hit shatters them (Flash Freeze) and finishes with Absolute Zero. EPOCHUS drags people into a slow black hole (Event Horizon), drops stars (Starfall), folds space to arrive behind someone (Fold Space), lifts them without touching them (Weighed) and finishes with Last Light.
 
 **The leak.** Knock somebody out and one of their specials pours into you: the last one they used, or whatever they had taken from somebody else. You keep it until you go down or take another, so a power can travel through the whole match. Nothing leaks from a fighter of your own kind.
+
+**Half Sword's stolen powers.** With someone's power in his blade, his cut, thrust and throw become that element's versions (`FORGED` in `src/bg/skills.ts`).
+
+**Bots earn theirs too.** Bots keep a record per name in the browser (`Careers` in `src/unlocks.ts`) and only bring out an earned fighter once their own knockouts cover it.
 
 **Earned fighters.** BLOOD KING, VOLTSTRIKE and EPOCHUS are stronger than the rest on purpose (`might` and `hp` in `src/bg/skills.ts`, plus heavier duel moves) and start locked. BLOOD KING can be challenged after 20 roof knockouts, VOLTSTRIKE after 40 and only once BLOOD KING is beaten, and EPOCHUS, the strongest of all, after 70 and only once VOLTSTRIKE is beaten. The challenge is one-on-one, first to 3. Admins have everyone from the start; the panel has a switch to play without that. Progress lives in the player's browser (`src/unlocks.ts`), so it does not follow them to another device and the server does not enforce it.
 

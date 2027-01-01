@@ -7,9 +7,10 @@ Snapshot: 2026-12-31. Read [`AGENTS.md`](../AGENTS.md) first for rules, layout a
 Merged from pull request 1. **Where a section below disagrees with this one, this one is right.**
 
 - **On `main`, live only after the next Freebuff deploy.** That deploy must include the Worker as well as the client: the duel rules changed and both sides run `src/sim.ts`.
-- **After the deploy**, `https://leak.freebuff.site/` should serve `assets/index-BKA-5pgh.js` if built from this commit, or whatever hash your own `npm run build` prints.
+- **After the deploy**, `https://leak.freebuff.site/` should serve `assets/index-DnQ8PerR.js` if built from this commit, or whatever hash your own `npm run build` prints.
 - **New main mode:** Battlegrounds, a 3D rooftop brawl against bots (`src/bg/`). Offline only.
 - **Nine fighters:** BLOOD KING is `CharId` 4, VOLTSTRIKE 5, HALF SWORD 6, COLDFORGE 7 and EPOCHUS 8 (`ROSTER` in `src/game/moves.ts` is the list everything else reads). All nine have Blender-built models from `scripts/blender/fighters_build.py`, so the notes about Quaternius bodies and code-built gear are history. HALF SWORD's missing blade is drawn in code (`src/game/halfBlade.ts`) and `whole()` in `src/bg/sim.ts` decides when he has it. `scripts/anim/build_clips.mjs` needs an unpacked rig GLB, never one from `public/assets/chars`; `scripts/cliptest.mjs` (part of `npm test`) catches broken clips.
+- **Three brawl maps:** `roof`, `freight`, `station`. Rules come from `ArenaMap` in `src/bg/map.ts`; scenery is `roof.ts`, or a `Scenery` subclass from `arena.ts`. To add one: a map entry, a scenery class, a `StageDef` for the light, and a line in `Battle.load`. Night Freight is tested with a looser limit on falls (85% of knockouts, 60% elsewhere) because falling off is the point of it.
 - **Plaza:** a walkable 3D downtown (`src/game/city.ts`, `cityMap.ts`).
 - **First person:** zoom all the way in, or press V, in every mode (`src/game/eye.ts`, `src/orbit.ts`). In fights it turns to the opponent by itself (`foeOf` in `src/bg/sim.ts`, `follow` in `src/bg/battle.ts`) once the player stops looking around by hand for half a second or so (`orbit.quiet`).
 - **Phone layout:** the last block of `src/bg/bg.css` sizes the roof screen for touch. Keep the middle clear and check every fighter's move names still fit.
@@ -25,7 +26,7 @@ Merged from pull request 1. **Where a section below disagrees with this one, thi
 | Thing | State |
 | --- | --- |
 | GitHub `shipking-ai/leak` `main` | `b251213` (docs + local Wrangler config), pushed 2026-12-31, with this handoff update on top |
-| Live site (production) | https://leak.freebuff.site — **live**, deployed 2026-12-31T01:12:46Z from `f498531`. Serves `assets/index-BdS17_eF.js`; `GET /assets/chars/cipher.glb` → 200, 938,296 bytes; `/api/health` ok on D1. Nothing was deployed after that |
+| Live site (production) | https://leak.freebuff.site — **live**, deployed 2026-12-31T01:12:46Z from `f498531`. Serves `assets/index-DnQ8PerR.js`; `GET /assets/chars/cipher.glb` → 200, 938,296 bytes; `/api/health` ok on D1. Nothing was deployed after that |
 | Preview site | https://leak-zpmxpz-preview.freebuff.site — **stale**, last deployed 2026-12-30 (UI round `2c31709`, before CIPHER). Do not use it for current checks |
 | Freebuff Sites | site ID `ab3b0882-73a1-43dd-90ef-d1898899578a`, production environment is published. Deploy is owner-approved only, and only from Freebuff with the Sites tools after `npm run build` |
 | Local-only, not in git | `shots/live-cipher-select.png`, `shots/live-cipher-fight.png` (taken from the live site during the publish round). `.blender/`, `dist/`, `node_modules/` are gitignored |

@@ -16,7 +16,7 @@ LEAK is a browser 3D fighting game: nine fighters (`ROOK`, `CABLE`, `BLASTFORGE`
 | `src/game/moves.ts` | `CharId = 0..4`, `MOVES[char][move]`, names, stats, tags, descriptions |
 | `src/game/characters.ts` | `FighterStage`: loads the GLBs, clones rigs, applies P1/P2 palettes, `dress*` gear, animation state machine, per-fighter additive pose layers, shard helpers (`cipherBladeL/R`, `cipherOrbit`, `cipherOrbit2`) |
 | `src/game/gear.ts` | Code-built identity gear for Rook, Cable, Blastforge and the old CIPHER fallback (`dressCipher`) |
-| `src/bg/` | Battlegrounds: `map.ts` layout, `sim.ts` rules, `skills.ts` moves, `roof.ts` and `yard.ts` scene, `battle.ts` loop, `hud.ts` |
+| `src/bg/` | Battlegrounds: `map.ts` layout, `sim.ts` rules, `skills.ts` moves, `roof.ts`, `freight.ts`, `station.ts`, `arena.ts` and `yard.ts` scenes, `battle.ts` loop, `hud.ts` |
 | `src/engine/rain.ts`, `src/music.ts` | Weather and soundtrack |
 | `src/game/arena.ts`, `plaza.ts`, `fx.ts`, `fighterVisual.ts`, `ai.ts` | Arenas, plaza and props, effects, energy FX, AI controller |
 | `src/engine/renderer3d.ts` | `ThreeRenderer`: three.js night rain-city scene, PBR buckets, reflector ground, bloom, ACES |

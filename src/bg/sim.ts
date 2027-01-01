@@ -1,8 +1,8 @@
 // Battlegrounds rules: a free-for-all in full 3D on one rooftop. Fixed 60 Hz, seeded, no rendering code, so it
 // runs headless in tests. Combat data lives in skills.ts and the level in map.ts.
 import type { CharId } from '../game/moves';
-import { CRANE, GAP, HALF, LOW, PADS, PROP, PROPS, PropDef, RAMP, SOLIDS, Solid, SPAWNS, SPOTS, TANK } from './map';
-import { Blast, HitDef, KITS, RIPOSTE, Shot, Skill } from './skills';
+import { ArenaMap, BALLAST, BRIDGE, CRANE, Link, MapId, MAPS, PROP, PropDef, Solid, STOP, TRAIN } from './map';
+import { Blast, HitDef, KITS, skillsOf, RIPOSTE, Shot, Skill } from './skills';
 
 export type St = 'free' | 'm1' | 'skill' | 'grab' | 'block' | 'dash' | 'stun' | 'fly' | 'down' | 'rise' | 'held' | 'dead' | 'spawn' | 'awaken' | 'land';
 export interface Inp { mx: number; mz: number; aim: number; jump: boolean; jumpHeld: boolean; atk: boolean; block: boolean; dash: boolean; skill: 0 | 1 | 2 | 3 | 4 | 5 | 6; }
@@ -50,7 +50,8 @@ export interface World { f: BF[]; balls: Ball[]; blasts: { t: number; x: number;
   /** standing collision, health of each parapet stretch, supplies on the roof, and whether the crane runs */
   live: Solid[]; walls: number[]; items: Item[]; nextItem: number; hazards: boolean; craneHit: Map<number, number>;
   /** admin: low gravity, and meteors still to fall */
-  moon?: boolean; storm?: number; }
+  moon?: boolean; storm?: number;
+  map: MapId; }
 
 const DT = 1 / 60, G = 30, R = 0.42, H = 1.8;
 export const EVADE_CD = 1500, AWAKEN_T = 900;
@@ -59,11 +60,12 @@ export const wrapA = (d: number) => { while (d > Math.PI) d -= Math.PI * 2; whil
 export const rnd = (w: World) => { w.rng = (w.rng + 0x6d2b79f5) | 0; let t = Math.imul(w.rng ^ (w.rng >>> 15), 1 | w.rng); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 export const kit = (f: BF) => KITS[f.char];
 
-export function createWorld(roster: { char: CharId; name: string; bot: boolean; level?: number; meter?: number }[], seed: number, o: { minutes?: number; goal?: number; training?: boolean; hazards?: boolean } = {}): World {
-  const w: World = { f: [], balls: [], blasts: [], props: PROPS.map((d, id) => ({ ...d, id, y: d.y ?? 0, hp: PROP[d.k].hp, dead: 0 })), tick: 0, left: Math.round((o.minutes ?? 5) * 3600), goal: o.goal ?? 12, over: 0, winner: -1, rng: seed | 0, ev: [], nid: 1, training: !!o.training, live: [...SOLIDS], walls: SOLIDS.filter((s) => s.wall !== undefined).map(() => 2), items: [], nextItem: 420, hazards: o.hazards ?? !o.training, craneHit: new Map() }; live = w.live;
+export function createWorld(roster: { char: CharId; name: string; bot: boolean; level?: number; meter?: number }[], seed: number, o: { minutes?: number; goal?: number; training?: boolean; hazards?: boolean; map?: MapId } = {}): World {
+  useMap(o.map ?? 'roof'); const { props: PROPS, solids: SOLIDS, spawns: SPAWNS } = MAP; live = SOLIDS;
+  const w: World = { map: MAP.id, f: [], balls: [], blasts: [], props: PROPS.map((d, id) => ({ ...d, id, y: d.y ?? 0, hp: PROP[d.k].hp, dead: 0 })), tick: 0, left: Math.round((o.minutes ?? 5) * 3600), goal: o.goal ?? 12, over: 0, winner: -1, rng: seed | 0, ev: [], nid: 1, training: !!o.training, live: [...SOLIDS], walls: SOLIDS.filter((s) => s.wall !== undefined).map(() => (MAP.tow ? 3 : 2)), items: [], nextItem: 420, hazards: o.hazards ?? !o.training, craneHit: new Map() }; live = w.live;
   roster.forEach((r, id) => {
     const s = SPAWNS[id % SPAWNS.length];
-    w.f.push({ id, char: r.char, name: r.name, bot: r.bot, level: r.level ?? 1, x: s[0], y: floorAt(s[0], s[1]), z: s[1], vx: 0, vy: 0, vz: 0, yaw: Math.atan2(-s[0], homeZ(s[1]) - s[1]), ground: true, st: 'free', t: 0, dur: 0, fz: 0, hp: KITS[r.char].hp, meter: r.meter ?? 0, ult: 0, superUsed: false, guard: 40, guardLock: 0, m1: 0, m1T: 0, m1Cd: 0, fin: 'kick', buf: 0, bufT: 0,
+    w.f.push({ id, char: r.char, name: r.name, bot: r.bot, level: r.level ?? 1, x: s[0], y: floorAt(s[0], s[1]), z: s[1], vx: 0, vy: 0, vz: 0, yaw: homeYaw(s[0], s[1]), ground: true, st: 'free', t: 0, dur: 0, fz: 0, hp: KITS[r.char].hp, meter: r.meter ?? 0, ult: 0, superUsed: false, guard: 40, guardLock: 0, m1: 0, m1T: 0, m1Cd: 0, fin: 'kick', buf: 0, bufT: 0,
       skill: null, slot: 0, hitSet: new Map(), grabId: -1, heldBy: -1, leapTo: null, cds: [0, 0, 0, 0], leak: null, last: 0, dashCd: 0, rushCd: 0, evade: 0, dashDir: [0, 1], rush: false, inv: 60, airJ: 0, sprint: 0, combo: 0, comboT: 0, comboDmg: 0, juggle: 0, lastHit: -1, lastHitT: 0, calm: 0, kills: 0, deaths: 0, streak: 0, dmg: 0, best: 0, hx: 0, hz: 0, hw: 0, spin: 0, bounced: false, serial: 0, tgt: -1, pad: 0, fury: 0, ice: 0,
       ai: { goal: 0, tgt: -1, strafe: 1, react: 0, plan: 0, wait: 0 } });
   });
@@ -72,22 +74,25 @@ export function createWorld(roster: { char: CharId; name: string; bot: boolean; 
 
 // ------------------------------------------------------------------ level collision
 /** Collision of the world being stepped; stretches of parapet drop out of it as they break. */
-let live: Solid[] = SOLIDS, touched: Solid | null = null;
-/** Middle of whichever roof a point belongs to. */
-const homeZ = (z: number) => (z > CRANE.z ? 27 : 0);
+let MAP: ArenaMap = MAPS.roof, live: Solid[] = MAP.solids, touched: Solid | null = null;
+/** The map being played: collision, hazards and the drawing code all read it from here. */
+export const useMap = (id: MapId) => { MAP = MAPS[id]; if (!MAP.solids.includes(live[0])) live = MAP.solids; return MAP; };
+export const mapNow = () => MAP;
+/** Which zone a point belongs to, or is closest to. */
+export function zoneAt(x: number, z: number): number { let b = 0, bd = 1e9; for (const q of MAP.plates) { const d = Math.hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(q.z0 - z, 0, z - q.z1)) + (q.thin ? 0.5 : 0); if (d < bd) { bd = d; b = q.zone; } } return b; }
+const home = (x: number, z: number) => MAP.hubs[zoneAt(x, z)], homeYaw = (x: number, z: number) => { const h = home(x, z); return Math.atan2(h[0] - x, h[1] - z); };
 function solidHit(s: Solid, x: number, z: number, r: number) { const cx = clamp(x, s.x0, s.x1), cz = clamp(z, s.z0, s.z1); return (x - cx) ** 2 + (z - cz) ** 2 < r * r; }
 export function floorAt(x: number, z: number, y = 99, r = 0.12): number {
-  let f = Math.abs(x) <= HALF.x + 0.45 && Math.abs(z) <= HALF.z + 0.45 && y >= -0.6 ? 0 : -60;
-  if (z > HALF.z && x > GAP.x0 && x < GAP.x1) f = -60;
-  if (x >= LOW.x0 - 0.45 && x <= LOW.x1 + 0.45 && z >= LOW.z0 && z <= LOW.z1 + 0.45 && y >= LOW.y - 0.6) f = Math.max(f, LOW.y);
-  if (x > RAMP.x0 - r && x < RAMP.x1 + r && z > RAMP.z0 && z < RAMP.z1) { const h = RAMP.y0 + ((RAMP.y1 - RAMP.y0) * (z - RAMP.z0)) / (RAMP.z1 - RAMP.z0); if (y >= h - 0.6) f = Math.max(f, h); }
+  let f = -60;
+  for (const q of MAP.plates) if (q.y > f && x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1 && y >= q.y - 0.6) f = q.y;
+  for (const q of MAP.holes) if (x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) f = -60;
+  for (const q of MAP.ramps) if (x > q.x0 - r && x < q.x1 + r && z > q.z0 && z < q.z1) { const h = q.y0 + ((q.y1 - q.y0) * (z - q.z0)) / (q.z1 - q.z0); if (y >= h - 0.6) f = Math.max(f, h); }
   for (const s of live) if (s.h > f && y >= s.h - 0.4 && x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) f = s.h;
-  if (y >= TANK.h - 0.4 && (x - TANK.x) ** 2 + (z - TANK.z) ** 2 < (TANK.r + r) ** 2) f = Math.max(f, TANK.h);
+  for (const q of MAP.rounds) if (y >= q.h - 0.4 && (x - q.x) ** 2 + (z - q.z) ** 2 < (q.r + r) ** 2) f = Math.max(f, q.h);
   return f;
 }
 /** There is roof here with a step to spare on every side. */
 const firm = (x: number, z: number) => floorAt(x, z) > -5 && floorAt(x + 0.6, z) > -5 && floorAt(x - 0.6, z) > -5 && floorAt(x, z + 0.6) > -5 && floorAt(x, z - 0.6) > -5;
-const MASS = [[-HALF.x - 0.45, HALF.x + 0.45, -HALF.z - 0.45, HALF.z + 0.45, 0], [LOW.x0 - 0.45, LOW.x1 + 0.45, LOW.z0, LOW.z1 + 0.45, LOW.y]];
 /** Push a circle out of walls. Returns the surface normal of the hardest contact. */
 function collide(p: { x: number; y: number; z: number }, r: number): [number, number] | null {
   let n: [number, number] | null = null;
@@ -100,8 +105,8 @@ function collide(p: { x: number; y: number; z: number }, r: number): [number, nu
     else { const e = [p.x - s.x0, s.x1 - p.x, p.z - s.z0, s.z1 - p.z], i = e.indexOf(Math.min(...e)); from(i === 0 ? -1 : i === 1 ? 1 : 0, i === 2 ? -1 : i === 3 ? 1 : 0, e[i] + r); }
   }
   // the buildings themselves, for anyone who is already falling
-  for (const [x0, x1, z0, z1, top] of MASS) if (p.y < top - 0.6 && p.x > x0 - r && p.x < x1 + r && p.z > z0 - r && p.z < z1 + r) { const e = [p.x - x0, x1 - p.x, p.z - z0, z1 - p.z], i = e.indexOf(Math.min(...e)); touched = null; from(i === 0 ? -1 : i === 1 ? 1 : 0, i === 2 ? -1 : i === 3 ? 1 : 0, e[i] + r); }
-  if (p.y < TANK.h - 0.35 && p.y > -2) { const dx = p.x - TANK.x, dz = p.z - TANK.z, d = Math.hypot(dx, dz) || 1; if (d < TANK.r + r) from(dx / d, dz / d, TANK.r + r - d); }
+  for (const { x0, x1, z0, z1, y: top, thin } of MAP.plates) if (!thin && p.y < top - 0.6 && (!MAP.tow || p.y > BALLAST + 0.3) && p.x > x0 - r && p.x < x1 + r && p.z > z0 - r && p.z < z1 + r) { const e = [p.x - x0, x1 - p.x, p.z - z0, z1 - p.z], i = e.indexOf(Math.min(...e)); touched = null; from(i === 0 ? -1 : i === 1 ? 1 : 0, i === 2 ? -1 : i === 3 ? 1 : 0, e[i] + r); }
+  for (const q of MAP.rounds) if (p.y < q.h - 0.35 && p.y > -2) { const dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz) || 1; if (d < q.r + r) from(dx / d, dz / d, q.r + r - d); }
   return n;
 }
 
@@ -129,7 +134,7 @@ function startM1(w: World, f: BF, i: Inp) {
   f.hitSet.clear(); set(f, 'm1', d.S + d.A + d.R); w.ev.push({ k: 'swing', id: f.id, i: n });
 }
 
-export interface HitSpec { dmg: number; stun: number; kb: number; up: number; w: number; brk?: boolean; otg?: boolean; pull?: boolean; grab?: boolean; src: string; slam?: boolean; ice?: boolean; }
+export interface HitSpec { dmg: number; stun: number; kb: number; up: number; w: number; brk?: boolean; otg?: boolean; pull?: boolean; grab?: boolean; src: string; slam?: boolean; ice?: boolean; leech?: number; }
 /** Half Sword carries half a sword. A taken power, or his own awakening, is the other half: longer reach, heavier cuts. */
 export const whole = (f: BF) => f.char === 6 && (!!f.leak || f.ult > 0 || (f.st === 'skill' && f.skill?.id === 'whole'));
 const REACH = 0.45;
@@ -158,7 +163,7 @@ export function strike(w: World, a: BF | null, v: BF, dx: number, dz: number, h:
   // damage
   if (a) { a.combo = a.comboT > 0 ? a.combo + 1 : 1; a.comboDmg = a.combo === 1 ? 0 : a.comboDmg; a.comboT = 100; }
   const scale = Math.max(0.4, 1 - 0.055 * ((a?.combo ?? 1) - 1)), dmg = h.dmg * (a ? kit(a).might ?? 1 : 1) * (a && whole(a) ? 1.2 : 1) * scale * (a && a.ult > 0 ? 1.2 : 1) * (a && a.fury > 0 ? 1.35 : 1) * (v.st === 'fly' ? 0.8 : 1);
-  v.hp -= dmg; v.calm = 0; if (a && kit(a).leech && h.src !== 'm1' && a.hp > 0) a.hp = Math.min(kit(a).hp, a.hp + dmg * kit(a).leech!); v.meter = Math.min(100, v.meter + dmg * 0.55);
+  v.hp -= dmg; v.calm = 0; const back = a ? Math.max(h.leech ?? 0, h.src !== 'm1' ? kit(a).leech ?? 0 : 0) : 0; if (a && back && a.hp > 0) a.hp = Math.min(kit(a).hp, a.hp + dmg * back); v.meter = Math.min(100, v.meter + dmg * 0.55);
   if (a) { a.dmg += dmg; a.comboDmg += dmg; if (a.ult <= 0) a.meter = Math.min(100, a.meter + dmg * 0.95); v.lastHit = a.id; v.lastHitT = 600; }
   w.ev.push({ k: 'hit', a: a?.id ?? -1, v: v.id, x, y, z, dx, dz, up: h.up, w: h.w, dmg, combo: a?.combo ?? 1, src: h.src });
   const stop = Math.round(3 + h.w * 6); v.fz = Math.max(v.fz, stop); if (a && !h.src.startsWith('shot')) a.fz = Math.max(a.fz, stop);
@@ -201,7 +206,7 @@ export function boom(w: World, x: number, y: number, z: number, r: number, own: 
 }
 
 /** Lightning keeps going: from whoever it hit to the next closest body, weaker each time. */
-function arcTo(w: World, f: BF, from: BF, h: HitDef, src: string) {
+function arcTo(w: World, f: BF, from: BF, h: HitSpec & { chain?: number }, src: string) {
   for (let n = 0, dmg = h.dmg * 0.65; n < h.chain!; n++, dmg *= 0.75) {
     let next: BF | null = null, best = 5.5;
     for (const o of w.f) { if (o === f || !alive(o) || f.hitSet.has(o.id)) continue; const d = Math.hypot(o.x - from.x, o.z - from.z, o.y - from.y); if (d < best) { best = d; next = o; } }
@@ -220,7 +225,7 @@ function volume(w: World, f: BF, h: HitDef, src: string) {
     if (h.grab && f.grabId >= 0) break;
     if (near(o.x, o.z) > h.r + R + (f.adm?.giant ? 1 : 0) + (whole(f) ? REACH : 0)) continue; const ox = o.x - f.x, oz = o.z - f.z, slash = h.fwd < -1;
     const kb = h.kb < 0 ? -h.kb : h.kb, sg = h.kb < 0 ? -1 : 1;
-    if (strike(w, f, o, h.radial ? ox * sg : slash ? s : s + ox * 0.15, h.radial ? oz * sg : slash ? c : c + oz * 0.15, { ...h, kb, src })) { f.hitSet.set(o.id, f.t); if (h.chain) arcTo(w, f, o, h, src); }
+    if (strike(w, f, o, h.radial ? ox * sg : slash ? s : s + ox * 0.15, h.radial ? oz * sg : slash ? c : c + oz * 0.15, { ...h, kb, src })) { f.hitSet.set(o.id, f.t); if (h.chain) arcTo(w, f, o, { ...h, src }, src); }
     if (f.st !== st0) return; // caught someone, or got caught
   }
   for (const p of w.props) if (p.dead <= 0 && Math.abs(p.y - f.y) < 1.6 && !f.hitSet.has(1000 + p.id) && near(p.x, p.z) < h.r + PROP[p.k].r) { f.hitSet.set(1000 + p.id, f.t); breakProp(w, p, h.dmg * 2 + 4, s, c, f); }
@@ -230,7 +235,7 @@ function volume(w: World, f: BF, h: HitDef, src: string) {
 function stepFighter(w: World, f: BF, i: Inp) {
   const K = kit(f), fast = f.ult > 0 ? 2 : 1, A = f.adm, g1 = w.moon ? G * 0.3 : G;
   if (A?.nocd) { f.cds = [0, 0, 0, 0]; if (f.leak) f.leak.cd = 0; f.dashCd = f.rushCd = f.evade = f.m1Cd = 0; f.meter = 100; f.superUsed = false; if (f.ult > 0) f.ult = Math.max(f.ult, 60); }
-  if (A?.god && alive(f)) { f.hp = K.hp; f.guard = 40; if (f.y < -8) { f.x = 0; f.z = 0; f.y = 13; f.vx = f.vz = 0; f.vy = -9; hurt(f); set(f, 'spawn'); } }
+  if (A?.god && alive(f)) { f.hp = K.hp; f.guard = 40; if (f.y < (MAP.tow ? BALLAST + 0.2 : -8)) { [f.x, f.z] = MAP.hubs[0]; f.y = MAP.drop; f.vx = f.vz = 0; f.vy = -9; hurt(f); set(f, 'spawn'); } }
   if (f.leak && f.leak.cd > 0) f.leak.cd = Math.max(0, f.leak.cd - fast);
   for (let n = 0; n < 4; n++) if (f.cds[n] > 0) f.cds[n] = Math.max(0, f.cds[n] - fast);
   if (f.dashCd > 0) f.dashCd--; if (f.rushCd > 0) f.rushCd--; if (f.evade > 0) f.evade--; if (f.inv > 0) f.inv--; if (f.m1Cd > 0) f.m1Cd--; if (f.m1T > 0) f.m1T--; if (f.comboT > 0) f.comboT--; if (f.lastHitT > 0) f.lastHitT--;
@@ -255,7 +260,7 @@ function stepFighter(w: World, f: BF, i: Inp) {
   if (canAct(f)) {
     if (i.skill === 5 && f.meter >= 100 && f.ult <= 0) { f.ult = AWAKEN_T; f.superUsed = false; f.inv = 54; f.hp = Math.min(K.hp, f.hp + 20); f.vx = f.vz = 0; set(f, 'awaken', 52); w.ev.push({ k: 'awaken', id: f.id }); }
     else if (i.skill === 5 && f.ult > 0 && !f.superUsed && f.ground) { f.superUsed = true; w.ev.push({ k: 'super', id: f.id }); startSkill(w, f, K.super, 4, i); }
-    else if (i.skill >= 1 && i.skill <= 4 && f.cds[i.skill - 1] <= 0) { const s = K.skills[i.skill - 1]; f.cds[i.skill - 1] = s.cd; f.last = i.skill - 1; startSkill(w, f, s, i.skill - 1, i); }
+    else if (i.skill >= 1 && i.skill <= 4 && f.cds[i.skill - 1] <= 0) { const s = skillsOf(f)[i.skill - 1]; f.cds[i.skill - 1] = s.cd; f.last = i.skill - 1; startSkill(w, f, s, i.skill - 1, i); }
     else if (i.skill === 6 && f.leak && f.leak.cd <= 0) { f.leak.cd = f.leak.s.cd; startSkill(w, f, f.leak.s, 5, i); }
     else if (i.dash && f.st !== 'dash') dash(w, f, i, mx, mz, mv);
     else if (f.buf && f.m1Cd <= 0) { f.buf = 0; startM1(w, f, i); }
@@ -328,10 +333,11 @@ function stepFighter(w: World, f: BF, i: Inp) {
       else { f.vx *= 0.55; f.vz *= 0.55; w.ev.push({ k: 'land', id: f.id, w: 0.8 }); set(f, 'down'); }
     } else if (!was && f.st === 'free' && vy < -7) { set(f, 'land', vy < -14 ? 14 : 5); w.ev.push({ k: 'land', id: f.id, w: clamp(-vy / 24, 0.15, 0.9) }); }
   } else if (f.y > g + 0.05) f.ground = false;
-  for (const q of PADS) if (f.pad <= 0 && Math.abs(f.y - q.y) < 0.5 && f.vy <= 0.01 && Math.hypot(f.x - q.x, f.z - q.z) < q.r && (f.ground || f.st === 'fly') && f.st !== 'skill' && f.st !== 'grab' && f.st !== 'awaken') {
+  for (const q of MAP.pads) if (f.pad <= 0 && Math.abs(f.y - q.y) < 0.5 && f.vy <= 0.01 && Math.hypot(f.x - q.x, f.z - q.z) < q.r && (f.ground || f.st === 'fly') && f.st !== 'skill' && f.st !== 'grab' && f.st !== 'awaken') {
     const dy = q.to[2] - q.y, T = (q.vy + Math.sqrt(q.vy * q.vy - 60 * dy)) / 30; f.ground = false; f.y = q.y + 0.05; f.vy = q.vy; f.pad = Math.ceil(T * 60) + 4; w.ev.push({ k: 'launch', id: f.id, x: q.x, y: q.y, z: q.z });
     if (f.st === 'fly' || f.st === 'down' || f.st === 'stun') { if (f.hp > 0) set(f, 'fly'); } else { f.vx = (q.to[0] - f.x) / T; f.vz = (q.to[1] - f.z) / T; f.yaw = Math.atan2(f.vx, f.vz); f.airJ = 1; set(f, 'free'); }
   }
+  if (MAP.tow && f.y < BALLAST + 0.1) { f.y = BALLAST + 0.1; f.vy = 0; f.vx = -MAP.tow * 1.02; f.vz *= 0.94; if (f.hp > 0) { f.hp = 0; hurt(f); set(f, 'fly'); ko(w, f, null, true); } if (f.x < -62) { f.vx = f.vz = 0; set(f, 'dead'); } } // the ground takes them
   if (f.y < -9 && f.hp > 0) { f.hp = 0; ko(w, f, null, true); }
   if (f.y < -34) { f.vx = f.vz = 0; set(f, 'dead'); }
 }
@@ -382,21 +388,22 @@ function stepGrab(w: World, f: BF) {
     const p = gr.path; let i = 0; while (i < p.length - 2 && p[i + 1][0] <= f.t) i++; const a = p[i], b = p[i + 1], u = clamp((f.t - a[0]) / (b[0] - a[0]), 0, 1), fw = a[1] + (b[1] - a[1]) * u, up = a[2] + (b[2] - a[2]) * u;
     v.x = f.x + sn * fw + f.vx * DT; v.z = f.z + cs * fw + f.vz * DT; v.y = f.y + up; v.vx = v.vy = v.vz = 0; v.yaw = f.yaw + Math.PI; v.t = f.t; collide(v, R * 0.6);
     if (gr.tick && f.t % gr.tick[0] === 0) { v.hp = Math.max(1, v.hp - gr.tick[1]); w.ev.push({ k: 'hit', a: f.id, v: v.id, x: v.x, y: v.y + 0.6, z: v.z, dx: sn, dz: cs, up: 0, w: 0.15, dmg: gr.tick[1], combo: f.combo, src: s.id }); }
-  } else if (f.t === gr.rel) { v.heldBy = -1; set(v, 'stun', 5); v.inv = 0; const sg = gr.kb < 0 ? -1 : 1; strike(w, f, v, sn * sg, cs * sg, { dmg: gr.dmg, stun: 36, kb: Math.max(9, Math.abs(gr.kb)), up: gr.up, w: 1.3, brk: true, src: s.id }); w.ev.push({ k: 'release', a: f.id, v: v.id }); if (gr.back) w.ev.push({ k: 'crater', x: v.x, y: v.y, z: v.z, r: 1.9, char: f.char, w: 0.9 }); }
+  } else if (f.t === gr.rel) { v.heldBy = -1; set(v, 'stun', 5); v.inv = 0; const sg = gr.kb < 0 ? -1 : 1; strike(w, f, v, sn * sg, cs * sg, { dmg: gr.dmg, stun: 36, kb: Math.max(9, Math.abs(gr.kb)), up: gr.up, w: 1.3, brk: true, leech: gr.leech, ...(gr.ice ? { ice: true, stun: gr.ice } : {}), src: s.id }); w.ev.push({ k: 'release', a: f.id, v: v.id });
+    if (gr.chain) { f.hitSet.clear(); f.hitSet.set(v.id, f.t); arcTo(w, f, v, { dmg: gr.dmg, stun: 30, kb: 5, up: 4, w: 0.8, chain: gr.chain, src: s.id }, s.id); } if (gr.boom) boom(w, v.x, v.y + 0.9, v.z, gr.boom, f, { dmg: 8, stun: 30, kb: 9, up: 8, w: 1, brk: true, src: 'boom' }, false); if (gr.back) w.ev.push({ k: 'crater', x: v.x, y: v.y, z: v.z, r: 1.9, char: f.char, w: 0.9 }); }
   if (f.t >= f.dur) { f.skill = null; f.grabId = -1; set(f, 'free'); }
 }
 function respawn(w: World, f: BF) {
-  let b = SPAWNS[0], bd = -1; for (const s of SPAWNS) { const d = Math.min(...w.f.filter((o) => o !== f && alive(o)).map((o) => Math.hypot(o.x - s[0], o.z - s[1])), 30) + rnd(w) * 4; if (d > bd) { bd = d; b = s; } }
-  f.x = b[0]; f.z = b[1]; f.y = 13; f.vx = f.vz = 0; f.vy = -9; f.yaw = Math.atan2(-b[0], homeZ(b[1]) - b[1]); f.pad = f.fury = 0; f.hp = kit(f).hp; f.guard = 40; f.guardLock = 0; f.ult = 0; f.combo = 0; f.lastHit = -1; f.lastHitT = 0; f.juggle = 0; f.ground = false; f.evade = Math.min(f.evade, 300); hurt(f); set(f, 'spawn'); w.ev.push({ k: 'spawn', id: f.id });
+  const SPAWNS = MAP.spawns; let b = SPAWNS[0], bd = -1; for (const s of SPAWNS) { const d = Math.min(...w.f.filter((o) => o !== f && alive(o)).map((o) => Math.hypot(o.x - s[0], o.z - s[1])), 30) + rnd(w) * 4; if (d > bd) { bd = d; b = s; } }
+  f.x = b[0]; f.z = b[1]; f.y = MAP.drop; f.vx = f.vz = 0; f.vy = -9; f.yaw = homeYaw(b[0], b[1]); f.pad = f.fury = 0; f.hp = kit(f).hp; f.guard = 40; f.guardLock = 0; f.ult = 0; f.combo = 0; f.lastHit = -1; f.lastHitT = 0; f.juggle = 0; f.ground = false; f.evade = Math.min(f.evade, 300); hurt(f); set(f, 'spawn'); w.ev.push({ k: 'spawn', id: f.id });
 }
 
 // ------------------------------------------------------------------ world tick
 export function stepWorld(w: World, inputs: (Inp | null)[]): Ev[] {
-  w.ev = []; w.tick++; live = w.live;
+  w.ev = []; w.tick++; useMap(w.map); live = w.live; const gate = w.hazards ? hazardAt(w.tick) : null; if (gate?.body) live = [...w.live, gate.body];
   if (w.over) w.over++; else if (!w.training && --w.left <= 0) finish(w, ranking(w)[0].id);
   for (const f of w.f) stepFighter(w, f, w.over > 1 ? idle(f.yaw) : (f.adm?.auto ? autoFight(w, f, inputs[f.id] ?? idle(f.yaw)) : inputs[f.id] ?? (f.bot ? think(w, f) : idle(f.yaw))));
   if (w.storm && w.tick % 7 === 0) { w.storm--; const own = w.f.find((f) => f.adm), T = w.f.filter((o) => o !== own && alive(o) && o.hp > 0); if (own && T.length) { const o = T[Math.floor(rnd(w) * T.length)]; bomb(w, own, o.x + (rnd(w) - 0.5) * 3, o.z + (rnd(w) - 0.5) * 3, 'fire', 24, 2.1, 8); } }
-  if (!w.over) { supplies(w); if (w.hazards) crane(w); if (!w.training && w.left === 3600) w.ev.push({ k: 'last' }); }
+  if (!w.over) { supplies(w); if (w.hazards) { if (MAP.hazard.kind === 'crane') crane(w); else pass(w); } if (!w.training && w.left === 3600) w.ev.push({ k: 'last' }); }
   // bodies do not overlap
   for (let a = 0; a < w.f.length; a++) for (let b = a + 1; b < w.f.length; b++) { const p = w.f[a], q = w.f[b]; if (!alive(p) || !alive(q) || p.st === 'held' || q.st === 'held' || p.st === 'down' || q.st === 'down' || p.st === 'fly' || q.st === 'fly' || p.leapTo || q.leapTo || Math.abs(p.y - q.y) > 1.5) continue; const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 0.01, m = 0.78; if (d < m) { const k = (m - d) / 2 / d; p.x -= dx * k; p.z -= dz * k; q.x += dx * k; q.z += dz * k; collide(p, R); collide(q, R); } }
   for (let n = w.balls.length - 1; n >= 0; n--) {
@@ -406,7 +413,7 @@ export function stepWorld(w: World, inputs: (Inp | null)[]): Ev[] {
     if (!end && live.some((s) => s.h > b.y && (s.b ?? 0) - 0.3 < b.y && solidHit(s, b.x, b.z, b.d.r * 0.5))) end = true;
     for (const p of w.props) if (!end && p.dead <= 0 && b.y < p.y + PROP[p.k].h + 0.3 && b.y > p.y && Math.hypot(p.x - b.x, p.z - b.z) < PROP[p.k].r + b.d.r) { breakProp(w, p, b.d.dmg * 2, b.vx, b.vz, o); if (!b.d.every) end = true; }
     if (b.d.every && b.t % b.d.every === 0) b.hit.clear();
-    for (const f of w.f) if (!end && f !== o && !b.hit.has(f.id) && alive(f) && Math.hypot(f.x - b.x, f.z - b.z) < b.d.r + R + (b.d.kind === 'edge' && whole(o) ? REACH : 0) && b.y > f.y - 0.1 && b.y < f.y + H + 0.2) { b.hit.add(f.id); if (b.d.boom) end = true; else if (strike(w, o, f, b.vx, b.vz, { ...b.d, w: b.d.kind === 'edge' ? 0.7 : 0.4, src: 'shot' })) end = !b.d.every; }
+    for (const f of w.f) if (!end && f !== o && !b.hit.has(f.id) && alive(f) && Math.hypot(f.x - b.x, f.z - b.z) < b.d.r + R + (b.d.kind === 'edge' && whole(o) ? REACH : 0) && b.y > f.y - 0.1 && b.y < f.y + H + 0.2) { b.hit.add(f.id); if (b.d.boom) end = true; else if (strike(w, o, f, b.vx, b.vz, { ...b.d, w: b.d.kind === 'edge' ? 0.7 : 0.4, src: 'shot' })) { end = !b.d.every; if (b.d.chain) { f.fz = 2; o.hitSet.clear(); o.hitSet.set(f.id, o.t); arcTo(w, o, f, { ...b.d, w: 0.6, src: 'shot' }, 'shot'); } } }
     if (end) { w.balls.splice(n, 1); w.ev.push({ k: 'shotend', b }); if (b.d.boom) boom(w, b.x, b.y, b.z, b.d.boom, o, { ...b.d, w: 0.9, src: 'shot' }, false); }
   }
   for (let n = w.blasts.length - 1; n >= 0; n--) { const s = w.blasts[n]; if (s.t-- > 0) continue; w.blasts.splice(n, 1); w.ev.push({ k: 'blast', x: s.x, y: s.y, z: s.z, b: s.b, id: s.own }); const o = w.f[s.own]; for (const f of w.f) if (f !== o && Math.hypot(f.x - s.x, f.z - s.z) < s.b.r + R && Math.abs(f.y - s.y) < 2.6) strike(w, o, f, f.x - o.x, f.z - o.z, { ...s.b, w: 0.85, src: 'blast' }); for (const p of w.props) if (p.dead <= 0 && Math.hypot(p.x - s.x, p.z - s.z) < s.b.r + 0.3 && Math.abs(p.y - s.y) < 1.5) breakProp(w, p, 26, p.x - o.x, p.z - o.z, o); }
@@ -417,7 +424,7 @@ export function stepWorld(w: World, inputs: (Inp | null)[]): Ev[] {
 /** One supply drop at a time, twice as often in the last minute. */
 function supplies(w: World) {
   if (--w.nextItem <= 0) {
-    w.nextItem = w.left < 3600 && !w.training ? 330 : 660; const free = SPOTS.map((_, i) => i).filter((i) => !w.items.some((q) => q.spot === i));
+    w.nextItem = w.left < 3600 && !w.training ? 330 : 660; const SPOTS = MAP.spots, free = SPOTS.map((_, i) => i).filter((i) => !w.items.some((q) => q.spot === i));
     if (w.items.length < 3 && free.length) { const spot = free[Math.floor(rnd(w) * free.length)], s = SPOTS[spot], k: ItemKind = s.centre && rnd(w) < 0.7 ? 'fury' : rnd(w) < 0.5 ? 'heal' : 'charge', i: Item = { id: w.nid++, k, x: s.x, y: floorAt(s.x, s.z), z: s.z, t: 0, spot }; w.items.push(i); w.ev.push({ k: 'item', i }); }
   }
   for (let n = w.items.length - 1; n >= 0; n--) {
@@ -438,6 +445,20 @@ export function craneAt(tick: number, on = true): { x: number; y: number; z: num
 function crane(w: World) {
   const b = craneAt(w.tick); if (w.tick % CRANE.every === CRANE.every - CRANE.half * CRANE.passes - CRANE.warn) w.ev.push({ k: 'horn' }); if (!b.live) return;
   for (const f of w.f) { if (!alive(f) || (w.craneHit.get(f.id) ?? -99) > w.tick - 45) continue; const dy = clamp(b.y, f.y, f.y + H) - b.y; if (Math.hypot(f.x - b.x, f.z - b.z, dy) > CRANE.r + R) continue; w.craneHit.set(f.id, w.tick); strike(w, null, f, Math.sign(b.v) || 1, (f.z - b.z) * 0.25, { dmg: 20, stun: 40, kb: 18, up: 9, w: 1.5, brk: true, otg: true, src: 'crane' }); }
+}
+
+/** The low bridge and the through train: where the front of it is, and whether to get out of the way. */
+export function hazardAt(tick: number, on = true): { kind: ArenaMap['hazard']['kind']; warn: boolean; live: boolean; x: number; body?: Solid } {
+  const H0 = MAP.hazard; if (H0.kind === 'crane') { const c = craneAt(tick, on); return { kind: 'crane', warn: c.warn, live: c.live, x: c.x }; }
+  const far = H0.kind === 'gantry' ? BRIDGE.from : TRAIN.from, sp = H0.kind === 'gantry' ? BRIDGE.speed : TRAIN.speed, span = H0.kind === 'gantry' ? far * 2 : far * 2 + TRAIN.len, go = Math.ceil((span / sp) * 60), u = (tick % H0.every) - (H0.every - go), live = on && u >= 0, x = far - (Math.max(0, u) / 60) * sp;
+  const body: Solid | undefined = H0.kind === 'train' && live && x < STOP.x + 4 && x + TRAIN.len > -STOP.x - 4 ? { x0: x, x1: x + TRAIN.len, z0: -TRAIN.half, z1: TRAIN.half, h: TRAIN.top, b: STOP.bed, mat: 'metal' } : undefined;
+  return { kind: H0.kind, warn: on && u < 0 && u >= -H0.warn, live, x, body };
+}
+function pass(w: World) {
+  const h = hazardAt(w.tick); if (h.warn && !hazardAt(w.tick - 1).warn) w.ev.push({ k: 'horn' }); if (!h.live) return;
+  for (const f of w.f) { if (!alive(f) || (w.craneHit.get(f.id) ?? -99) > w.tick - 45) continue;
+    if (h.kind === 'gantry') { if (f.y + H * (f.st === 'down' ? 0.3 : 0.94) < BRIDGE.under || f.y > BRIDGE.under + 2.4 || f.x < h.x - BRIDGE.w - R || f.x > h.x + 2.6) continue; w.craneHit.set(f.id, w.tick); strike(w, null, f, -1, (rnd(w) - 0.5) * 0.3, { dmg: 26, stun: 44, kb: 17, up: 3, w: 1.5, brk: true, otg: true, src: 'crane' }); }
+    else { if (!h.body || Math.abs(f.z) > TRAIN.half + R || f.y > TRAIN.top - 0.4 || f.x < h.x - R || f.x > h.x + TRAIN.len) continue; w.craneHit.set(f.id, w.tick); const s = Math.sign(f.z) || 1; if (strike(w, null, f, -0.8, s, { dmg: 38, stun: 44, kb: 15, up: 10, w: 1.5, brk: true, otg: true, src: 'crane' })) { f.z = s * (STOP.pit + R); f.y = Math.max(f.y, 0.15); } } } // thrown clear, onto the platform
 }
 
 // ------------------------------------------------------------------ admin
@@ -467,26 +488,38 @@ function autoFight(w: World, f: BF, h: Inp): Inp {
   const busy = Math.hypot(h.mx, h.mz) > 0.15 || h.jump || h.jumpHeld || h.block || h.dash || h.skill > 0, lv = f.level; let i = h; if (!busy) { f.level = 2; i = think(w, f); f.level = lv; i.block = false; }
   let t: BF | null = null, td = 1e9; for (const o of w.f) { if (o === f || !alive(o) || o.st === 'down' || Math.abs(o.y - f.y) > 1.7) continue; const d = Math.hypot(o.x - f.x, o.z - f.z); if (d < td) { td = d; t = o; } }
   if (!t || h.skill || h.block) return i; const reach = f.adm!.giant ? 3.6 : 2.5; if (td < reach || td < 8) i = { ...i, aim: Math.atan2(t.x - f.x, t.z - f.z) };
-  if (td < reach) i.atk = true; if (canAct(f) && w.tick % 24 === 0) { if (f.meter >= 100 && td < 5 && f.ground && (f.ult <= 0 || w.tick % 240 === 0)) i.skill = 5; else { const c = [0, 1, 2, 3].filter((n) => f.cds[n] <= 0 && td < kit(f).skills[n].range * 0.85); if (c.length) { i.skill = (c[Math.floor(rnd(w) * c.length)] + 1) as Inp['skill']; i.atk = false; } } }
+  if (td < reach) i.atk = true; if (canAct(f) && w.tick % 24 === 0) { if (f.meter >= 100 && td < 5 && f.ground && (f.ult <= 0 || w.tick % 240 === 0)) i.skill = 5; else { const c = [0, 1, 2, 3].filter((n) => f.cds[n] <= 0 && td < skillsOf(f)[n].range * 0.85); if (c.length) { i.skill = (c[Math.floor(rnd(w) * c.length)] + 1) as Inp['skill']; i.atk = false; } } }
   return i;
 }
 
 // ------------------------------------------------------------------ bots
-/** Next point on the way from one roof to the other: the walkway, or a fan when that is closer or the ball is swinging. */
-function route(w: World, f: BF, gz: number): [number, number] | null {
-  const low = f.z > CRANE.z, to = gz > CRANE.z, x = 0.1; if (f.z > 13.4 && f.z < 20.7 && Math.abs(f.x - x) < 1.7) return [x, to ? 22 : 12]; if (low === to) return null;
-  const c = craneAt(w.tick, w.hazards), q = PADS[low ? 1 : 0], ez = low ? 21.6 : 12.5, dE = Math.hypot(f.x - x, f.z - ez) + (c.live || c.warn ? 14 : 0), dP = Math.hypot(f.x - q.x, f.z - q.z);
-  if (dP < dE) return [q.x, q.z]; return Math.abs(f.x - x) < 0.7 && Math.abs(f.z - ez) < 1.2 ? [x, to ? 22 : 12] : [x, ez];
+type Walk = NonNullable<Link['walk']>;
+/** How far along a bridge this body is (0..1), when it is on one. */
+const onWalk = (f: BF, q: Walk) => { const dx = q.x1 - q.x0, dz = q.z1 - q.z0, l = Math.hypot(dx, dz), u = ((f.x - q.x0) * dx + (f.z - q.z0) * dz) / l, side = Math.abs((f.x - q.x0) * dz - (f.z - q.z0) * dx) / l; return u > 0 && u < l && side < 1.7 ? u / l : -1; };
+const bridge = (f: BF) => { for (const l of MAP.links) if (l.walk && onWalk(f, l.walk) >= 0) return l; return null; };
+/** Next point on the way to another zone: a bridge, or a fan when that is closer or the ball is swinging over the bridge. */
+function route(w: World, f: BF, gx: number, gz: number): [number, number] | null {
+  const to = zoneAt(gx, gz), on = bridge(f); if (on) return to === on.a ? on.walk!.a : to === on.b ? on.walk!.b : Math.hypot(gx - on.walk!.a[0], gz - on.walk!.a[1]) < Math.hypot(gx - on.walk!.b[0], gz - on.walk!.b[1]) ? on.walk!.a : on.walk!.b;
+  const from = zoneAt(f.x, f.z); if (!MAP.links.length || from === to) return null;
+  const c = craneAt(w.tick, w.hazards && MAP.hazard.kind === 'crane'); let best: [number, number] | null = null, bd = 1e9;
+  for (const l of MAP.links) {
+    if (l.pad !== undefined) { const q = MAP.pads[l.pad]; if (l.a !== from || (l.b !== to && MAP.hubs.length < 3)) continue; const d = Math.hypot(f.x - q.x, f.z - q.z); if (d < bd) { bd = d; best = [q.x, q.z]; } continue; }
+    const q = l.walk!; if (l.a !== from && l.b !== from) continue; const fwd = l.a === from, e = fwd ? q.a : q.b, out = fwd ? q.b : q.a, d = Math.hypot(f.x - e[0], f.z - e[1]) + (c.live || c.warn ? 14 : 0); if (d < bd) { bd = d; best = Math.hypot(f.x - e[0], f.z - e[1]) < 1.3 ? out : e; }
+  }
+  return best;
 }
 /** level 0 easy .. 2 hard. Bots play by the same inputs and cooldowns as a person. */
 function think(w: World, f: BF): Inp {
   if (f.pad > 0 && !f.ground && f.st === 'free') return idle(f.yaw); // ride the fan out
   const i = plan(w, f), drop = (x: number, z: number) => floorAt(x, z, f.y + 0.4) < f.y - 5, over = (x: number, z: number) => drop(x, z) || drop(x + 0.5, z) || drop(x - 0.5, z) || drop(x, z + 0.5) || drop(x, z - 0.5);
   if (!alive(f) || f.st === 'stun' || f.st === 'fly' || f.pad > 0) return i;
-  const onRamp = f.z > 13.4 && f.z < 20.7 && Math.abs(f.x) < 2.2, hx = 0.1, hz = onRamp ? f.z : homeZ(f.z);
+  const br = bridge(f)?.walk, onRamp = !!br, u = br ? onWalk(f, br) : 0, hb = home(f.x, f.z), hx = br ? br.x0 + (br.x1 - br.x0) * u : hb[0], hz = br ? br.z0 + (br.z1 - br.z0) * u : hb[1];
+  if (w.hazards && MAP.hazard.kind !== 'crane') { const h = hazardAt(w.tick); if (h.warn || h.live) { // off the tracks, or down from the containers
+    if (h.kind === 'train') { const s = Math.sign(f.z) || 1; if (Math.abs(f.z) < STOP.pit + 0.5 && f.y < 1) { i.mx = 0; i.mz = s; i.dash = false; i.skill = 0; i.atk = false; if (f.ground && Math.abs(f.z) > 1.4) i.jump = true; return i; } if (Math.abs(f.z + f.vz * 0.25) < STOP.pit + 0.7 && f.y < 1 && i.mz * s < 0) { i.mz = 0; i.dash = false; } }
+    else if (f.ground && f.y > 1 && f.level > 0 && h.x > f.x - 1) { const d = Math.hypot(hx - f.x, hz - f.z) || 1; i.mx = (hx - f.x) / d; i.mz = (hz - f.z) / d; i.jump = i.dash = false; i.skill = 0; } } }
   // nobody walks, hops or dashes off the roof on purpose
   const dash = i.dash ? 4.2 : 0, l = Math.hypot(i.mx, i.mz) || 1, px = f.x + f.vx * 0.3 + (i.mx / l) * dash, pz = f.z + f.vz * 0.3 + (i.mz / l) * dash;
-  if (over(px, pz)) { i.dash = false; const d = Math.hypot(f.x - hx, f.z - hz) || 1; if (!onRamp ? over(f.x + f.vx * 0.3, f.z + f.vz * 0.3) : Math.abs(f.x - hx) > 0.8) { i.mx = (hx - f.x) / d; i.mz = (hz - f.z) / d; if (f.ground && floorAt(f.x, f.z, f.y) < 1) i.jump = false; } }
+  if (over(px, pz)) { i.dash = false; const d = Math.hypot(f.x - hx, f.z - hz) || 1; if (!onRamp ? over(f.x + f.vx * 0.3, f.z + f.vz * 0.3) : d > 0.8) { i.mx = (hx - f.x) / d; i.mz = (hz - f.z) / d; if (f.ground && floorAt(f.x, f.z, f.y) < 1) i.jump = false; } }
   if (!f.ground && over(f.x, f.z) && f.vy < 0 && f.airJ > 0) i.jump = true;
   return i;
 }
@@ -496,7 +529,7 @@ function plan(w: World, f: BF): Inp {
   if (f.st === 'stun' || f.st === 'fly') { if (f.evade <= 0 && f.hp > 0 && f.t > 8 && r() < [0.002, 0.006, 0.012][L] * (f.hp < 45 ? 2 : 1)) { i.dash = true; const b = f.lastHit >= 0 ? w.f[f.lastHit] : null; if (b) { const d = Math.hypot(f.x - b.x, f.z - b.z) || 1; i.mx = (f.x - b.x) / d; i.mz = (f.z - b.z) / d; } } return i; }
   if (--a.goal <= 0 || a.tgt < 0 || !alive(w.f[a.tgt]) || w.f[a.tgt].y < -5) {
     a.goal = 70 + r() * 140; let bs = 1e9; a.tgt = -1;
-    for (const o of w.f) { if (o === f || !alive(o) || o.y < -5) continue; const crowd = w.f.filter((q) => q !== f && q.bot && q.ai.tgt === o.id).length; const s = Math.hypot(o.x - f.x, o.z - f.z) + (o.y - f.y) * 1.5 + o.hp * 0.03 + crowd * 3.2 + ((o.z > CRANE.z) !== (f.z > CRANE.z) ? 3 : 0) + (o.id === f.lastHit && f.lastHitT > 300 ? -4 : 0) + r() * 5; if (s < bs) { bs = s; a.tgt = o.id; } }
+    for (const o of w.f) { if (o === f || !alive(o) || o.y < -5) continue; const crowd = w.f.filter((q) => q !== f && q.bot && q.ai.tgt === o.id).length; const s = Math.hypot(o.x - f.x, o.z - f.z) + (o.y - f.y) * 1.5 + o.hp * 0.03 + crowd * 3.2 + (zoneAt(o.x, o.z) !== zoneAt(f.x, f.z) ? 3 : 0) + (o.id === f.lastHit && f.lastHitT > 300 ? -4 : 0) + r() * 5; if (s < bs) { bs = s; a.tgt = o.id; } }
     if (r() < 0.4) a.strafe = -a.strafe;
   }
   const o = a.tgt >= 0 ? w.f[a.tgt] : null; if (!o) return i;
@@ -510,8 +543,8 @@ function plan(w: World, f: BF): Inp {
   // move: close in, circle when waiting
   const want = busy ? 3.4 : a.wait > 0 ? 3.1 : 1.1; let mx = 0, mz = 0; if (d > want + 0.2) { mx = ux; mz = uz; } else if (d < want - 0.8) { mx = -ux * 0.7; mz = -uz * 0.7; } if (d < 5) { mx += -uz * a.strafe * (a.wait > 0 || busy ? 0.85 : 0.2); mz += ux * a.strafe * (a.wait > 0 || busy ? 0.85 : 0.2); }
   // go for supplies when nobody is on top of us, and use the walkway or a fan to change roof
-  { const hurtBad = f.hp < 50, it = d > 3 || hurtBad ? w.items.filter((q) => (q.k !== 'heal' || f.hp < 75) && Math.hypot(q.x - f.x, q.z - f.z) < (hurtBad && q.k === 'heal' ? 22 : 9 + L * 3)).sort((p, q) => Math.hypot(p.x - f.x, p.z - f.z) - Math.hypot(q.x - f.x, q.z - f.z))[0] : undefined, gx = it ? it.x : o.x, gz = it ? it.z : o.z, way = route(w, f, gz), p = way ?? (it ? [gx, gz] : null);
-    if (p) { const l = Math.hypot(p[0] - f.x, p[1] - f.z) || 1; mx = (p[0] - f.x) / l; mz = (p[1] - f.z) / l; if (way && f.z > 13.4 && f.z < 20.7 && Math.abs(f.x - 0.1) < 1.7) { i.mx = (0.1 - f.x) * 0.9; i.mz = Math.sign(way[1] - f.z); if (d > 2.4) return i; } if (it && !way && it.y > f.y + 0.5 && l < 3 && f.ground && r() < 0.15) i.jump = true; } }
+  { const hurtBad = f.hp < 50, it = d > 3 || hurtBad ? w.items.filter((q) => (q.k !== 'heal' || f.hp < 75) && Math.hypot(q.x - f.x, q.z - f.z) < (hurtBad && q.k === 'heal' ? 22 : 9 + L * 3)).sort((p, q) => Math.hypot(p.x - f.x, p.z - f.z) - Math.hypot(q.x - f.x, q.z - f.z))[0] : undefined, gx = it ? it.x : o.x, gz = it ? it.z : o.z, way = route(w, f, gx, gz), p = way ?? (it ? [gx, gz] : null);
+    if (p) { const l = Math.hypot(p[0] - f.x, p[1] - f.z) || 1; mx = (p[0] - f.x) / l; mz = (p[1] - f.z) / l; const on = way ? bridge(f)?.walk : null; if (way && on) { const bx = on.x1 - on.x0, bz = on.z1 - on.z0, bl = Math.hypot(bx, bz), u = onWalk(f, on), s = Math.sign((way[0] - f.x) * bx + (way[1] - f.z) * bz), cx = on.x0 + bx * u - f.x, cz = on.z0 + bz * u - f.z; i.mx = (bx / bl) * s + cx * 0.9; i.mz = (bz / bl) * s + cz * 0.9; if (d > 2.4) return i; } if (it && !way && it.y > f.y + 0.5 && l < 3 && f.ground && r() < 0.15) i.jump = true; } }
   // steer round walls and away from the drop
   const ml = Math.hypot(mx, mz); if (ml > 0.1) { const base = Math.atan2(mx, mz); for (const off of [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9]) { const y = base + off * a.strafe, px = f.x + Math.sin(y) * 1.5, pz = f.z + Math.cos(y) * 1.5; if (floorAt(px, pz, f.y + 0.2) < f.y - 4) continue; if (Math.abs(off) < 1.5 && live.some((s) => s.h > f.y + 2 && (s.b ?? 0) < f.y + 1 && solidHit(s, px, pz, R))) continue; mx = Math.sin(y); mz = Math.cos(y); break; } const k = Math.min(1, ml); i.mx = mx * k; i.mz = mz * k; }
   const wall = live.some((s) => s.h > f.y + 0.4 && s.h < f.y + 2.7 && (s.b ?? 0) < f.y + 1 && s.mat !== 'parapet' && solidHit(s, f.x + mx * 0.9, f.z + mz * 0.9, R)) || (o.y > f.y + 1 && d < 3.5) || w.props.some((p) => p.dead <= 0 && Math.hypot(p.x - f.x - mx * 0.8, p.z - f.z - mz * 0.8) < PROP[p.k].r + 0.3); if (wall && (f.ground || f.vy < 1) && r() < 0.2) i.jump = true;
@@ -522,7 +555,7 @@ function plan(w: World, f: BF): Inp {
   if (f.meter >= 100 && f.ult <= 0 && r() < 0.02) { i.skill = 5; return i; }
   if (f.ult > 0 && !f.superUsed && d < K.super.range * 0.75 && (open || f.ult < 260) && r() < 0.05) { i.skill = 5; return i; }
   if (f.leak && f.leak.cd <= 0 && a.wait <= 0 && d < f.leak.s.range * 0.9 && r() < pace * (open ? 1.6 : 0.6)) { i.skill = 6; a.wait = [90, 50, 20][L] * r(); return i; }
-  if (a.wait <= 0 && r() < pace * (open ? 2.4 : 1)) { const c = [0, 1, 2, 3].filter((n) => f.cds[n] <= 0 && d < K.skills[n].range * 0.92 && (d > 2.6 || K.skills[n].range < 5 || open || r() < 0.3)); if (c.length) { i.skill = (c[Math.floor(r() * c.length)] + 1) as Inp['skill']; a.wait = [90, 50, 20][L] * r(); return i; } }
+  if (a.wait <= 0 && r() < pace * (open ? 2.4 : 1)) { const S = skillsOf(f), c = [0, 1, 2, 3].filter((n) => f.cds[n] <= 0 && d < S[n].range * 0.92 && (d > 2.6 || S[n].range < 5 || open || r() < 0.3)); if (c.length) { i.skill = (c[Math.floor(r() * c.length)] + 1) as Inp['skill']; a.wait = [90, 50, 20][L] * r(); return i; } }
   if (d < 1.9 && Math.abs(o.y - f.y) < 1.3 && a.wait <= 0 && r() < pace * 5) { i.atk = true; if (r() < 0.25) a.wait = [80, 40, 14][L]; return i; }
   if (d > 3.2 && d < 6.5 && f.rushCd <= 0 && a.wait <= 0 && r() < pace) { i.dash = true; i.mx = ux; i.mz = uz; }
   else if (d < 2.6 && f.dashCd <= 0 && r() < pace * 0.35) { i.dash = true; i.mx = -uz * a.strafe; i.mz = ux * a.strafe; }
