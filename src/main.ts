@@ -1,3 +1,5 @@
+import { unlocks } from './unlocks';
+import { parseLook, POWERS } from './game/looks';
 import { City } from './game/city';
 import { FirstPerson } from './game/eye';
 import { slide, reach as cityReach } from './game/cityMap';
@@ -18,11 +20,11 @@ import { audio } from './audio';
 import { AIController } from './game/ai';
 import { Battle } from './bg/battle';
 import type { BattleOpts } from './bg/hud';
-import { VFX } from './game/vfx';
+import { tintInk, VFX } from './game/vfx';
 import { duelEvents, duelFrame } from './duel';
 import { STAGES, STAGE_IDS, StageId } from './engine/stage3d';
 import { FighterStage } from './game/characters';
-import { CHAR_NAMES, CharId, MOVES } from './game/moves';
+import { CHAR_NAMES, CharId, MOVES, ROSTER } from './game/moves';
 import { attachOnline, LobbyInfo, OnlineHooks } from './online';
 import { Lobby, LobbyActor, CHALLENGE_RANGE, EMOTE_DUR, isEmote, EmoteId, RemoteActor } from './lobby';
 import * as Sim from './sim';
@@ -62,6 +64,7 @@ const ui = new UI(uiRoot, {
   onToggleRain: () => setRain(!rainOn),
   onPickBeat: (t) => audio.music.pick(t),
   onToggleArena: () => toggleArena(),
+  onTurn: () => { menuTurn = menuTurn > 1 ? 0 : Math.PI - 0.5; },
   onPreview: (p1, p2) => setMenuPreview(p1 as CharId, p2 as CharId),
 });
 input.setupTouch(uiRoot.querySelector('#touch') as HTMLElement);
@@ -74,6 +77,7 @@ const PLAY_TIPS = [
   'Block just before a hit lands and the attacker is wide open.',
   'Hold Space on the fourth hit to throw someone up, then chase them.',
   'The south wall is broken. People fall through it. Help them.',
+  'Knock someone out and you take one of their powers. Press 5 to use it. Go down and it is gone.',
   'Red drums and gas bottles explode.',
   'Caught in a combo? Dash to break out, once every 25 seconds.',
   'Press G when the bar is full, then G again for the finisher.',
@@ -110,6 +114,23 @@ const menuScene = Sim.createMatch(0, 1, 0x51ee7);
 Sim.resetFighterForRound(menuScene.f[0], -0.95, 1);
 Sim.resetFighterForRound(menuScene.f[1], 0.98, -1);
 
+/** The title fighter turns round so a back piece can be seen. */
+let menuTurn = 0, menuTurnNow = 0;
+/** What the two bodies on screen are wearing. */
+function looksNow(): [string | null, string | null] {
+  const my = (c: CharId) => unlocks.look(c);
+  if (mode === 'roam') return [my(roamChar), null];
+  if (!state) return [my(menuScene.f[0].char), null];
+  if (mode === 'local') return [my(state.f[0].char), my(state.f[1].char)];
+  if (mode === 'online') { if (!lobbyDuel) return onlineHooks.looks?.() ?? [null, null]; const side = onlineHooks.side?.() ?? 0, rival = onlineHooks.lobbyInfo?.().players.find((p) => p.id === lobbyDuel!.id)?.look ?? null, me = my(state.f[side as 0 | 1].char); return side === 0 ? [me, rival] : [rival, me]; }
+  return [my(state.f[0].char), null];
+}
+/** Effects are painted per fighter, so the local player's choice wins a mirror match. */
+let inkKey = '';
+function paintEffects() {
+  if (mode === 'bg') { inkKey = ''; return; } const v = state ?? menuScene, L = looksNow(), key = `${v.f[0].char}${L[0]}|${v.f[1].char}${L[1]}`; if (key === inkKey) return; inkKey = key;
+  for (const c of ROSTER) tintInk(c, null); const mine = mode === 'online' ? (onlineHooks.side?.() ?? 0) : 0; for (const i of [1 - mine, mine] as (0 | 1)[]) if (L[i]) tintInk(v.f[i].char, POWERS[parseLook(L[i])[1]].c);
+}
 function setMenuPreview(p1: CharId, p2: CharId) {
   menuScene.f[0].char = p1; menuScene.f[1].char = p2;
   const narrow = window.innerWidth / Math.max(1, window.innerHeight) < 0.92;
@@ -355,7 +376,7 @@ function refreshLobbyFromNet(): LobbyInfo | null {
     if (info.online && info.status === 'OFFLINE') onlineHooks.lobbyLeave?.();
     const remotes: RemoteActor[] = info.players.map((p) => ({
       id: p.id, name: p.admin ? p.name + ' (Admin)' : p.name, char: p.char, x: p.x, z: p.z, yaw: p.yaw,
-      emote: isEmote(p.emote) ? p.emote : null, emoteT: p.emoteT, duel: p.duel !== null,
+      emote: isEmote(p.emote) ? p.emote : null, emoteT: p.emoteT, duel: p.duel !== null, look: p.look,
     }));
     lobby.syncRemotes(remotes, minOthers(), roamChar, null);
   }
@@ -709,7 +730,9 @@ function animate(dt: number, time: number) {
   if (state && mode !== 'menu' && mode !== 'roam' && state.hitstop <= 0) duelFrame(state, fx, stage, dt);
   // lobby walkers render in ROAM and keep walking behind a plaza duel
   const lobbyActive = lobby.actors.length > 0 && (mode === 'roam' || !!(lobbyDuel && state));
+  menuTurnNow += (menuTurn - menuTurnNow) * (1 - Math.exp(-dt * 7)); paintEffects();
   stage.update({
+    looks: looksNow(), turn: menuTurnNow,
     dt, time, view, mode, roamChar, solo: mode === 'menu' && !ui.selectOpen, frozen: !!state && state.hitstop > 0,
     lobby: lobbyActive ? {
       playerX: roam.x, playerZ: roam.z, playerYaw: roam.yaw, playerSpeed: roam.speed, playerMoving: roam.moving,
@@ -803,7 +826,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && mode !== 'bg') {
     if (ui.emoteOpen) ui.closeEmotes();
     else if (ui.selectOpen) ui.closeSelect();
-    else if (ui.ostOpen) ui.closeOst();
+    else if (ui.ostOpen) ui.closeOst(); else if (ui.styling) ui.closeStyle();
     else if (ui.onlineOpen) { onlineHooks.cancel?.(); ui.closeOnlinePanel(); ui.resetOnlineForm(); }
     else if (mode !== 'menu') leaveMatch();
   }
@@ -819,6 +842,7 @@ export interface OnlineBridge {
 declare global {
   interface Window {
     __LEAK__: {
+      unlocks: typeof unlocks;
       start: (m: 'ai' | 'local', p1?: number, p2?: number) => void; menu: () => void;
       startRoam: (p1?: number) => void; startFight: () => void; roamState: () => typeof roam;
       lobby: () => Lobby; city: City; lobbyDuel: () => LobbyDuelState | null; lobbyInfo: () => LobbyInfo | null; lobbyDebug: () => unknown;
@@ -841,6 +865,7 @@ declare global {
   }
 }
 window.__LEAK__ = {
+  unlocks,
   start: (m, p1, p2) => startMatch(m, (p1 ?? 0) as CharId, (p2 ?? (m === 'ai' || m === 'local' ? 1 : 0)) as CharId),
   menu: () => leaveMatch(),
   startRoam: (p1) => startRoam((p1 ?? 0) as CharId),

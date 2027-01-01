@@ -7,7 +7,7 @@ Snapshot: 2026-12-31. Read [`AGENTS.md`](../AGENTS.md) first for rules, layout a
 Merged from pull request 1. **Where a section below disagrees with this one, this one is right.**
 
 - **On `main`, live only after the next Freebuff deploy.** That deploy must include the Worker as well as the client: the duel rules changed and both sides run `src/sim.ts`.
-- **After the deploy**, `https://leak.freebuff.site/` should serve `assets/index-DRcrMtRq.js` if built from this commit, or whatever hash your own `npm run build` prints.
+- **After the deploy**, `https://leak.freebuff.site/` should serve `assets/index-CzkNHpdk.js` if built from this commit, or whatever hash your own `npm run build` prints.
 - **New main mode:** Battlegrounds, a 3D rooftop brawl against bots (`src/bg/`). Offline only.
 - **Six fighters:** BLOOD KING is `CharId` 4 and VOLTSTRIKE is `CharId` 5 (`ROSTER` in `src/game/moves.ts` is the list everything else reads). All six have Blender-built models from `scripts/blender/fighters_build.py`, so the notes about Quaternius bodies and code-built gear are history.
 - **Plaza:** a walkable 3D downtown (`src/game/city.ts`, `cityMap.ts`).
@@ -15,6 +15,7 @@ Merged from pull request 1. **Where a section below disagrees with this one, thi
 - **Touch:** icons for jump, dash, block and heavy (`src/icons.ts`); specials show their names. Tapping the screen hits, holding keeps swinging, dragging looks around.
 - **Admins:** `server/admin.ts` (accounts, sessions, bans), `adminAct` in `server/worker.ts` (plaza and rooms), `src/admin.ts` (panel, opened with the backtick key or "Admin" on the title screen), powers in `src/bg/sim.ts` and `src/game/boost.ts`. The first owner account needs a one-time setup key; the repo holds only its SHA-256 (`SETUP_HASH`), the owner has the key. Powers apply to the brawl, duels against the computer and plaza duels, never to private rooms. `VITE_ADMIN=1` unlocks the panel without a server and is only for private previews: never set it for production. Test with `LEAK_SETUP_KEY=... node scripts/admintest.mjs http://127.0.0.1:8787` against a fresh local database. Not built: spectating, and changing the arena for other people.
 - **Rain and music:** `src/engine/rain.ts`, `src/music.ts`. Beats are built by `scripts/music/` (needs Surge XT and the CC0 recordings listed in CREDITS.md). Loop lengths in `src/music.ts` must match what the script prints.
+- **Earned fighters, looks and the leak:** see those three paragraphs in `README.md`. `src/unlocks.ts` decides who is open (`unlocks.owns`), `src/game/looks.ts` is the only list of colours and gear and is shared with the server, and `BF.leak` in `src/bg/sim.ts` is the taken power. Append to the lists in `looks.ts`; never reorder them, because saved looks are indexes. Unlocking is not enforced online.
 - **Tests:** `npm test` runs every offline check and must end with no FAIL. The online scripts all pass against local Wrangler; run `lobbytest` and `cipheronline` one after the other, because they share one plaza.
 - **Not checked yet:** frame rate on real computers and phones, and gamepads.
 

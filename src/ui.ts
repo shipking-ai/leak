@@ -1,4 +1,6 @@
 // Plain DOM/CSS menus, HUD, announcements and touch controls. No framework.
+import { unlocks } from './unlocks';
+import { BACKS, type Dye, HEADS, LOOK0, OUTFITS, parseLook, POWERS, WINS } from './game/looks';
 import { MatchState, BREAK_COST, awakenMaxTicks, dashCooldown } from './sim';
 import { icon } from './icons';
 import { admin } from './admin';
@@ -26,6 +28,7 @@ export interface UIActions {
   onRoamEmote(id: string): void;
   onRoamCam(): void;
   onPreview(p1: number, p2: number): void;
+  onTurn(): void;
 }
 
 export interface HudInfo { online?: { ping: number; status: string } | null; me?: number; }
@@ -46,7 +49,8 @@ const TEMPLATE = `
     <h1 class="mm-logo">LEAK</h1>
     <div class="mm-pick" id="mm-pick" role="group" aria-label="Your fighter">${CHAR_NAMES.map((n, i) => `<button data-c="${i}" aria-pressed="${i === 0}">${n}</button>`).join('')}</div>
     <p class="mm-line" id="mm-line"></p>
-    <button class="mm-go" id="btn-brawl" data-sfx="confirm">Fight on the roof</button>
+    <div class="cz" id="cz" hidden></div>
+    <button class="mm-go" id="btn-brawl" data-sfx="confirm">Fight on the roof</button><button class="mm-cz" id="btn-cz">Customize</button>
     <div class="mm-opts"><label>Bots <select id="mm-bots"><option>1</option><option>3</option><option selected>5</option><option>7</option></select></label><label>Skill <select id="mm-level"><option value="0">Easy</option><option value="1" selected>Normal</option><option value="2">Brutal</option></select></label><label>Time <select id="mm-time"><option value="3">3 min</option><option value="5" selected>5 min</option><option value="8">8 min</option></select></label><label>Crane <select id="mm-haz"><option value="1" selected>On</option><option value="0">Off</option></select></label></div>
     <nav class="mm-more" aria-label="Other ways to play"><button id="btn-practice" data-sfx="confirm">Practice</button><button id="btn-ai" data-sfx="confirm">One on one</button><button id="btn-local" data-sfx="confirm">Two players</button><button id="btn-online" data-sfx="confirm">Online</button><button id="btn-roam" data-sfx="confirm">Walk the plaza</button></nav>
   </div>
@@ -277,8 +281,9 @@ export class UI {
       audio.play(b.dataset.sfx === 'confirm' ? 'ui_confirm' : 'ui_click', { power: 0.7 });
     });
     this.root.querySelectorAll<HTMLElement>('#mm-pick button').forEach((b) => b.addEventListener('click', () => this.setPick(Number(b.dataset.c))));
-    const brawl = (training: boolean) => this.actions.onStartBattle({ char: this.roomPick[0] as CharId, bots: training ? 1 : Number((this.$('mm-bots') as HTMLSelectElement).value), level: Number((this.$('mm-level') as HTMLSelectElement).value), minutes: Number((this.$('mm-time') as HTMLSelectElement).value), hazards: (this.$('mm-haz') as HTMLSelectElement).value === '1', training });
-    this.$('btn-brawl').addEventListener('click', () => brawl(false)); this.$('btn-practice').addEventListener('click', () => brawl(true)); this.setPick(0, true);
+    const brawl = (training: boolean) => !training && !unlocks.owns(this.shown) ? this.actions.onStartBattle({ char: this.pick, bots: 1, level: 2, minutes: 8, hazards: false, training: false, boss: this.shown }) : this.actions.onStartBattle({ char: this.roomPick[0] as CharId, bots: training ? 1 : Number((this.$('mm-bots') as HTMLSelectElement).value), level: Number((this.$('mm-level') as HTMLSelectElement).value), minutes: Number((this.$('mm-time') as HTMLSelectElement).value), hazards: (this.$('mm-haz') as HTMLSelectElement).value === '1', training });
+    this.$('btn-brawl').addEventListener('click', () => brawl(false)); this.$('btn-practice').addEventListener('click', () => brawl(true)); unlocks.changed = () => this.refreshLocks(); this.setPick(0, true);
+    this.$('btn-cz').addEventListener('click', () => this.openStyle()); this.$('cz').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (b) this.pressStyle(b); });
     this.$('btn-ai').addEventListener('click', () => this.openSelect('ai'));
     this.$('btn-roam').addEventListener('click', () => this.openSelect('roam'));
     this.$('btn-roam-fight').addEventListener('click', () => this.actions.onRoamFight());
@@ -331,8 +336,33 @@ export class UI {
 
   /** Choose the fighter shown on the title screen; the other modes start from the same pick. */
   get pick() { return this.roomPick[0] as CharId; }
+  /** The name lit on the title screen. It can be a fighter who is still locked; `pick` never is. */
+  private shown: CharId = 0;
+  private refreshLocks() {
+    const c = this.shown, own = unlocks.owns(c), go = this.$('btn-brawl') as HTMLButtonElement;
+    this.root.querySelectorAll<HTMLElement>('#mm-pick button, .pick-btn').forEach((b) => { const k = Number(b.dataset.c ?? b.dataset.char ?? b.dataset.ochar) as CharId, rival = b.dataset.side === '1' && this.selectMode === 'ai'; b.classList.toggle('locked', !unlocks.owns(k)); if (b instanceof HTMLButtonElement && b.classList.contains('pick-btn')) b.disabled = !unlocks.owns(k) && !rival; });
+    this.$('mm-line').textContent = own ? CHAR_DESCS[c] : unlocks.how(c); this.$('menu').classList.toggle('is-locked', !own);
+    const n = unlocks.needs(c); go.disabled = !own && !unlocks.ready(c); go.textContent = own ? 'Fight on the roof' : n.after !== null ? 'Locked' : n.kos ? `${n.kos} knockout${n.kos > 1 ? 's' : ''} to go` : `Fight ${CHAR_NAMES[c]}`;
+    if (!own) this.closeStyle();
+    if (!unlocks.owns(this.pick)) { this.roomPick = [0, this.roomPick[1]]; this.selectPick = [0, 1]; } if (!unlocks.owns(this.onlinePick as CharId)) { this.onlinePick = 0; this.root.querySelectorAll<HTMLElement>('#online-pick-row .pick-btn').forEach((x, i) => x.classList.toggle('on', i === 0)); }
+  }
+  // ---- customize
+  styling = false;
+  openStyle() { this.styling = true; this.$('menu').classList.add('styling'); this.$('cz').hidden = false; this.drawStyle(); }
+  closeStyle() { if (!this.styling) return; this.styling = false; this.$('menu').classList.remove('styling'); this.$('cz').hidden = true; this.$('btn-cz').focus(); }
+  private drawStyle() {
+    const c = this.pick, L = parseLook(unlocks.look(c)), dyes = (row: number, title: string, list: readonly Dye[]) => `<fieldset><legend>${title}<span>${list[L[row]].name}</span></legend><div class="cz-dyes">${list.map((d, i) => `<button data-r="${row}" data-i="${i}" aria-pressed="${L[row] === i}" aria-label="${d.name}" title="${d.name}" ${d.css ? `style="background:${d.css}"` : 'class="cz-own"'}></button>`).join('')}</div></fieldset>`;
+    const words = (row: number, title: string, list: readonly string[]) => `<fieldset><legend>${title}</legend><div class="cz-words">${list.map((n, i) => `<button data-r="${row}" data-i="${i}" aria-pressed="${L[row] === i}">${n}</button>`).join('')}</div></fieldset>`;
+    const at = document.activeElement as HTMLElement | null, key = at?.dataset?.r !== undefined ? `[data-r="${at.dataset.r}"][data-i="${at.dataset.i}"]` : '';
+    this.$('cz').innerHTML = dyes(0, 'Outfit', OUTFITS) + dyes(1, 'Power', POWERS) + words(2, 'Head', HEADS) + words(3, 'Back', BACKS) + words(4, 'When you win', WINS.map((w) => w.name)) + `<div class="cz-end"><button class="mm-go" data-do="done">Done</button><button data-do="turn">Turn around</button><button data-do="reset">Reset</button></div>`;
+    if (key) this.$('cz').querySelector<HTMLElement>(key)?.focus();
+  }
+  private pressStyle(b: HTMLElement) {
+    const c = this.pick; if (b.dataset.do === 'done') return this.closeStyle(); if (b.dataset.do === 'turn') return this.actions.onTurn();
+    if (b.dataset.do === 'reset') unlocks.dress(c, LOOK0); else if (b.dataset.r) { const L = parseLook(unlocks.look(c)); L[Number(b.dataset.r)] = Number(b.dataset.i); unlocks.dress(c, L.join('.')); } else return; this.drawStyle();
+  }
   setPick(c: number, quiet = false) {
-    this.roomPick = [c, this.roomPick[1]]; this.selectPick = [c, c === 1 ? 0 : 1]; this.$('mm-line').textContent = CHAR_DESCS[c]; this.root.querySelectorAll<HTMLElement>('#mm-pick button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === c)));
+    this.shown = c as CharId; if (unlocks.owns(c as CharId)) { this.roomPick = [c, this.roomPick[1]]; this.selectPick = [c, c === 1 ? 0 : 1]; } this.refreshLocks(); if (this.styling) this.drawStyle(); this.root.querySelectorAll<HTMLElement>('#mm-pick button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === c)));
     if (!quiet) this.actions.onPreview(c, this.selectPick[1]);
   }
   setRain(on: boolean) { this.$('menu-rain').textContent = on ? 'Rain: on' : 'Rain: off'; }
@@ -360,7 +390,7 @@ export class UI {
 
   private refreshSelect() {
     if (!this.selectMode) return;
-    const mode = this.selectMode;
+    const mode = this.selectMode; this.refreshLocks();
     const title = this.$('select-title'), lede = this.$('select-lede'), go = this.$('btn-select-go');
     const t0 = this.$('sel-title-0'), t1 = this.$('sel-title-1');
     if (mode === 'ai') { title.textContent = 'One on one'; lede.textContent = 'Best of three, one minute a round.'; t0.textContent = 'Your fighter'; t1.textContent = 'Opponent'; go.textContent = 'Start fight'; }
@@ -416,7 +446,7 @@ export class UI {
   /** The rooftop draws its own screen, so everything here steps aside. */
   showBattle() { this.showFight(); this.hud.classList.add('hidden'); this.$('hotbar').classList.add('hidden'); this.fightFx.classList.remove('on'); this.touch.classList.remove('on'); }
   showMenu() {
-    this.menu.classList.remove('hidden');
+    this.menu.classList.remove('hidden'); this.closeStyle(); this.setPick(this.pick, true);
     this.selectPanel.classList.add('hidden'); this.selectOpen = false; this.selectMode = null;
     this.hud.classList.add('hidden');
     this.roamHud.classList.add('hidden');

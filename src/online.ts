@@ -1,5 +1,6 @@
 // Online 1v1 client: room codes, server-authoritative referee polling, input upload and
 // client-side prediction (own inputs are replayed on each snapshot; the referee still decides every hit).
+import { unlocks } from './unlocks';
 import {
   MatchState, SimEvent, cloneState, stepMatch, TICK,
   IN_LEFT, IN_RIGHT, IN_BLOCK, IN_LIGHT, IN_HEAVY, IN_DASH, IN_AWAKEN, IN_BREAK, IN_JUMP, IN_AIR_DASH,
@@ -29,6 +30,8 @@ export interface OnlineHooks {
   lobbyChallenge?: (targetId: string) => boolean;
   lobbyDuelStep?: (dt: number) => { state: MatchState; events: SimEvent[] } | null;
   lobbyDebug?: () => unknown;
+  /** what the two fighters in a private room are wearing */
+  looks?: () => [string | null, string | null];
 }
 export interface OnlineDeps {
   ui: UI; input: InputManager; onEnterMatch: () => void;
@@ -37,7 +40,7 @@ export interface OnlineDeps {
   lobbyWarp?: (x: number, z: number) => void; lobbyNotice?: (text: string) => void;
 }
 
-export interface LobbyPlayerInfo { admin?: boolean; id: string; name: string; char: CharId; x: number; z: number; yaw: number; emote: string | null; emoteT: number; duel: 0 | 1 | null; }
+export interface LobbyPlayerInfo { look?: string; admin?: boolean; id: string; name: string; char: CharId; x: number; z: number; yaw: number; emote: string | null; emoteT: number; duel: 0 | 1 | null; }
 export interface LobbyDuelInfo {
   mine: boolean; ended: boolean; youAre: 0 | 1; oppId: string; oppName: string; oppChar: CharId; youChar: CharId;
   youSideChar: CharId;
@@ -54,7 +57,7 @@ interface SnapRes {
   ok: boolean; error?: string;
   state?: MatchState; joined?: [boolean, boolean]; held?: [number, number];
   events?: { n: number; ev: SimEvent }[];
-  side?: number;
+  side?: number; looks?: [string, string];
 }
 
 let deps: OnlineDeps | null = null;
@@ -257,7 +260,7 @@ async function lobbyJoinSession(char: number): Promise<boolean> {
   lobPlayers = []; lobDuelRaw = null; ld = null; lobSess = null; lobWarp = 0; lobNotice = -1;
   const g = lobGen;
   try {
-    const data = await postJson('/api/lobby/join', { char }) as unknown as LobbySnap & { id?: string; token?: string; name?: string; char?: CharId };
+    const data = await postJson('/api/lobby/join', { char, look: unlocks.look(char as CharId) }) as unknown as LobbySnap & { id?: string; token?: string; name?: string; char?: CharId };
     if (g !== lobGen) {
       if (data.ok && data.id && data.token) void fetch('/api/lobby/leave', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: data.id, token: data.token }), keepalive: true }).catch(() => {});
       return false;
@@ -366,7 +369,9 @@ async function postJson(path: string, body: unknown): Promise<SnapRes> {
   try { return await res.json() as SnapRes; } catch { return { ok: false, error: 'Bad server reply.' }; }
 }
 
+let roomLooks: [string, string] | null = null;
 function consume(data: SnapRes) {
+  if (data.looks) roomLooks = data.looks;
   if (data.held) latestHeld = data.held;
   if (data.state && (!latest || data.state.tick >= latest.tick)) {
     latest = data.state;
@@ -443,7 +448,7 @@ async function apiCreate(char = 0) {
   const g = gen;
   deps?.ui.setOnlineStatus('Opening room…', '');
   try {
-    const data = await postJson('/api/rooms/create', { char });
+    const data = await postJson('/api/rooms/create', { char, look: unlocks.look(char as CharId) });
     if (g !== gen) return;
     const info = data as unknown as { ok?: boolean; error?: string; code?: string; side?: 0 | 1; token?: string };
     if (!data.ok || !info.code || !info.token) { deps?.ui.setOnlineStatus(data.error || 'Could not open a room.', 'err'); return; }
@@ -462,7 +467,7 @@ async function apiJoin(code: string, char = 1) {
   const g = gen;
   deps?.ui.setOnlineStatus(`Joining ${code}…`, '');
   try {
-    const data = await postJson('/api/rooms/join', { code, char });
+    const data = await postJson('/api/rooms/join', { code, char, look: unlocks.look(char as CharId) });
     if (g !== gen) return;
     const info = data as unknown as { ok?: boolean; error?: string; code?: string; side?: 0 | 1; token?: string };
     if (!data.ok || !info.code || !info.token) { deps?.ui.setOnlineStatus(data.error || 'Could not join room.', 'err'); return; }
@@ -568,6 +573,7 @@ export function attachOnline(hooks: OnlineHooks, d: OnlineDeps): void {
   };
   hooks.side = () => ld?.side ?? room?.side ?? 0;
   hooks.step = (dt) => (ld ? stepLobbyDuel(dt) : stepOnline(dt));
+  hooks.looks = () => roomLooks ?? [null, null];
   hooks.lobbyJoin = (char: number) => lobbyJoinSession(char);
   hooks.lobbyLeave = () => lobbyLeaveSession();
   hooks.lobbyLocal = () => {

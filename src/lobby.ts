@@ -23,11 +23,11 @@ export const MAX_OTHERS = 5;
 
 export interface RemoteActor {
   id: string; name: string; char: CharId; x: number; z: number; yaw: number;
-  emote: EmoteId | null; emoteT: number; duel: boolean;
+  emote: EmoteId | null; emoteT: number; duel: boolean; look?: string;
 }
 
 export interface LobbyActor {
-  id: string; name: string; char: CharId; side: 0 | 1; online: boolean;
+  id: string; name: string; char: CharId; side: 0 | 1; online: boolean; look?: string;
   x: number; z: number; yaw: number; speed: number;
   emote: EmoteId | null; emoteT: number;
   // smoothed pose the renderer reads (remote players interpolate toward server positions)
@@ -134,12 +134,12 @@ export class Lobby {
       const id = 'r:' + r.id;
       const old = prevRemote.get(id);
       if (old) {
-        old.name = r.name; old.char = r.char; old.rx = r.x; old.rz = r.z; old.ryaw = r.yaw;
+        old.name = r.name; old.char = r.char; old.look = r.look; old.rx = r.x; old.rz = r.z; old.ryaw = r.yaw;
         if (r.emote) { if (old.emote !== r.emote || r.emoteT < old.emoteT - 0.05) { old.emote = r.emote; old.emoteT = clamp(r.emoteT, 0, EMOTE_DUR[r.emote] - 0.05); } }
         nextRemote.push(old);
       } else {
         nextRemote.push({
-          id, name: r.name, char: r.char, side: 0, online: true,
+          id, name: r.name, char: r.char, side: 0, online: true, look: r.look,
           x: r.x, z: r.z, yaw: r.yaw, speed: 0,
           emote: r.emote, emoteT: r.emoteT,
           dx: r.x, dz: r.z, dyaw: r.yaw, dspeed: 0, dmoving: false,

@@ -6,6 +6,7 @@ import {
   IN_BLOCK, IN_LEFT, IN_RIGHT, IN_LIGHT, IN_HEAVY, IN_DASH, IN_AWAKEN, IN_BREAK, IN_JUMP, IN_AIR_DASH,
 } from '../src/sim';
 import { type CharId, ROSTER } from '../src/game/moves';
+import { cleanLook } from '../src/game/looks';
 import { boostAfter, boostBefore, type Boost } from '../src/game/boost';
 import { account, adminSchema, ban, banned, visitor, whoIs } from './admin';
 
@@ -40,6 +41,8 @@ interface RoomData {
   lastWall: number;
   createdAt: number;
   chars?: [CharId, CharId];
+  /** how each side has dressed their fighter */
+  looks?: [string, string];
 }
 
 let schemaReady = false;
@@ -74,7 +77,7 @@ function newToken(): string {
 }
 const cleanCode = (v: unknown) => String(v ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 const cleanMask = (v: unknown) => (Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) & 0x1ff : 0);
-const cleanChar = (v: unknown, fallback: CharId): CharId => { const n = Number(v); return ROSTER.includes(n as CharId) ? n as CharId : fallback; };
+const cleanChar = (v: unknown, fallback: CharId): CharId => { const n = v === null || v === '' ? NaN : Number(v); return ROSTER.includes(n as CharId) ? n as CharId : fallback; };
 
 function clearExpiredHeld(room: RoomData, now: number) {
   for (let i = 0; i < 2; i++) {
@@ -113,7 +116,7 @@ function snapshot(room: RoomData, side: number, since: number) {
   return {
     ok: true,
     state: room.sim,
-    joined: room.joined,
+    joined: room.joined, looks: room.looks,
     held: room.held,
     events: room.events.filter((e) => e.n > since).map((e) => ({ n: e.n, ev: e.ev })),
     serverTime: Date.now(),
@@ -152,7 +155,7 @@ async function createRoom(env: Env, body: Record<string, unknown>): Promise<Resp
       sim: createMatch(hostChar, 1, (now ^ Math.floor(Math.random() * 0x7fffffff)) | 1),
       held: [0, 0], heldUntil: [0, 0], press: [0, 0],
       tokens: [newToken(), ''], joined: [true, false],
-      events: [], seq: 0, lastWall: now, createdAt: now, chars: [hostChar, 1],
+      events: [], seq: 0, lastWall: now, createdAt: now, chars: [hostChar, 1], looks: [cleanLook(body.look), cleanLook('')],
     };
     try {
       await env.DB.prepare('INSERT INTO rooms (code, data, version, updated_at) VALUES (?, ?, 0, ?)')
@@ -162,7 +165,7 @@ async function createRoom(env: Env, body: Record<string, unknown>): Promise<Resp
     if (Math.random() < 0.05) {
       env.DB.prepare('DELETE FROM rooms WHERE updated_at < ?').bind(now - ROOM_TTL_MS).run().catch(() => {});
     }
-    return json({ ok: true, code, side: 0, token: room.tokens[0], state: room.sim, joined: room.joined, events: [], serverTime: now });
+    return json({ ok: true, code, side: 0, token: room.tokens[0], state: room.sim, joined: room.joined, looks: room.looks, events: [], serverTime: now });
   }
   return json({ ok: false, error: 'Could not open a room. Try again.' }, 503);
 }
@@ -181,10 +184,10 @@ async function joinRoom(env: Env, body: Record<string, unknown>): Promise<Respon
     room.lastWall = now; room.held = [0, 0]; room.press = [0, 0]; room.heldUntil = [0, 0];
     const hostChar = cleanChar(room.chars?.[0], 0);
     const joinChar = cleanChar(body.char, 1);
-    room.chars = [hostChar, joinChar];
+    room.chars = [hostChar, joinChar]; room.looks = [cleanLook(room.looks?.[0]), cleanLook(body.look)];
     room.events = []; room.seq = 0; room.sim = createMatch(hostChar, joinChar, room.sim.rng || 1);
     if (await saveRow(env, code, room, version)) {
-      return json({ ok: true, code, side: 1, token, state: room.sim, joined: room.joined, events: [], serverTime: now });
+      return json({ ok: true, code, side: 1, token, state: room.sim, joined: room.joined, looks: room.looks, events: [], serverTime: now });
     }
   }
   return json({ ok: false, error: 'Room is busy. Try again.' }, 409);
@@ -252,7 +255,7 @@ const LOBBY_NAMES = ['NYX', 'VOLT', 'KESTREL', 'BRIM', 'MOTH', 'RUNE', 'SPARKS',
 const LOBBY_EMOTES = new Set(['wave', 'taunt', 'sit', 'cheer']);
 
 interface LobbyPlayerRec {
-  id: string; token: string; name: string; char: CharId;
+  id: string; token: string; name: string; char: CharId; look?: string;
   x: number; z: number; yaw: number;
   emote: string | null; emoteT: number;
   lastSeen: number; duelSide: 0 | 1 | null;
@@ -361,7 +364,7 @@ function lobbySnapshot(lobby: LobbyData, youId: string, since: number) {
     notice: lobby.notice, rain: lobby.rain, warp: lobby.players.find((p) => p.id === youId)?.warp,
     ok: true, you: youId, serverTime: Date.now(),
     players: lobby.players.map((p) => ({
-      id: p.id, name: p.name, char: p.char, x: round3(p.x), z: round3(p.z), yaw: round3(p.yaw),
+      id: p.id, name: p.name, char: p.char, look: p.look, x: round3(p.x), z: round3(p.z), yaw: round3(p.yaw),
       emote: p.duelSide !== null ? null : p.emote, emoteT: p.duelSide !== null ? 0 : Math.round(p.emoteT * 100) / 100,
       duel: p.duelSide, admin: !!p.admin,
     })),
@@ -385,7 +388,7 @@ async function lobbyJoin(env: Env, body: Record<string, unknown>, ip: string): P
     for (let i = 0; i < 20 && used.has(name); i++) name = LOBBY_NAMES[Math.floor(Math.random() * LOBBY_NAMES.length)];
     if (used.has(name)) name = name + Math.floor(Math.random() * 90 + 10);
     const p: LobbyPlayerRec = {
-      id, token: newToken(), name, char: cleanChar(body.char, 0),
+      id, token: newToken(), name, char: cleanChar(body.char, 0), look: cleanLook(body.look),
       x: -1.6 + Math.random() * 3.2, z: 8.4 + Math.random() * 2.2, yaw: Math.PI,
       emote: null, emoteT: 0, lastSeen: now, duelSide: null, ip,
     };

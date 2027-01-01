@@ -18,6 +18,8 @@ export interface BodyUniforms {
   /** tint and strength of the light coming out of the body */
   uGlow: { value: THREE.Color };
   uFade: { value: number };
+  /** the player's own colours: cloth dye (strength in w), how far it lifts dark cloth, what stays undyed, and the power colour */
+  uDye: { value: THREE.Vector4 }; uLift: { value: number }; uKeep: { value: number }; uInk: { value: THREE.Vector4 };
   /** first person: 1 hides this body's own head, and anything touching the lens */
   uEyes: { value: number };
   uHeadBone: { value: number };
@@ -27,7 +29,7 @@ export interface BodyUniforms {
 export function bodyUniforms(): BodyUniforms {
   return {
     uTime: { value: 0 }, uPrev: { value: null }, uCloth: { value: new THREE.Vector3() }, uWind: { value: 0.02 }, uSmear: { value: 0 }, uCarry: { value: new THREE.Vector3() },
-    uFlash: { value: 0 }, uFlashCol: { value: new THREE.Color(1, 1, 1) }, uPower: { value: 1 }, uHue: { value: 0 }, uGlow: { value: new THREE.Color(1, 1, 1) }, uFade: { value: 1 }, uEyes: { value: 0 }, uHeadBone: { value: -1 },
+    uFlash: { value: 0 }, uFlashCol: { value: new THREE.Color(1, 1, 1) }, uPower: { value: 1 }, uHue: { value: 0 }, uGlow: { value: new THREE.Color(1, 1, 1) }, uFade: { value: 1 }, uDye: { value: new THREE.Vector4() }, uLift: { value: 0 }, uKeep: { value: 0 }, uInk: { value: new THREE.Vector4() }, uEyes: { value: 0 }, uHeadBone: { value: -1 },
     uBox0: { value: new THREE.Vector3() }, uBox1: { value: new THREE.Vector3(1, 1, 1) },
   };
 }
@@ -68,7 +70,15 @@ const SMEAR = /* glsl */`
   #endif`;
 const FRAG_HEAD = /* glsl */`
   uniform float uFlash, uPower, uHue, uFade, uTime; uniform vec3 uFlashCol, uGlow; varying float vHang; varying vec3 vP01;
-  vec3 hueTurn(vec3 c, float a){ vec3 k = vec3(0.57735); float s = sin(a), o = cos(a); return max(vec3(0.0), c * o + cross(k, c) * s + k * dot(k, c) * (1.0 - o)); }`;
+  vec3 hueTurn(vec3 c, float a){ vec3 k = vec3(0.57735); float s = sin(a), o = cos(a); return max(vec3(0.0), c * o + cross(k, c) * s + k * dot(k, c) * (1.0 - o)); }
+  uniform vec4 uDye, uInk; uniform float uLift, uKeep;
+  // Dye: keep the folds and the wear, change the colour. Skin, bone and gold are warm and only mildly saturated, so they stay.
+  vec3 dyed(vec3 c) {
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); vec3 s = sqrt(c); float hi = max(s.r, max(s.g, s.b)), lo = min(s.r, min(s.g, s.b)), sat = (hi - lo) / max(hi, 1e-3);
+    float warm = smoothstep(0.0, 0.05, s.r - s.g) * smoothstep(0.02, 0.09, (s.g - s.b) / max(hi, 1e-3)) * smoothstep(0.14, 0.24, sat) * (1.0 - smoothstep(uKeep - 0.08, uKeep, sat)) * smoothstep(0.16, 0.3, hi);
+    return mix(c, uDye.rgb * mix(l * 1.9, 0.05 + pow(l, 0.6) * 1.05, uLift), uDye.w * (1.0 - warm));
+  }
+  vec3 inked(vec3 c) { return mix(c, uInk.rgb * max(c.r, max(c.g, c.b)) * 0.85, uInk.w); }`;
 
 /** Patch a loaded fighter material in place. */
 export function patchBody(m: THREE.MeshStandardMaterial, u: BodyUniforms, smear: boolean) {
@@ -80,8 +90,8 @@ export function patchBody(m: THREE.MeshStandardMaterial, u: BodyUniforms, smear:
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>\n${SWING}\n${smear ? SMEAR : ''}`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\n uniform float uEyes; varying float vHead;\n${FRAG_HEAD}`)
-      .replace('#include <map_fragment>', eyes + '\n#include <map_fragment>\n if (uHue != 0.0) diffuseColor.rgb = hueTurn(diffuseColor.rgb, uHue);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= uGlow;\n if (uHue != 0.0) totalEmissiveRadiance = hueTurn(totalEmissiveRadiance, uHue);\n totalEmissiveRadiance *= uPower;')
+      .replace('#include <map_fragment>', eyes + '\n#include <map_fragment>\n if (uHue != 0.0) diffuseColor.rgb = hueTurn(diffuseColor.rgb, uHue); if (uDye.w > 0.0) diffuseColor.rgb = dyed(diffuseColor.rgb);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= uGlow;\n if (uHue != 0.0) totalEmissiveRadiance = hueTurn(totalEmissiveRadiance, uHue);\n if (uInk.w > 0.0) totalEmissiveRadiance = inked(totalEmissiveRadiance);\n totalEmissiveRadiance *= uPower;')
       .replace('#include <opaque_fragment>', `
         float fres = pow(1.0 - saturate(dot(normalize(vViewPosition), normal)), 2.4);
         outgoingLight = mix(outgoingLight, uFlashCol * (0.5 + 1.8 * fres), uFlash * (0.16 + 0.84 * fres));
@@ -117,7 +127,7 @@ export function flameMaterial(src: THREE.MeshStandardMaterial, u: BodyUniforms):
         float heat = face * 1.05 + (n1 * 0.7 + n2 * 0.35 - 0.5) - vHang * 0.75;
         vec3 fire = mix(vec3(0.55, 0.03, 0.0), vec3(3.2, 0.62, 0.04), smoothstep(-0.25, 0.3, heat)); fire = mix(fire, vec3(6.5, 3.3, 0.85), smoothstep(0.35, 0.95, heat));
         if (heat < -0.34 + vHang * 0.12) discard;
-        if (uHue != 0.0) fire = hueTurn(fire, uHue);
+        if (uHue != 0.0) fire = hueTurn(fire, uHue); if (uInk.w > 0.0) fire = mix(inked(fire), fire, smoothstep(3.5, 9.0, fire.r + fire.g) * 0.35);
         outgoingLight = fire * uPower; diffuseColor.a = smoothstep(-0.4, 0.0, heat);
         #include <opaque_fragment>`);
   };

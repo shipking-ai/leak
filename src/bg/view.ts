@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { audio } from '../audio';
 import { clamp, Key, lerp } from '../game/anim';
+import { unlocks } from '../unlocks';
 import { AIR_CLIP, FighterStage, NameTag, WIN_CLIP } from '../game/characters';
 import type { Fighter } from '../game/fighter';
 import { INK, K, VFX } from '../game/vfx';
@@ -26,7 +27,7 @@ export class BattleView {
 
   setup(w: World) {
     this.clear(); const seen = new Map<number, number>();
-    w.f.forEach((s) => { const n = seen.get(s.char) ?? 0; seen.set(s.char, n + 1); const lite = this.lite || s.id !== this.me, key = `${s.char}|${n}|${lite}`; let f = this.pool.get(key); if (!f) { f = this.stage.assets.make(s.char, n > 0, lite); this.pool.set(key, f); this.scene.add(f.root); } f.setAlt(n > 0); f.visible = true; f.turn = 22;
+    w.f.forEach((s) => { const n = seen.get(s.char) ?? 0; seen.set(s.char, n + 1); const lite = this.lite || s.id !== this.me, key = `${s.char}|${n}|${lite}`; let f = this.pool.get(key); if (!f) { f = this.stage.assets.make(s.char, n > 0, lite); this.pool.set(key, f); this.scene.add(f.root); } f.setAlt(n > 0); f.dress(s.id === this.me ? unlocks.look(s.char) : null); f.visible = true; f.turn = 22;
       const tag = new NameTag(); f.root.add(tag.sprite); tag.sprite.position.set(0, 2.3, 0); tag.sprite.visible = s.id !== this.me;
       this.bodies.push({ f, key, tag, px: s.x, py: s.y, pz: s.z, x: s.x, y: s.y, z: s.z, tilt: 0, rate: 0, yaw: s.yaw, hitClip: 'hit', serial: -1, flips: 0, dash: 'dash', bolts: 0 }); f.at(s.x, s.y, s.z, s.yaw, true); });
     for (let i = 0; i < PROPS.length; i++) this.roof.prop(i, 1); this.fx.reset(); this.fx.floorAt = (x, z) => Math.max(-40, floorAt(x, z)); this.fx.dust = [0.4, 0.36, 0.32];
@@ -72,6 +73,7 @@ export class BattleView {
         case 'blink': { const f = w.f[e.id], c = f.char === 3 || f.char === 5 ? f.char : 0; fx.sign(v(e.x0, e.y0 + 1, e.z0), UP, c, 1.4); fx.sign(v(f.x, f.y + (e.how === 'under' ? 0.1 : 1), f.z), UP, c, 1.6); if (e.how === 'under') { fx.crack(v(f.x, f.y, f.z), 1.4); fx.rubble(v(f.x, f.y, f.z), 10, 0.12, 5); } if (e.how === 'through' && c === 5) { const a = v(e.x0, e.y0 + 1.1, e.z0), z = v(f.x, f.y + 1.1, f.z), up = v(0, 0.6, 0); fx.fork(a, z, 0.34, 0.24, 3); fx.fork(a.clone().sub(up), z.clone().sub(up), 0.16, 0.32, 2); fx.fork(a.clone().add(up), z.clone().add(up), 0.16, 0.3, 2); for (let i = 1; i < 5; i++) fx.crack(v(lerp(e.x0, f.x, i / 5), f.y, lerp(e.z0, f.z, i / 5)), 0.7, 6); fx.light(z, [0.5, 0.72, 1], 2.4, 0.22, 12); } else if (e.how === 'through') { const a = v(e.x0, e.y0 + 1.1, e.z0), z = v(f.x, f.y + 1.1, f.z); for (let i = 1; i < 8; i++) fx.sign(a.clone().lerp(z, i / 8), UP, 3, 0.25); } this.bodies[e.id].f.at(f.x, f.y, f.z, f.yaw, true); this.bodies[e.id].px = f.x; this.bodies[e.id].py = f.y; this.bodies[e.id].pz = f.z; this.snd(c === 3 ? 'cipher_rewrite' : c === 5 ? 'awaken' : 'dash', f.x, f.z, 1, f); break; }
         case 'grab': { const f = w.f[e.a]; this.snd('hit_medium', f.x, f.z, 0.9, f); break; }
         case 'release': break;
+        case 'leak': { const a = w.f[e.a], d = w.f[e.v], c = INK[e.from]; fx.drain(v(d.x, d.y + 1, d.z), v(a.x, a.y + 1.15, a.z), c[0], c[1]); if (e.a === this.me) this.snd('awaken', a.x, a.z, 0.55, a); break; }
         case 'ko': { const f = w.f[e.v]; at = e; mine = e.a === this.me || e.v === this.me; if (!e.ring) { fx.ring(v(e.x, e.y + 1, e.z), UP, 3.2, 0.45, [1.7, 1.6, 1.4], 0.7); fx.light(v(e.x, e.y + 1.4, e.z), [1, 0.92, 0.8], 2.4, 0.35, 12); } this.snd('ko', e.x, e.z, mine ? 1.1 : 0.7, f); break; }
         case 'launch': { at = e; mine = e.id === this.me; const p = v(e.x, e.y + 0.1, e.z); fx.puff(p, 14, 0.5, 2.2, 5, undefined, 0.5, 0.7); fx.ring(v(e.x, e.y + 0.4, e.z), UP, 2.2, 0.3, [1, 0.96, 0.88], 0.6); fx.wave(p, 2.8, 0.35); this.bodies[e.id].flips++; this.snd('fan', e.x, e.z, 1); break; }
         case 'wallhit': { at = e; const p = v(e.x, e.y, e.z), d = v(e.dx, 0.25, e.dz); fx.rubble(p, e.gone ? 40 : 14, e.gone ? 0.2 : 0.12, e.gone ? 7 : 4, undefined, d, 5); fx.puff(p, e.gone ? 22 : 9, 0.9, 3.4, 1, undefined, 0.6, 1.2); if (e.gone) { fx.ring(p, v(e.dx, 0, e.dz), 2.4, 0.26, [0.9, 0.84, 0.76], 0.4); fx.shake += 0.7; } this.snd(e.gone ? 'rubble' : 'slam', e.x, e.z, e.gone ? 1.2 : 0.9); break; }
@@ -102,7 +104,7 @@ export class BattleView {
       if (s.st !== 'fly' && s.st !== 'down' && s.st !== 'held') r.at(b.x, b.y, b.z, i === this.me && this.aim !== null && (s.st === 'free' || s.st === 'block' || s.st === 'land') ? this.aim : s.yaw);
       switch (s.st) {
         case 'free': case 'block': case 'land':
-          if (w.over > 30 && w.winner === i && s.ground) { r.loop(WIN_CLIP[s.char], 1, 0.35); break; }
+          if (w.over > 30 && w.winner === i && s.ground) { r.loop(r.win?.clip ?? WIN_CLIP[s.char], 1, 0.35); break; }
           if (!s.ground) { if (b.flips > 0 && s.vy > -7) r.keys('flip' + b.flips, FLIP, r.t, { smear: 0 }); else { r.loop(AIR_CLIP[s.char], 1.2, 0.12); if (s.vy < -7) b.flips = 0; } break; }
           b.flips = 0; if (s.st === 'block') { r.loop('block', 1, 0.07); break; } if (s.st === 'land') { r.once('land' + n, 'jump_land', s.dur / 60 + 0.05, { from: 0.18, to: 0.8, ease: 'out', blend: 0.05 }); break; }
           if (moving > 0.5) r.gait(s.vx, s.vz); else r.idle(); break;
