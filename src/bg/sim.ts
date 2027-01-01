@@ -1,5 +1,6 @@
 // Battlegrounds rules: a free-for-all in full 3D on one rooftop. Fixed 60 Hz, seeded, no rendering code, so it
 // runs headless in tests. Combat data lives in skills.ts and the level in map.ts.
+import { type Rules } from './rules';
 import { SECRET } from './awaken';
 import type { CharId } from '../game/moves';
 import { ArenaMap, BALLAST, BRIDGE, CRANE, Link, MapId, MAPS, PROP, PropDef, Solid, STOP, TRAIN } from './map';
@@ -13,7 +14,7 @@ export const idle = (aim = 0): Inp => ({ mx: 0, mz: 0, aim, jump: false, jumpHel
 export interface Powers { auto: boolean; god: boolean; power: boolean; speed: boolean; nocd: boolean; fly: boolean; giant: boolean; }
 export interface BF {
   adm?: Powers;
-  id: number; char: CharId; name: string; bot: boolean; level: number;
+  id: number; char: CharId; name: string; bot: boolean; level: number; /** meter a tick ago, when house rules change how it fills */ m0?: number;
   x: number; y: number; z: number; vx: number; vy: number; vz: number; yaw: number; ground: boolean;
   st: St; t: number; dur: number; fz: number;
   hp: number; meter: number; ult: number; superUsed: boolean; guard: number; guardLock: number;
@@ -60,7 +61,7 @@ export interface World { f: BF[]; balls: Ball[]; blasts: { t: number; x: number;
   /** admin: low gravity, and meteors still to fall */
   moon?: boolean; storm?: number;
   map: MapId;
-  /** playing with other people: blows for their fighters collect here, and nothing ends the fight */ out?: NetHit[]; endless?: boolean; }
+  /** playing with other people: blows for their fighters collect here, and nothing ends the fight */ out?: NetHit[]; endless?: boolean; /** house rules */ rules?: Rules; }
 
 const DT = 1 / 60, G = 30, R = 0.42, H = 1.8;
 export const EVADE_CD = 1500, AWAKEN_T = 900;
@@ -139,9 +140,12 @@ const aimDir = (f: BF, i: Inp) => (Math.hypot(i.mx, i.mz) > 0.3 ? Math.atan2(i.m
 export const canAct = (f: BF) => f.st === 'free' || f.st === 'block' || (f.st === 'land' && f.t > 3) || (f.st === 'dash' && f.t > 8);
 
 /** Somebody close, in front and nearly done: the person a finisher would take right now. */
+/** People against bots: on the same side? */
+export const mates = (w: World, a: BF, b: BF) => w.rules?.side === 'coop' && a !== b && (a.bot || !!a.who?.includes(':')) === (b.bot || !!b.who?.includes(':'));
 export function finishable(w: World, f: BF, dir = f.yaw): BF | null {
+  if (w.rules && !w.rules.fin) return null;
   if (!f.ground || w.over || f.hp <= 0 || f.st === 'stun' || f.st === 'held' || f.st === 'grab' || f.st === 'rise') return null; let best: BF | null = null, bd = 2.6;
-  for (const o of w.f) { if (o === f || !alive(o) || o.hp <= 0 || o.hp > kit(o).hp * FIN_AT || o.inv > 0 || o.adm?.god || o.st === 'held' || o.st === 'fly' || o.st === 'grab' || Math.abs(o.y - f.y) > 0.9) continue; const dx = o.x - f.x, dz = o.z - f.z, d = Math.hypot(dx, dz); if (d < bd && (d < 1.5 || Math.abs(wrapA(Math.atan2(dx, dz) - dir)) < 1.3)) { bd = d; best = o; } }
+  for (const o of w.f) { if (o === f || !alive(o) || mates(w, f, o) || o.hp <= 0 || o.hp > kit(o).hp * FIN_AT || o.inv > 0 || o.adm?.god || o.st === 'held' || o.st === 'fly' || o.st === 'grab' || Math.abs(o.y - f.y) > 0.9) continue; const dx = o.x - f.x, dz = o.z - f.z, d = Math.hypot(dx, dz); if (d < bd && (d < 1.5 || Math.abs(wrapA(Math.atan2(dx, dz) - dir)) < 1.3)) { bd = d; best = o; } }
   return best;
 }
 function startFinish(w: World, f: BF, v: BF) {
@@ -169,6 +173,7 @@ export function strike(w: World, a: BF | null, v: BF, dx: number, dz: number, h:
   if (v.net && (!a || h.net || (!w.out && !v.peace))) { if (a && !a.bot) w.ev.push({ k: 'tag', a: a.id, v: v.id }); return false; }
   if (v.hp <= 0) return false; // already knocked out: a body in the air is not worth a second knockout
   if (!alive(v) || v.inv > 0 || (a && a === v) || (v.st === 'down' && !h.otg) || (v.st === 'held' && v.heldBy !== a?.id)) return false;
+  if (a && mates(w, a, v)) return false;
   if (h.grab && (v.st === 'fly' || v.st === 'down' || v.y - floorAt(v.x, v.z, v.y) > 0.9)) return false;
   if (v.adm?.god && !(v.st === 'block' && v.t < 9 && a && !v.net && Math.sin(v.yaw) * -dx + Math.cos(v.yaw) * -dz > 0)) { if (a) w.ev.push({ k: 'block', a: a.id, v: v.id, x: v.x - dx * 0.3, y: v.y + 1.15, z: v.z - dz * 0.3, dx, dz, w: h.w }); return true; }
   if (a?.adm?.power) h = { ...h, dmg: h.dmg * 5, kb: h.kb * 1.5, up: h.up * 1.2, brk: true, w: Math.min(1.5, h.w + 0.3) };
@@ -191,7 +196,7 @@ export function strike(w: World, a: BF | null, v: BF, dx: number, dz: number, h:
   }
   // damage
   if (a) { a.combo = a.comboT > 0 ? a.combo + 1 : 1; a.comboDmg = a.combo === 1 ? 0 : a.comboDmg; a.comboT = 100; }
-  let dmg = h.net ? h.dmg : worth(a, v, h, a?.combo ?? 1);
+  let dmg = (h.net ? h.dmg : worth(a, v, h, a?.combo ?? 1)) * (w.rules ? w.rules.dmg / w.rules.hp : 1); if (w.rules && w.rules.kb !== 1 && h.kb > 0) h = { ...h, kb: h.kb * w.rules.kb, up: h.up * Math.sqrt(w.rules.kb) };
   // auto-fight: when this is the moment for a finisher, the last blow leaves them swaying instead, once per life
   const show = !!a?.adm?.auto && v.hp - dmg <= kit(v).hp * FIN_AT && worthFinishing(w, a, v);
   if (show && !h.src.startsWith('fin') && v.hp - dmg <= kit(v).hp * FIN_AT) h = { ...h, kb: Math.min(h.kb, 4), up: Math.min(h.up, 3) };
@@ -236,7 +241,7 @@ function ko(w: World, v: BF, a: BF | null, ring: boolean) {
   w.ev.push({ k: 'ko', a: a?.id ?? -1, v: v.id, ring, x: v.x, y: v.y, z: v.z, streak: a?.streak ?? 0 });
   // The leak: whatever they were carrying, or else the last power they used, pours into whoever put them down.
   const got = v.leak && a && v.leak.from !== a.char ? v.leak : v.char !== a?.char ? { s: kit(v).skills[v.last], from: v.char, cd: 0 } : null; v.leak = null;
-  if (a && a.hp > 0 && got) { a.leak = { ...got, cd: 0 }; w.ev.push({ k: 'leak', a: a.id, v: v.id, s: got.s, from: got.from }); }
+  if (a && a.hp > 0 && got && w.rules?.steal !== 0) { a.leak = { ...got, cd: 0 }; w.ev.push({ k: 'leak', a: a.id, v: v.id, s: got.s, from: got.from }); }
   if (!w.training && !w.endless && a && a.kills >= w.goal) finish(w, a.id);
 }
 function finish(w: World, id: number) { w.over = 1; w.winner = id; w.ev.push({ k: 'over', id }); }
@@ -281,11 +286,13 @@ function volume(w: World, f: BF, h: HitDef, src: string) {
 // ------------------------------------------------------------------ one body, one tick
 function stepFighter(w: World, f: BF, i: Inp) {
   if (f.gone) return;
-  const K = kit(f), fast = f.ult > 0 ? 2 : 1, A = f.adm, g1 = w.moon ? G * 0.3 : G;
+  const K = kit(f), fast = f.ult > 0 ? 2 : 1, A = f.adm, U = w.rules, g1 = (w.moon ? G * 0.3 : G) * (U?.grav ?? 1);
+  if (U) { if (!U.cool) { f.cds = [0, 0, 0, 0]; if (f.leak) f.leak.cd = 0; } if (!U.powers && i.skill >= 1 && i.skill <= 6) i = { ...i, skill: 0 }; if (f.ult <= 0 && !f.net) { const was = f.m0 ?? f.meter; if (U.meter === 99) f.meter = 100; else if (f.meter > was) f.meter = Math.min(100, was + (f.meter - was) * U.meter); } f.m0 = f.meter; }
   if (A?.nocd) { f.cds = [0, 0, 0, 0]; if (f.leak) f.leak.cd = 0; f.dashCd = f.rushCd = f.evade = f.m1Cd = 0; f.meter = 100; f.superUsed = false; if (f.ult > 0) f.ult = Math.max(f.ult, 60); }
   if (A?.god && alive(f)) { f.hp = K.hp; f.guard = 40; if (f.y < (MAP.tow ? BALLAST + 0.2 : -8)) { [f.x, f.z] = MAP.hubs[0]; f.y = MAP.drop; f.vx = f.vz = 0; f.vy = -9; hurt(f); set(f, 'spawn'); } }
-  if (f.leak && f.leak.cd > 0) f.leak.cd = Math.max(0, f.leak.cd - fast);
-  for (let n = 0; n < 4; n++) if (f.cds[n] > 0) f.cds[n] = Math.max(0, f.cds[n] - fast);
+  const cool = fast / (U?.cool || 1);
+  if (f.leak && f.leak.cd > 0) f.leak.cd = Math.max(0, f.leak.cd - cool);
+  for (let n = 0; n < 4; n++) if (f.cds[n] > 0) f.cds[n] = Math.max(0, f.cds[n] - cool);
   if (f.dashCd > 0) f.dashCd--; if (f.rushCd > 0) f.rushCd--; if (f.evade > 0) f.evade--; if (f.inv > 0) f.inv--; if (f.m1Cd > 0) f.m1Cd--; if (f.m1T > 0) f.m1T--; if (f.comboT > 0) f.comboT--; if (f.lastHitT > 0) f.lastHitT--;
   if (f.guardLock > 0) { if (--f.guardLock === 0) f.guard = 40; } else if (f.st !== 'block' && f.guard < 40) f.guard = Math.min(40, f.guard + 0.12);
   if (f.pad > 0) f.pad--; if (f.fury > 0) f.fury--;
@@ -295,7 +302,7 @@ function stepFighter(w: World, f: BF, i: Inp) {
   if (i.skill === 7) f.finB = 34; else if (f.finB > 0) f.finB--;
   if (i.atk) { f.buf = 1; f.bufT = 12; } else if (f.bufT > 0 && --f.bufT === 0) f.buf = 0;
 
-  if (f.st === 'dead') { if (++f.t > (w.training ? 70 : 170) && !w.over && !f.net) respawn(w, f); return; }
+  if (f.st === 'dead') { if (++f.t > (w.training ? 70 : U?.back ?? 170) && !w.over && !f.net) respawn(w, f); return; }
   if (f.st === 'spawn') { f.t++; f.vy -= 34 * DT; f.y += f.vy * DT; const g = floorAt(f.x, f.z); if (f.y <= g) { f.y = g; f.vy = 0; f.ground = true; f.inv = 70; set(f, 'land', 18); w.ev.push({ k: 'land', id: f.id, w: 1 }); } return; }
   if (f.fz > 0) { f.fz--; return; }
   f.t++; if (f.pay > 0) f.pay = f.hp > 0 && f.st !== 'fly' && f.st !== 'held' ? f.pay - 1 : 0;
@@ -326,7 +333,7 @@ function stepFighter(w: World, f: BF, i: Inp) {
   switch (f.st) {
     case 'free': case 'land': case 'block': {
       const fwd = mv > 0.75 && f.st === 'free' && f.ground; f.sprint = fwd ? f.sprint + 1 : f.ground ? 0 : f.sprint;
-      const top = (f.st === 'block' ? 2 : f.st === 'land' ? 2.5 : f.sprint > 34 ? K.sprint : K.run) * (f.ult > 0 ? 1.12 : 1) * (f.fury > 0 ? 1.12 : 1) * (A?.speed ? 1.75 : 1), k = f.ground ? 0.2 : A?.fly ? 0.12 : 0.055;
+      const top = (f.st === 'block' ? 2 : f.st === 'land' ? 2.5 : f.sprint > 34 ? K.sprint : K.run) * (f.ult > 0 ? 1.12 : 1) * (f.fury > 0 ? 1.12 : 1) * (A?.speed ? 1.75 : 1) * (U?.speed ?? 1), k = f.ground ? 0.2 : A?.fly ? 0.12 : 0.055;
       if (f.pad > 0 && !f.ground) { if (!f.bot) { f.vx += mx * 0.05; f.vz += mz * 0.05; } } else if (f.ground || mv > 0.05) { f.vx += (mx * top - f.vx) * k; f.vz += (mz * top - f.vz) * k; }
       if (f.st === 'block') { const t = pick(w, f, i.aim, 6, 1.6); f.yaw += wrapA((t ? Math.atan2(t.x - f.x, t.z - f.z) : i.aim) - f.yaw) * 0.25; } else if (mv > 0.15) f.yaw += wrapA(Math.atan2(mx, mz) - f.yaw) * 0.24;
       if (f.st === 'land' && f.t >= f.dur) set(f, 'free'); if (f.ground) f.juggle = 0; break;
@@ -458,7 +465,7 @@ export function stepWorld(w: World, inputs: (Inp | null)[]): Ev[] {
   if (w.over) w.over++; else if (!w.training && !w.endless && --w.left <= 0) finish(w, ranking(w)[0].id);
   for (const f of w.f) stepFighter(w, f, w.over > 1 ? idle(f.yaw) : (f.adm?.auto ? autoFight(w, f, inputs[f.id] ?? idle(f.yaw)) : inputs[f.id] ?? (f.bot ? think(w, f) : idle(f.yaw))));
   if (w.storm && w.tick % 7 === 0) { w.storm--; const own = w.f.find((f) => f.adm), T = w.f.filter((o) => o !== own && alive(o) && o.hp > 0); if (own && T.length) { const o = T[Math.floor(rnd(w) * T.length)]; bomb(w, own, o.x + (rnd(w) - 0.5) * 3, o.z + (rnd(w) - 0.5) * 3, 'fire', 24, 2.1, 8); } }
-  if (!w.over) { supplies(w); if (w.hazards) { if (MAP.hazard.kind === 'crane') crane(w); else pass(w); } if (!w.training && w.left === 3600) w.ev.push({ k: 'last' }); }
+  if (!w.over) { if (w.rules?.drops !== 0) supplies(w); if (w.hazards) { if (MAP.hazard.kind === 'crane') crane(w); else pass(w); } if (!w.training && w.left === 3600) w.ev.push({ k: 'last' }); }
   // bodies do not overlap
   for (let a = 0; a < w.f.length; a++) for (let b = a + 1; b < w.f.length; b++) { const p = w.f[a], q = w.f[b]; if (!alive(p) || !alive(q) || p.st === 'held' || q.st === 'held' || p.st === 'down' || q.st === 'down' || p.st === 'fly' || q.st === 'fly' || p.leapTo || q.leapTo || Math.abs(p.y - q.y) > 1.5) continue; const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 0.01, m = 0.78; if (d < m) { const k = (m - d) / 2 / d; p.x -= dx * k; p.z -= dz * k; q.x += dx * k; q.z += dz * k; collide(p, R); collide(q, R); } }
   for (let n = w.balls.length - 1; n >= 0; n--) {
@@ -579,7 +586,7 @@ function autoFight(w: World, f: BF, h: Inp): Inp {
   const busy = Math.hypot(h.mx, h.mz) > 0.15 || h.jump || h.jumpHeld || h.block || h.dash || h.skill > 0, lv = f.level; let i = h; if (!busy) { f.level = 2; i = think(w, f); f.level = lv; i.block = false; }
   if (!h.jump && !h.dash && !h.skill && !h.block) { const p = parry(w, f, i); if (p) return p; }
   if (!h.block && h.skill !== 7 && f.st !== 'grab') { // the right moment and somebody nearly done: walk up and finish them, and do not knock them away first
-    let q: BF | null = null, qd = 7; for (const o of w.f) { const d = Math.hypot(o.x - f.x, o.z - f.z); if (o !== f && alive(o) && o.hp > 0 && o.hp <= kit(o).hp * FIN_AT && !o.adm?.god && o.st !== 'held' && o.st !== 'grab' && Math.abs(o.y - f.y) < 0.9 && d < qd && worthFinishing(w, f, o)) { qd = d; q = o; } }
+    let q: BF | null = null, qd = 7; for (const o of w.f) { const d = Math.hypot(o.x - f.x, o.z - f.z); if (o !== f && alive(o) && !mates(w, f, o) && o.hp > 0 && o.hp <= kit(o).hp * FIN_AT && !o.adm?.god && o.st !== 'held' && o.st !== 'grab' && Math.abs(o.y - f.y) < 0.9 && d < qd && worthFinishing(w, f, o)) { qd = d; q = o; } }
     if (q) { const a = Math.atan2(q.x - f.x, q.z - f.z); i = { ...i, aim: a, atk: false, skill: 0, dash: !busy && qd > 4.5 }; if (!busy) { i.jump = i.jumpHeld = false; const go = qd > 1.3 ? 1 : 0; i.mx = Math.sin(a) * go; i.mz = Math.cos(a) * go; } if (finishable(w, f, a) === q) i.skill = 7; return i; }
   }
   let t: BF | null = null, td = 1e9; for (const o of w.f) { if (o === f || !alive(o) || o.st === 'down' || Math.abs(o.y - f.y) > 1.7) continue; const d = Math.hypot(o.x - f.x, o.z - f.z); if (d < td) { td = d; t = o; } }
@@ -629,7 +636,7 @@ function plan(w: World, f: BF): Inp {
   if (f.st === 'stun' || f.st === 'fly') { if (f.evade <= 0 && f.hp > 0 && f.t > 8 && r() < [0.002, 0.006, 0.012][L] * (f.hp < 45 ? 2 : 1)) { i.dash = true; const b = f.lastHit >= 0 ? w.f[f.lastHit] : null; if (b) { const d = Math.hypot(f.x - b.x, f.z - b.z) || 1; i.mx = (f.x - b.x) / d; i.mz = (f.z - b.z) / d; } } return i; }
   if (--a.goal <= 0 || a.tgt < 0 || !alive(w.f[a.tgt]) || (w.f[a.tgt].peace && !f.adm?.auto) || w.f[a.tgt].y < -5) {
     a.goal = 70 + r() * 140; let bs = 1e9; a.tgt = -1;
-    for (const o of w.f) { if (o === f || !alive(o) || o.y < -5 || (o.peace && !f.adm?.auto)) continue; const crowd = w.f.filter((q) => q !== f && q.bot && q.ai.tgt === o.id).length; const s = Math.hypot(o.x - f.x, o.z - f.z) + (o.y - f.y) * 1.5 + o.hp * 0.03 + crowd * 3.2 + (zoneAt(o.x, o.z) !== zoneAt(f.x, f.z) ? 3 : 0) + (o.id === f.lastHit && f.lastHitT > 300 ? -4 : 0) + r() * 5; if (s < bs) { bs = s; a.tgt = o.id; } }
+    for (const o of w.f) { if (o === f || !alive(o) || o.y < -5 || (o.peace && !f.adm?.auto) || mates(w, f, o)) continue; const crowd = w.f.filter((q) => q !== f && q.bot && q.ai.tgt === o.id).length; const s = Math.hypot(o.x - f.x, o.z - f.z) + (o.y - f.y) * 1.5 + o.hp * 0.03 + crowd * 3.2 + (zoneAt(o.x, o.z) !== zoneAt(f.x, f.z) ? 3 : 0) + (o.id === f.lastHit && f.lastHitT > 300 ? -4 : 0) + r() * 5; if (s < bs) { bs = s; a.tgt = o.id; } }
     if (r() < 0.4) a.strafe = -a.strafe;
   }
   const o = a.tgt >= 0 ? w.f[a.tgt] : null; if (!o) return i;

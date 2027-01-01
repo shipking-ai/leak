@@ -6,6 +6,7 @@ import { endlessJoin, endlessLeave, endlessSchema, endlessSync, endlessCount } f
 import { adminSchema } from '../server/admin';
 import type { Env } from '../server/worker';
 import { alive, createWorld, idle, type Inp, stepWorld, type World, type Ev } from '../src/bg/sim';
+import { PLAIN } from '../src/bg/rules';
 import { KITS } from '../src/bg/skills';
 import type { CharId } from '../src/game/moves';
 import { cleanReport, pay, PURSE, ROOM, STRETCH, turnAt } from '../src/bg/wire';
@@ -94,4 +95,13 @@ leave(d); await pass(240); ok('when the host leaves, somebody else looks after t
 const crowd: Page[] = []; for (let n = 0; n < ROOM; n++) crowd.push(await enter((n % 4) as CharId, 0)); ok('a full room opens a second one', new Set([...crowd, e].map((p) => p.net.seat!.room)).size === 2);
 const before = e.net.turn; clock = (before.e + 1) * STRETCH + 50; await pass(5); ok('everybody moves on together', pages.every((p) => p.net.turn.map === e.net.turn.map) && e.net.turn.map !== before.map, [before, ...pages.map((p) => p.net.turn)]);
 for (const p of pages) { const t = p.net.turn, w = createWorld([{ char: p.c, name: 'You', bot: false }], 9, { map: t.map, hazards: false }); p.w = w; p.net.attach(w); } await pass(90); const mates = crowd.filter((p) => p.net.seat!.room === crowd[1].net.seat!.room); ok('and finds each other there', mates.length > 3 && mates.every((p) => p.w.f.filter((f) => f.net && !f.gone && !f.who?.includes(':')).length === p.net.people - 1), mates.map((p) => [p.w.f.filter((f) => f.net && !f.gone).length, p.net.people]));
+// ---- a room of your own
+while (pages.length) leave(pages[0]); await pass(30);
+{ const go = async (how: object): Promise<[string, InstanceType<typeof Endless>]> => { const net = new Endless(0); let out = '?'; void net.open(0, null, '', how as never).then((q) => { out = q; }); for (let i = 0; i < 60; i++) await pass(1); return [out, net]; };
+  const [e1, host] = await go({ rules: { ...PLAIN, hp: 3, map: 'station', mood: 1, stay: 0, junk: 1 }, make: true }); ok('a private room has a code and keeps its rules', !e1 && /^[A-Z2-9]{5}$/.test(host.code) && host.rules!.hp === 3 && !('junk' in host.rules!), [e1, host.code, host.rules]);
+  const [e2, pal] = await go({ code: host.code.toLowerCase() }); ok('a friend gets in with the code and plays by the same rules', !e2 && pal.seat!.room === host.seat!.room && pal.rules!.hp === 3 && pal.turn.map === 'station' && pal.turn.map === host.turn.map, [e2, pal.rules]);
+  const [, other] = await go({}); ok('strangers do not end up in it', other.seat!.room !== host.seat!.room && !other.code && !other.rules, other.seat);
+  const [e4, lost] = await go({ code: 'ZZZZZ' }); ok('a wrong code says so', /no room/.test(e4) && !lost.seat, e4);
+  const many = await Promise.all(Array.from({ length: ROOM - 2 }, async (_, i) => (await endlessJoin(env, { code: host.code }, `7.7.7.${i}`)).data as { ok: boolean })), [e5] = await go({ code: host.code }); ok('a full room stays full', many.every((q) => q.ok) && /full/.test(e5), e5);
+  requests = 0; const [e6, solo] = await go({ rules: { ...PLAIN, bots: 2 }, solo: true }); ok('playing alone never calls the server', !e6 && solo.alone && !solo.seat); for (const n of [host, pal, other, solo]) n.close(); }
 if (bad) { console.log(`${bad} failed`); process.exit(1); } process.exit(0);

@@ -24,6 +24,7 @@ import type { Ev } from './sim';
 import { hazardAt, alive, createWorld, recruit, floorAt, idle, Inp, pick, stepWorld, World, wrapA, adminAct, foeOf, type Act, type BF } from './sim';
 import { admin, ACTS } from '../admin';
 import { Endless } from './net';
+import { gist } from './rules';
 import { Scenery } from './arena';
 import { BattleView } from './view';
 
@@ -76,7 +77,7 @@ export class Battle {
   async start(o: BattleOpts, first: Partial<Inp> = {}) {
     for (const c of ROSTER) tintInk(c, c === o.char ? POWERS[parseLook(unlocks.look(c))[1]].c : null);
     if (!o.endless) { this.net.close(); this.score = null; } this.opts = o; const boss = o.boss, names = [...NAMES].sort(() => Math.random() - 0.5), chars: CharId[] = careers.draft(names.slice(0, o.endless || o.street ? 0 : o.bots), ROSTER); if (boss !== undefined) chars.splice(0, chars.length, boss);
-    this.world = createWorld([{ char: o.char, name: 'You', bot: false }, ...chars.map((char, i) => ({ char, name: boss !== undefined ? CHAR_NAMES[boss] : o.training ? 'Dummy' : names[i], bot: !o.training, level: boss !== undefined ? EARN[boss]!.level : o.level, meter: boss !== undefined ? 60 : 0 }))], (Date.now() & 0xffffff) | 1, { minutes: o.minutes, goal: boss !== undefined ? BOSS_GOAL : undefined, training: o.training, hazards: o.hazards && !o.training, map: o.map }); this.arena.group.visible = false; this.arena = this.view.arena = this.arenas[o.map]!;
+    this.world = createWorld([{ char: o.char, name: 'You', bot: false }, ...chars.map((char, i) => ({ char, name: boss !== undefined ? CHAR_NAMES[boss] : o.training ? 'Dummy' : names[i], bot: !o.training, level: boss !== undefined ? EARN[boss]!.level : o.level, meter: boss !== undefined ? 60 : 0 }))], (Date.now() & 0xffffff) | 1, { minutes: o.minutes, goal: boss !== undefined ? BOSS_GOAL : undefined, training: o.training, hazards: o.hazards && !o.training && !(o.endless && this.net.rules?.hazards === 0), map: o.map }); this.arena.group.visible = false; this.arena = this.view.arena = this.arenas[o.map]!;
     const mine = this.world.f[0]; mine.adm = this.power; this.view.me = 0;
     if (o.endless) { const t = this.net.turn; this.epoch = t.e; if (this.score?.c === o.char) { mine.kills = this.score.k; mine.deaths = this.score.d; } this.net.onPeople = (q) => this.hud.note(q); this.net.attach(this.world); const s = this.world.f[0]; s.name = this.net.seat?.name ?? 'You'; }
     if (o.street) { this.acc = 0; this.paused = false; this.locked = -1; this.slow = 0; this.orbit.setLimits(0.3, 9, -0.25, 1.15, true); this.brawl(o, first); this.arena.group.visible = true; HAZE.value.setRGB(...MOODS.plaza[0].haze); return; }
@@ -90,7 +91,7 @@ export class Battle {
   settle() { const w = this.world!, me = w.f[0]; this.kept = { c: me.char, meter: me.meter, ult: me.ult, used: me.superUsed, leak: me.leak, cds: [...me.cds], hp: me.hp, at: performance.now() }; const f = w.f; this.world = null; this.view.clear(); this.arena.group.visible = false; return f; }
   stop() { this.net.close(); this.score = null; if (!this.world) { this.hud.hide(); return; } audio.music.duck(false); this.world = null; this.view.clear(); this.arena.group.visible = false; audio.setRail(0); this.hud.hide(); this.fx.reset(); if (document.pointerLockElement) document.exitPointerLock(); }
   /** With other people in the room the fight does not wait; the menu is just on top of it. */
-  private get halted() { return this.paused && !this.opts.endless; }
+  private get halted() { return this.paused && !(this.opts.endless && this.net.online); }
   pause(on: boolean) { if (!this.world || this.world.over) return; this.paused = on; this.hud.setPaused(on); if (on && document.pointerLockElement) { this.wasLocked = false; document.exitPointerLock(); } this.keys.clear(); this.held.block = this.held.atk = false; }
 
   // ------------------------------------------------------------------ controls
@@ -124,7 +125,7 @@ export class Battle {
 
   // ------------------------------------------------------------------ frame
   update(dt: number) {
-    const w = this.world; if (!w) return; const p = this.pad(dt), me = w.f[0]; if (this.opts.endless) { const t = this.net.turn; this.hud.status = { left: t.left, people: this.net.people, online: this.net.online }; this.score = { c: me.char, k: me.kills, d: me.deaths }; if (t.e !== this.epoch) { this.epoch = t.e; this.cb.next({ map: t.map, mood: t.mood }); return; } if (this.net.seat && me.name !== this.net.seat.name) me.name = this.net.seat.name; }
+    const w = this.world; if (!w) return; const p = this.pad(dt), me = w.f[0]; if (this.opts.endless) { const t = this.net.turn; this.hud.status = { left: t.left, people: this.net.people, online: this.net.online, code: this.net.seat ? this.net.code : '', solo: this.net.alone, rules: this.net.rules ? gist(this.net.rules) : '' }; this.score = { c: me.char, k: me.kills, d: me.deaths }; if (t.e !== this.epoch) { this.epoch = t.e; this.cb.next({ map: t.map, mood: t.mood }); return; } if (this.net.seat && me.name !== this.net.seat.name) me.name = this.net.seat.name; }
     if (this.halted) { audio.music.duck(true); this.view.update(w, 0, 1); return; }
     if (this.cine.scene) { // the fight waits for the film
       const A = this.view.act!, S = this.view.set(me, A.y); A.f = this.cine.f; this.tap = {}; this.view.ear.set(...film(this.cine.scene.cuts, this.cine.f + dt * 60, S.P).p); this.view.eye.copy(this.view.ear); this.cine.step(dt, S, this.filmT += dt); const q = this.cine.scene; if (q) { A.f = this.cine.f; this.view.update(w, dt, 1); this.camera(dt); const T = q.title; this.hud.film(true, T && this.cine.f > T[2] && this.cine.f < T[3] ? T : null, this.cine.f > 24); audio.music.duck(false); audio.setIntensity(0.9); return; } this.view.act = null; this.hud.film(false); this.acc = 0;

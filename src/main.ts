@@ -51,7 +51,7 @@ renderer.scene.add(fx.group);
 const ui = new UI(uiRoot, {
   onStartAI: (p1, p2) => startMatch('ai', p1 as CharId, p2 as CharId),
   onStartRoam: (p1) => startRoam(p1 as CharId),
-  onStartBattle: (o) => void startBattle(o), onEndless: (c) => void startEndless(c),
+  onStartBattle: (o) => void startBattle(o), onEndless: (c, how) => startEndless(c, how),
   onRoamFight: () => { if (mode === 'roam') quickChallenge(); },
   onStartLocal: (p1, p2) => startMatch('local', p1 as CharId, p2 as CharId),
   onOpenOnline: () => { ui.openOnlinePanel(); onlineHooks.open?.(); },
@@ -316,9 +316,9 @@ async function startMatchLoad(p1: CharId, p2: CharId) {
 }
 
 /** The fight that never ends. Without a connection it still runs, with bots. */
-async function startEndless(c: CharId) {
-  ui.showLoader(nextTip(), 4, 'Finding people'); await battle.net.open(c, unlocks.look(c), admin.pass); const t = battle.net.turn;
-  await startBattle({ char: c, bots: 0, level: 1, minutes: 5, training: false, hazards: true, endless: true, map: t.map, mood: t.mood }); if (mode !== 'bg') battle.net.close();
+async function startEndless(c: CharId, how: Parameters<typeof battle.net.open>[3] = {}): Promise<string> {
+  ui.showLoader(nextTip(), 4, how.code ? 'Finding the room' : how.make ? 'Opening your room' : how.solo ? 'Setting up' : 'Finding people'); const no = await battle.net.open(c, unlocks.look(c), admin.pass, how); if (no) { ui.hideLoader(); return no; } const t = battle.net.turn;
+  await startBattle({ char: c, bots: 0, level: 1, minutes: 5, training: false, hazards: true, endless: true, map: t.map, mood: t.mood }); if (mode !== 'bg') battle.net.close(); return '';
 }
 async function countPeople() { try { const r = await (await fetch('/api/endless/count')).json() as { n?: number }; ui.setHere(r.n ?? 0); } catch { /* no server here */ } }
 /** Somebody throws a move in the square: the brawl's own rules take over on the spot, and hand back when it is over. */
@@ -902,7 +902,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && mode !== 'bg') {
     if (ui.emoteOpen) ui.closeEmotes();
     else if (ui.selectOpen) ui.closeSelect();
-    else if (ui.ostOpen) ui.closeOst(); else if (ui.styling) ui.closeStyle();
+    else if (ui.endOpen) ui.closeEndless(); else if (ui.ostOpen) ui.closeOst(); else if (ui.styling) ui.closeStyle();
     else if (ui.onlineOpen) { onlineHooks.cancel?.(); ui.closeOnlinePanel(); ui.resetOnlineForm(); }
     else if (mode !== 'menu') leaveMatch();
   }
