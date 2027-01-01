@@ -8,7 +8,7 @@ A 3D fighting game with free roaming on a bright city plaza. Round 6 moved the s
 
 ## Battlegrounds
 
-The main mode is a free-for-all on a rooftop: you against up to seven bots, first to 15 knockouts or most when time runs out. Fighters have a four-hit string, a block with a late perfect block, a dash, a combo escape on a cooldown, four specials and an awakening with a finisher. Props break, red drums and gas bottles explode, and people can be thrown off.
+The main mode is a free-for-all on a rooftop: you against up to seven bots, first to 12 knockouts or most when time runs out. Fighters have a four-hit string, a block with a late perfect block, a dash, a combo escape on a cooldown, four specials and an awakening with a finisher. Props break, red drums and gas bottles explode, and people can be thrown off.
 
 It rains on the roof, in the plaza and on the outdoor duel stages: streaks, splashes, puddle ripples, wet surfaces and distant lightning (`src/engine/rain.ts`). The title screen has a switch for it.
 
@@ -28,10 +28,17 @@ The map is two rooftops. Roof 14 has the court, the plant deck and the stairhous
 | Right click or F | Block |
 | Q or Shift | Dash, or escape while being hit |
 | 1 to 4 | Specials |
+| 5 | The power you took from the last person you knocked out |
 | G | Awaken, then the finisher |
 | Tab | Lock on |
 
 There are six fighters: ROOK, CABLE, BLASTFORGE, CIPHER, BLOOD KING and VOLTSTRIKE. BLOOD KING drags people in on a chain (Tithe), raises a row of blood lances (Impale), headbutts them off his horns (Gore), leaps with an axe (Verdict) and finishes with Coronation; a quarter of the damage his specials do comes back to him as health. VOLTSTRIKE whips out a bolt that jumps to two more people (Arc Lash), sends out a slow orb that keeps shocking whoever it touches (Ball Lightning), flashes through someone and claps thunder behind them (Thunderstep), throws them up into a lightning strike (Lightning Rod) and finishes with Skybreaker, a storm he calls down from the air.
+
+**The leak.** Knock somebody out and one of their specials pours into you: the last one they used, or whatever they had taken from somebody else. You keep it until you go down or take another, so a power can travel through the whole match. Nothing leaks from a fighter of your own kind.
+
+**Earned fighters.** BLOOD KING and VOLTSTRIKE are stronger than the rest on purpose (`might` and `hp` in `src/bg/skills.ts`, plus heavier duel moves) and start locked. BLOOD KING can be challenged after 20 roof knockouts, VOLTSTRIKE after 40 and only once BLOOD KING is beaten. The challenge is one-on-one, first to 3. Admins have everyone from the start; the panel has a switch to play without that. Progress lives in the player's browser (`src/unlocks.ts`), so it does not follow them to another device and the server does not enforce it.
+
+**Customizing.** Every fighter can change outfit colour, power colour (body light and effects), headgear, back piece and win pose. A look is five small numbers (`src/game/looks.ts`); the server cleans it and passes it to the other player in rooms and the plaza. Gear is built in code in `src/game/gearParts.ts`.
 
 Touch and gamepad work too. Code lives in `src/bg/`: `sim.ts` is the rules (60 Hz, seeded, no graphics), `skills.ts` the moves, `map.ts` the layout, `choreo.ts` the animation keys, `view.ts` drawing and sound, `battle.ts` camera and controls, `hud.ts` the screen, `roof.ts` and `yard.ts` the 3D scene. This mode is offline; online play is still the one-on-one duel.
 

@@ -1,5 +1,6 @@
 // Admin panel: sign-in, powers and moderation. Being an admin online is decided by the server on every call; the powers
 // in fights against the computer run in the browser, where there is nobody to be unfair to.
+import { unlocks } from './unlocks';
 import type { Act, Powers } from './bg/sim';
 import type { LobbyInfo } from './online';
 
@@ -16,9 +17,12 @@ class Admin {
   readonly pow: Powers = { auto: true, god: true, power: true, speed: true, nocd: true, fly: false, giant: false };
   private token = ''; private setup = false; private server = false; private el!: HTMLElement; private fab!: HTMLButtonElement; private h!: Hooks; private msg = ''; private tab: 'powers' | 'people' | 'admins' = 'powers'; private admins: { user: string; role: string }[] = []; private bans: { ip: string; name: string }[] = []; private rooms: { code: string }[] = []; private linked = ''; private seen = '';
   isOpen = false;
+  /** admins start with every fighter; this switch lets them see the game the way a new player does */
+  every = true;
 
   init(root: HTMLElement, h: Hooks) {
     this.h = h; if (this.local) for (const [k] of POWERS) this.pow[k] = false; const p = store('leak.powers'); if (p) try { const o = JSON.parse(p); for (const [k] of POWERS) if (typeof o[k] === 'boolean') this.pow[k] = o[k]; } catch { /* keep defaults */ }
+    this.every = store('leak.every') !== '0'; unlocks.pass = () => this.ok && this.every;
     this.fab = document.createElement('button'); this.fab.className = 'adm-fab'; this.fab.textContent = 'Admin'; this.fab.hidden = true; this.fab.addEventListener('click', () => this.toggle()); root.append(this.fab);
     this.el = document.createElement('aside'); this.el.className = 'adm'; this.el.hidden = true; this.el.setAttribute('role', 'dialog'); this.el.setAttribute('aria-label', 'Admin'); root.append(this.el);
     for (const t of ['keydown', 'keyup', 'pointerdown', 'mousedown'] as const) this.el.addEventListener(t, (e) => { if (e instanceof KeyboardEvent && (e.key === 'Escape' || e.code === 'Backquote') && t === 'keydown') this.toggle(false); e.stopPropagation(); });
@@ -34,7 +38,7 @@ class Admin {
   private async status() { const d = await this.call('status'); this.server = d.ok; if (!d.ok) return; this.setup = !!d.setup; this.ok = !!d.user; this.user = String(d.user ?? ''); this.role = String(d.role ?? ''); if (!this.ok) store('leak.admin', null); this.sync(); this.draw(); }
   private out() { if (this.local) return; this.ok = false; this.token = ''; this.user = this.role = ''; this.linked = ''; store('leak.admin', null); this.sync(); }
   private enter(d: Res) { this.token = String(d.token); this.user = String(d.user); this.role = String(d.role); this.ok = true; this.setup = false; this.msg = ''; store('leak.admin', this.token); this.sync(); }
-  private sync() { this.fab.hidden = !this.ok; }
+  private sync() { this.fab.hidden = !this.ok; unlocks.changed(); }
   toggle(on = !this.isOpen) { this.isOpen = on; this.el.hidden = !on; if (!on) return; this.h.free(); this.msg = ''; if (!this.local) void this.status(); this.draw(); if (!matchMedia('(pointer: coarse)').matches) this.el.querySelector<HTMLElement>('input, button')?.focus(); }
 
   /** Keeps the referee told which powers are on, once per seat in the plaza. */
@@ -47,6 +51,7 @@ class Admin {
     if (d === 'close') return this.toggle(false);
     if (d === 'pow') { const k = v as keyof Powers; this.pow[k] = !this.pow[k]; store('leak.powers', JSON.stringify(this.pow)); return this.draw(); }
     if (d === 'all') { for (const [k] of POWERS) this.pow[k] = v === '1' && k !== 'fly' && k !== 'giant'; store('leak.powers', JSON.stringify(this.pow)); return this.draw(); }
+    if (d === 'every') { this.every = !this.every; store('leak.every', this.every ? '1' : '0'); unlocks.changed(); return this.draw(); }
     if (d === 'act') return this.h.act(v as Act);
     if (d === 'tab') { this.tab = v as 'powers'; this.msg = ''; this.draw(); if (v === 'admins' && !this.local && this.role === 'owner') await more('admins', {}, ''); if (v === 'people' && !this.local) { await more('bans', {}, ''); await more('rooms', {}, ''); } return; }
     if (d === 'out') { await this.call('logout'); this.out(); this.msg = 'Signed out.'; return this.draw(); }
@@ -75,7 +80,7 @@ class Admin {
     else {
       const w = this.h.where(), tabs = [['powers', 'Powers'], ['people', 'Players'], ...(this.role === 'owner' ? [['admins', 'Admins']] : [])];
       h = `<nav>${tabs.map(([k, n]) => `<button data-do="tab" data-v="${k}" aria-pressed="${this.tab === k}">${n}</button>`).join('')}</nav>`;
-      if (this.tab === 'powers') h += `<div class="adm-acts"><button data-do="all" data-v="1">All on</button><button data-do="all" data-v="0">All off</button></div><ul class="adm-pow">${POWERS.map(([k, n, t]) => `<li><button data-do="pow" data-v="${k}" role="switch" aria-checked="${this.pow[k]}"><b>${n}</b>${t ? `<span>${t}</span>` : ''}<i></i></button></li>`).join('')}</ul><h3>On the roof</h3>${w === 'bg' ? '' : '<p>Start a Battlegrounds match to use these.</p>'}<div class="adm-acts">${ACTS.map((a) => `<button data-do="act" data-v="${a.id}" ${w === 'bg' ? '' : 'disabled'}>${a.name}<kbd>${a.key.slice(3)}</kbd></button>`).join('')}</div>`;
+      if (this.tab === 'powers') h += `<div class="adm-acts"><button data-do="all" data-v="1">All on</button><button data-do="all" data-v="0">All off</button></div><ul class="adm-pow">${POWERS.map(([k, n, t]) => `<li><button data-do="pow" data-v="${k}" role="switch" aria-checked="${this.pow[k]}"><b>${n}</b>${t ? `<span>${t}</span>` : ''}<i></i></button></li>`).join('')}<li><button data-do="every" role="switch" aria-checked="${this.every}"><b>Every fighter</b><span>Play the earned fighters without earning them.</span><i></i></button></li></ul><h3>On the roof</h3>${w === 'bg' ? '' : '<p>Start a Battlegrounds match to use these.</p>'}<div class="adm-acts">${ACTS.map((a) => `<button data-do="act" data-v="${a.id}" ${w === 'bg' ? '' : 'disabled'}>${a.name}<kbd>${a.key.slice(3)}</kbd></button>`).join('')}</div>`;
       if (this.tab === 'people') {
         const l = this.h.lobby(), ps = l?.online ? l.players : []; if (this.local) h += '<p>Player controls work on your live site, where other people are online.</p>';
         else h += `<h3>In the plaza</h3>${ps.length ? `<ul class="adm-list">${ps.map((p) => `<li><b>${esc(p.name)}</b><span><button data-do="goto" data-v="${esc(p.id)}">Go to</button><button data-do="bring" data-v="${esc(p.id)}">Bring</button><button data-do="kick" data-v="${esc(p.id)}">Kick</button><button data-do="ban" data-v="${esc(p.id)}">Ban</button></span></li>`).join('')}</ul>` : `<p>${l?.online ? 'Nobody else is here right now.' : 'Walk into the plaza to see who is online.'}</p>`}

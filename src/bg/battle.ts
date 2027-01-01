@@ -5,7 +5,10 @@ import { FirstPerson } from '../game/eye';
 import type { ThreeRenderer } from '../engine/renderer3d';
 import { clamp, lerp } from '../game/anim';
 import type { FighterStage } from '../game/characters';
-import { type CharId, ROSTER } from '../game/moves';
+import { type CharId, CHAR_NAMES, ROSTER } from '../game/moves';
+import { BOSS_GOAL, EARN, unlocks } from '../unlocks';
+import { tintInk } from '../game/vfx';
+import { parseLook, POWERS } from '../game/looks';
 import type { VFX } from '../game/vfx';
 import type { OrbitLook } from '../orbit';
 import { BattleHud, BattleOpts } from './hud';
@@ -39,8 +42,9 @@ export class Battle {
   get active() { return !!this.world; }
 
   async start(o: BattleOpts) {
-    this.opts = o; const names = [...NAMES].sort(() => Math.random() - 0.5), chars: CharId[] = []; let bag: CharId[] = []; while (chars.length < o.bots) { if (!bag.length) bag = [...ROSTER].sort(() => Math.random() - 0.5); chars.push(bag.pop()!); }
-    this.world = createWorld([{ char: o.char, name: 'You', bot: false }, ...chars.map((char, i) => ({ char, name: o.training ? 'Dummy' : names[i], bot: !o.training, level: o.level }))], (Date.now() & 0xffffff) | 1, { minutes: o.minutes, training: o.training, hazards: o.hazards && !o.training });
+    for (const c of ROSTER) tintInk(c, c === o.char ? POWERS[parseLook(unlocks.look(c))[1]].c : null);
+    this.opts = o; const boss = o.boss, names = [...NAMES].sort(() => Math.random() - 0.5), chars: CharId[] = []; let bag: CharId[] = []; while (chars.length < o.bots) { if (!bag.length) bag = ROSTER.filter((c) => unlocks.owns(c)).sort(() => Math.random() - 0.5); chars.push(bag.pop()!); } if (boss !== undefined) chars.splice(0, chars.length, boss);
+    this.world = createWorld([{ char: o.char, name: 'You', bot: false }, ...chars.map((char, i) => ({ char, name: boss !== undefined ? CHAR_NAMES[boss] : o.training ? 'Dummy' : names[i], bot: !o.training, level: boss !== undefined ? EARN[boss]!.level : o.level, meter: boss !== undefined ? 60 : 0 }))], (Date.now() & 0xffffff) | 1, { minutes: o.minutes, goal: boss !== undefined ? BOSS_GOAL : undefined, training: o.training, hazards: o.hazards && !o.training });
     this.world.f[0].adm = admin.ok ? admin.pow : undefined; this.view.me = 0; this.view.setup(this.world); this.roof.group.visible = true; this.acc = 0; this.paused = false; this.locked = -1; this.slow = 0; this.intro = 1; this.tap = {}; this.keys.clear(); this.stick = { x: 0, y: 0 };
     this.orbit.setLimits(0.3, 9, -0.25, 1.15, true); const f = this.world.f[0]; this.orbit.reset(Math.PI / 2 - f.yaw, 0.24, 5); this.camPos = [f.x * 2.4, 9, f.z * 2.4]; this.camTar = [0, 1.5, 0];
     this.hud.show(this.world, o); audio.play('round_start', { power: 0.9 });
@@ -52,7 +56,7 @@ export class Battle {
   private key(e: KeyboardEvent) {
     const c = e.code; if (c === 'Escape' || c === 'KeyP') { this.pause(!this.paused); return; } if (this.paused) return;
     if (/^(Space|Tab|Arrow|Digit)/.test(c)) e.preventDefault(); this.keys.add(c);
-    if (c === 'Space') this.tap.jump = true; else if (c === 'KeyJ') this.tap.atk = true; else if (c === 'KeyQ' || c.startsWith('Shift')) this.tap.dash = true; else if (/^Digit[1-4]$/.test(c)) this.tap.skill = Number(c[5]) as Inp['skill']; else if (c === 'KeyG' || c === 'Digit5') this.tap.skill = 5; else if (c === 'Tab' || c === 'KeyT') this.toggleLock(); else if (c === 'KeyV') this.orbit.toggleFirst(); else { const a = ACTS.find((q) => q.key === c); if (a) this.act(a.id); }
+    if (c === 'Space') this.tap.jump = true; else if (c === 'KeyJ') this.tap.atk = true; else if (c === 'KeyQ' || c.startsWith('Shift')) this.tap.dash = true; else if (c === 'Digit5' || c === 'KeyE') this.tap.skill = 6; else if (/^Digit[1-4]$/.test(c)) this.tap.skill = Number(c[5]) as Inp['skill']; else if (c === 'KeyG' || c === 'Digit5') this.tap.skill = 5; else if (c === 'Tab' || c === 'KeyT') this.toggleLock(); else if (c === 'KeyV') this.orbit.toggleFirst(); else { const a = ACTS.find((q) => q.key === c); if (a) this.act(a.id); }
   }
   private toggleLock() { const w = this.world!; if (this.locked >= 0) { this.locked = -1; return; } const t = pick(w, w.f[0], this.aim(), 16, 1.4); this.locked = t?.id ?? -1; }
   /** Finger on the open screen. */
@@ -66,7 +70,7 @@ export class Battle {
     const g = [...(navigator.getGamepads?.() ?? [])].find((p) => p && p.connected); if (!g) return null; const dz = (n: number) => (Math.abs(n) < 0.16 ? 0 : n), b = (i: number) => !!g.buttons[i]?.pressed; let now = 0; for (let i = 0; i < 16; i++) if (b(i)) now |= 1 << i; const hit = (i: number) => !!(now & ~this.padWas & (1 << i)); this.padWas = now;
     if (hit(9)) this.pause(!this.paused); if (this.paused) return null;
     this.orbit.yaw += dz(g.axes[2] ?? 0) * dt * 3.4; this.orbit.pitch = clamp(this.orbit.pitch + dz(g.axes[3] ?? 0) * dt * 2, this.orbit.minPitch, this.orbit.maxPitch);
-    if (hit(0)) this.tap.jump = true; if (hit(2)) this.tap.atk = true; if (hit(1)) this.tap.dash = true; const s = hit(12) ? 1 : hit(15) ? 2 : hit(13) ? 3 : hit(14) ? 4 : hit(3) ? 5 : 0; if (s) this.tap.skill = s as Inp['skill']; if (hit(11)) this.toggleLock(); if (hit(8)) this.orbit.toggleFirst();
+    if (hit(0)) this.tap.jump = true; if (hit(2)) this.tap.atk = true; if (hit(1)) this.tap.dash = true; const s = hit(12) ? 1 : hit(15) ? 2 : hit(13) ? 3 : hit(14) ? 4 : hit(3) ? 5 : hit(10) ? 6 : 0; if (s) this.tap.skill = s as Inp['skill']; if (hit(11)) this.toggleLock(); if (hit(8)) this.orbit.toggleFirst();
     return { x: dz(g.axes[0] ?? 0), y: -dz(g.axes[1] ?? 0), jump: b(0), atk: b(2), block: b(5) || b(4) || b(7) };
   }
   private read(p: ReturnType<Battle['pad']>): Inp {
@@ -84,7 +88,7 @@ export class Battle {
       this.acc -= 1 / 60; const inp: (Inp | null)[] = w.f.map(() => null); inp[0] = this.debug?.[0] ?? (this.intro > 0.25 ? idle(this.aim()) : this.read(p)); if (this.debug) for (let i = 1; i < w.f.length; i++) inp[i] = this.debug[i] ?? idle(w.f[i].yaw); else if (w.training) for (let i = 1; i < w.f.length; i++) inp[i] = this.dummy(i);
       w.f[0].adm = admin.ok ? admin.pow : undefined; // signing in or out takes effect mid-fight
       this.view.mark(w); const ev = stepWorld(w, inp); this.view.events(w, ev); this.hud.events(w, ev);
-      for (const e of ev) { if (e.k === 'ko' && e.a === 0 && !w.over) this.slow = 0.32; if (e.k === 'over') { this.slow = 0; if (document.pointerLockElement) { this.wasLocked = false; document.exitPointerLock(); } } if (e.k === 'super' && e.id === 0) this.slow = 0.18; if (e.k === 'spawn' && e.id === 0) this.orbit.yaw = Math.PI / 2 - me.yaw; }
+      for (const e of ev) { if (e.k === 'ko' && e.a === 0 && !w.over) this.slow = 0.32; if (e.k === 'ko' && e.a === 0 && !w.training) { const c = unlocks.ko(); if (c !== null) this.hud.ready(c); } if (e.k === 'over') { this.slow = 0; if (document.pointerLockElement) { this.wasLocked = false; document.exitPointerLock(); } } if (e.k === 'super' && e.id === 0) this.slow = 0.18; if (e.k === 'spawn' && e.id === 0) this.orbit.yaw = Math.PI / 2 - me.yaw; }
     }
     this.view.update(w, dt * rate, this.acc * 60); this.camera(dt); this.hud.frame(w, dt, this.locked >= 0 ? w.f[this.locked] : null, (x, y, z) => this.project(x, y, z));
     let heat = 0; for (const f of w.f) if (f !== me && alive(f) && Math.hypot(f.x - me.x, f.z - me.z) < 7) heat += 0.16; audio.setIntensity(clamp(0.25 + heat + (me.ult > 0 ? 0.35 : 0) + (!w.training && w.left < 3600 ? 0.3 : 0), 0, 1)); audio.music.duck(this.paused || w.over > 0);

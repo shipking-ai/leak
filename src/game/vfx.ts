@@ -15,6 +15,9 @@ const sgn = () => Math.random() * 2 - 1;
 
 interface P { k: K; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; s0: number; s1: number; rot: number; vr: number; r: number; g: number; b: number; a: number; drag: number; grav: number; len: number; seed: number; delay: number; }
 
+/** Repaint a fighter's effects in the power colour the player picked; null puts the original back. */
+export function tintInk(char: CharId, c: readonly [number, number, number] | null) { INK0 ??= structuredClone(INK); INK[char].forEach((k, i) => { const o = INK0![char][i], m = Math.max(...o); for (let n = 0; n < 3; n++) k[n] = c ? c[n] * m * 0.62 : o[n]; }); }
+let INK0: typeof INK | null = null;
 /** Signature palette: [body, hot core]. Used sparingly on trails and special moves. */
 export const INK: Record<CharId, [number, number, number][]> = [
   [[0.17, 0.07, 0.36], [0.62, 0.36, 1.25]], [[0.3, 0.55, 0.85], [1.1, 1.5, 2.1]], [[1.5, 0.42, 0.06], [3.2, 1.6, 0.4]], [[0.05, 0.42, 0.3], [0.5, 1.6, 1.15]], [[0.42, 0.012, 0.008], [1.5, 0.12, 0.05]], [[0.16, 0.4, 1.15], [0.8, 1.5, 3.1]],
@@ -222,6 +225,11 @@ export class VFX {
     if (char === 5) { for (let i = 0; i < (this.lite ? 5 : 10); i++) { const a = (i / 10) * 6.283 + rnd(0.5); this.fork(q, v3(p.x + Math.cos(a) * r * 1.15, p.y + 0.06, p.z + Math.sin(a) * r * 1.15), 0.1, rnd(0.14, 0.34), 1); } this.fork(v3(p.x + sgn() * 2, p.y + 15, p.z + sgn() * 2), p, 0.42, 0.24, 4); this.light(v3(p.x, p.y + 2, p.z), [0.5, 0.72, 1], 3.2, 0.3, 14); }
     if (char === 4) this.thicket(p, r * 0.85, 0.7 + r * 0.42, Math.round(6 + r * 3), 0.95, 0.07);
     this.shake = Math.min(2, this.shake + 0.7 * w); this.punch = Math.min(1, this.punch + 0.4 * w);
+  }
+  /** A power pouring out of one body and into another. */
+  drain(a: V, b: V, c: readonly number[], hot: readonly number[]) {
+    const d = b.clone().sub(a), side = v3(-d.z, 0, d.x).normalize(); this.light(a, hot, 3, 0.5, 9); this.ring(b, v3(0, 1, 0), 1.9, 0.75, hot, 0.8);
+    for (let i = 0, n = this.lite ? 22 : 46; i < n; i++) { const life = rnd(0.34, 0.85), bow = sgn() * rnd(0.4, 2.4), up = rnd(0.4, 2.6), p = { x: a.x + sgn() * 0.3, y: a.y + sgn() * 0.5, z: a.z + sgn() * 0.3 }; this.add(K.Spark, p, { x: (b.x - p.x) / life + side.x * bow, y: (b.y - p.y) / life + up, z: (b.z - p.z) / life + side.z * bow }, life, rnd(0.02, 0.05), 0.012, i % 3 ? c : hot, 1, { grav: (up * 2) / life, drag: 0, len: 0.07 }); }
   }
   burst(p: V, char: CharId) { const g = v3(p.x, this.floorAt(p.x, p.z), p.z), q = p.clone(); this.wave(g, 5, 0.55); this.puff(g, 16, 0.8, 6.5, 0.8); this.ring(q, v3(0, 1, 0), 3.4, 0.4, [1.4, 1.35, 1.25], 0.6); this.rubble(g, 14, 0.13, 6); this.crack(g, 2.1); this.sign(q, v3(0, 1, 0), char, 1.6); this.light(q, INK[char][1], 1.8, 0.45, 12); this.shake = Math.min(1.8, this.shake + 0.8); this.punch = 1; }
   /** Awakened body: slow, close to the skin. Call every frame. */

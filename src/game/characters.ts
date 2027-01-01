@@ -83,6 +83,8 @@ export interface StageCtx {
   lobby?: LobbyCtx | null; roamChar?: CharId; frozen?: boolean;
   /** menu: which fighter stands where, or null to hide the second */
   solo?: boolean;
+  /** how each side is dressed, and the title screen's slow turn */
+  looks?: [string | null, string | null]; turn?: number;
 }
 
 /** Name floating over a head. */
@@ -137,7 +139,7 @@ export class FighterStage {
     const a = this.get(roam ? ctx.roamChar ?? 0 : ctx.view.f[0].char, 0), b = roam || ctx.solo ? null : this.get(ctx.view.f[1].char, 1);
     this.pair = [a, b];
     for (const f of this.pool.values()) { const on = f === a || f === b; if (f.visible !== on) f.visible = on; }
-    if (b) b.setAlt(b.char === a.char);
+    a.dress(ctx.looks?.[0]); if (b) { b.dress(ctx.looks?.[1]); b.setAlt(b.char === a.char && a.style === b.style); }
     this.lobbyWalkers(lobby, dt);
     if (roam && lobby) {
       a.at(lobby.playerX, 0, lobby.playerZ, lobby.playerFace ?? lobby.playerYaw);
@@ -148,7 +150,7 @@ export class FighterStage {
     }
     if (ctx.mode === 'menu') {
       const [fa, fb] = ctx.view.f;
-      a.at(fa.x, 0, 0, b ? (fa.x <= fb.x ? 0.62 : -0.62) : 0.25); a.idle(0.3); a.look = null; a.tick(dt);
+      a.at(fa.x, 0, 0, b ? (fa.x <= fb.x ? 0.62 : -0.62) : 0.25 + (ctx.turn ?? 0)); a.idle(0.3); a.look = null; a.tick(dt);
       if (b) { b.at(fb.x, 0, 0, fb.x >= fa.x ? -0.62 : 0.62); b.idle(0.3); b.look = null; b.tick(dt); }
       return;
     }
@@ -188,7 +190,7 @@ export class FighterStage {
     else if (f.state === 'ko') rig.once('ko', 'ko', 1.5, { blend: 0.06 });
     else {
       const won = (st.phase === 'roundOver' || st.phase === 'matchOver') && f.hp > 0 && st.winner === side, sp = Math.abs(f.vx);
-      if (won) { const w = WIN_CLIP[f.char]; if (w === 'foldarms' || w === 'greet') rig.loop(w, 1, 0.35); else rig.once('win', w, rig.lib.dur(w), { blend: 0.3 }); rig.look = null; }
+      if (won) { const w = rig.win?.clip ?? WIN_CLIP[f.char]; if (rig.win?.loop || w === 'foldarms' || w === 'greet') rig.loop(w, 1, 0.35); else rig.once('win', w, rig.lib.dur(w), { blend: 0.3 }); rig.look = null; }
       else if (st.phase === 'intro' && f.stateTicks < 84) rig.once('intro', INTRO_CLIP[f.char], 1.5, { to: 1.6, blend: 0.3 });
       else if (f.y > 0.05) rig.loop(AIR_CLIP[f.char], 1.2, 0.1);
       else if (sp > 0.45) rig.gait(f.vx, 0);
@@ -206,7 +208,7 @@ export class FighterStage {
         w = { f: this.assets.make(ac.char, ac.side === 1, true), tag: new NameTag() };
         w.f.root.add(w.tag.sprite); w.tag.sprite.position.set(0, 2.25, 0); this.scene!.add(w.f.root); this.walkers.set(key, w);
       }
-      w.f.visible = true; w.f.at(ac.dx, 0, ac.dz, ac.dyaw); w.tag.set(ac.name, -1, ac.online ? '#ffd58a' : '#f2efe6');
+      w.f.dress(ac.look); w.f.visible = true; w.f.at(ac.dx, 0, ac.dz, ac.dyaw); w.tag.set(ac.name, -1, ac.online ? '#ffd58a' : '#f2efe6');
       if (ac.emote) w.f.loop(EMOTE_CLIP[ac.emote], 1, 0.25);
       else if (ac.dmoving) { const s = Math.max(0.85, ac.dspeed); w.f.gait(Math.sin(ac.dyaw) * s, Math.cos(ac.dyaw) * s); } else w.f.loop('idle', 1, 0.3);
       w.f.setShadows(Math.hypot(ac.dx - lobby.playerX, ac.dz - lobby.playerZ) < 6); w.f.tick(dt);

@@ -45,7 +45,7 @@ const h = (at: number, fwd: number, r: number, dmg: number, stun: number, kb: nu
 
 export interface M1 { S: number; A: number; R: number; dmg: number; step: number; r: number; }
 const m = (S: number, A: number, R: number, dmg: number, step: number, r = 1): M1 => ({ S, A, R, dmg, step, r });
-export interface Kit { hp: number; run: number; sprint: number; weight: number; m1: [M1, M1, M1, M1]; skills: [Skill, Skill, Skill, Skill]; super: Skill; /** share of special damage returned as health */ leech?: number; }
+export interface Kit { hp: number; run: number; sprint: number; weight: number; m1: [M1, M1, M1, M1]; skills: [Skill, Skill, Skill, Skill]; super: Skill; /** share of special damage returned as health */ leech?: number; /** earned fighters hit harder than the rest: damage multiplier */ might?: number; }
 
 export const KITS: Record<CharId, Kit> = {
   0: { hp: 100, run: 5.6, sprint: 8.2, weight: 1, m1: [m(7, 3, 9, 4, 3.2), m(7, 3, 10, 4, 3.4), m(8, 3, 11, 5, 3.6), m(11, 4, 20, 8, 4.2, 1.15)],
@@ -83,7 +83,7 @@ export const KITS: Record<CharId, Kit> = {
       { id: 'guillotine', name: 'Guillotine', dur: 78, cd: 840, range: 7.5, inv: [10, 26], leap: { at: 8, air: 40, h: 4.4 }, land: h(0, 0.5, 2.6, 18, 34, 4, -1, 1.25, { brk: true, otg: true }) },
     ],
     super: { id: 'panes', name: 'Thousand Cuts', dur: 140, cd: 0, range: 9, inv: [0, 118], hits: [h(28, 4.5, 5, 2, 26, 0, 0, 0.3, { to: 92, every: 6, brk: true, otg: true }), h(112, 4.5, 5.4, 22, 44, 15, 9, 1.6, { to: 115, brk: true, otg: true })] } },
-  4: { hp: 110, run: 5.0, sprint: 7.4, weight: 1.25, leech: 0.25, m1: [m(9, 3, 11, 5, 3.0), m(10, 3, 11, 5, 3.2), m(10, 3, 12, 6, 3.3), m(14, 4, 24, 10, 4.3, 1.25)],
+  4: { hp: 150, might: 1.35, run: 5.2, sprint: 7.8, weight: 1.25, leech: 0.25, m1: [m(9, 3, 11, 5, 3.0), m(10, 3, 11, 5, 3.2), m(10, 3, 12, 6, 3.3), m(14, 4, 24, 10, 4.3, 1.25)],
     skills: [
       { id: 'tithe', name: 'Tithe', dur: 50, cd: 540, range: 9, hits: [h(18, 1, 0.8, 8, 42, 0, 0, 0.7, { to: 23, len: 8.6, pull: true })] },
       { id: 'impale', name: 'Impale', dur: 62, cd: 660, range: 10, blasts: [2.0, 3.9, 5.8, 7.7, 9.6].map((fwd, i) => ({ at: 22 + i * 4, fwd, side: i % 2 ? 0.35 : -0.35, r: 1.45, dmg: 11, stun: 32, kb: 1.5, up: 12, brk: true, kind: 'blood' as const })) },
@@ -92,7 +92,7 @@ export const KITS: Record<CharId, Kit> = {
       { id: 'verdict', name: 'Verdict', dur: 88, cd: 960, range: 8.5, armor: [6, 50], leap: { at: 14, air: 34, h: 3.6 }, land: h(0, 0.9, 3.5, 21, 38, 6, 10.5, 1.5, { radial: true, brk: true, otg: true }) },
     ],
     super: { id: 'coronation', name: 'Coronation', dur: 152, cd: 0, range: 7.5, armor: [0, 122], hits: [h(26, 0, 6.5, 2, 20, -4, 0, 0.2, { to: 80, every: 12, radial: true, brk: true }), h(92, 0, 8.5, 37, 46, 10, 15, 1.6, { to: 97, radial: true, brk: true, otg: true })] } },
-  5: { hp: 97, run: 5.9, sprint: 8.8, weight: 0.95, m1: [m(6, 3, 9, 4, 3.4), m(7, 3, 9, 4, 3.6), m(7, 3, 11, 5, 3.7), m(10, 4, 20, 8, 4.5, 1.15)],
+  5: { hp: 130, might: 1.4, run: 6.3, sprint: 9.4, weight: 0.95, m1: [m(6, 3, 9, 4, 3.4), m(7, 3, 9, 4, 3.6), m(7, 3, 11, 5, 3.7), m(10, 4, 20, 8, 4.5, 1.15)],
     skills: [
       { id: 'arc', name: 'Arc Lash', dur: 42, cd: 480, range: 8, hits: [h(15, 1, 0.8, 9, 42, 1, 0, 0.65, { to: 18, len: 7.4, chain: 2 })] },
       { id: 'orb', name: 'Ball Lightning', dur: 44, cd: 660, range: 9, shots: [{ at: 22, speed: 6.6, r: 1.15, life: 92, dmg: 3.4, stun: 24, kb: 3.2, up: 0, every: 12, kind: 'orb' }] },

@@ -1,5 +1,6 @@
 // Battlegrounds screen furniture: health, specials, standings, kill feed, pause and results. Plain DOM, updated
 // only when a value changes.
+import { unlocks } from '../unlocks';
 import { audio } from '../audio';
 import { icon } from '../icons';
 import { CHAR_NAMES, CharId } from '../game/moves';
@@ -7,7 +8,7 @@ import { CRANE } from './map';
 import { BF, craneAt, Ev, EVADE_CD, kit, ranking, World } from './sim';
 import './bg.css';
 
-export interface BattleOpts { char: CharId; bots: number; level: number; minutes: number; training: boolean; hazards: boolean; }
+export interface BattleOpts { char: CharId; bots: number; level: number; minutes: number; training: boolean; hazards: boolean; /** a fight to win this fighter */ boss?: CharId; }
 interface Hooks { resume(): void; restart(): void; exit(): void; pause(): void; tap(k: 'jump' | 'dash' | 'block' | 'atk' | 'skill', v: number | boolean): void; stick(x: number, y: number): void; }
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const NAME = { heal: 'Medkit', charge: 'Battery', fury: 'Heavy gloves' }, TOOK = { heal: 'Patched up', charge: 'Charged', fury: 'Heavy gloves' };
@@ -51,14 +52,15 @@ export class BattleHud {
 
   show(w: World, o: BattleOpts) {
     this.last.clear(); this.lag = 1; this.touch = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch'); this.el.hidden = false; this.el.classList.toggle('is-touch', this.touch); this.el.dataset.c = String(o.char); this.c.get('touch')!.hidden = !this.touch; for (const k of ['pause', 'end', 'dead']) this.c.get(k)!.hidden = true; this.c.get('feed')!.innerHTML = ''; this.c.get('call')!.className = 'bg-call'; this.c.get('combo')!.classList.remove('on'); this.c.get('dum')!.hidden = !o.training;
-    const K = kit(w.f[0]); this.set('nm', CHAR_NAMES[o.char]); this.beat(audio.music.name); this.set('goal', o.training ? 'Practice' : `First to ${w.goal}`);
-    this.c.get('skills')!.innerHTML = [...K.skills.map((s, i) => `<button data-s="${i + 1}" class="bg-sk" aria-label="${s.name}"><i></i><kbd>${i + 1}</kbd><b>${s.name}</b><em></em></button>`), `<button data-s="5" class="bg-sk bg-g" aria-label="Awaken"><i></i><kbd>G</kbd><b>Awaken</b><em></em></button>`].join('');
+    const K = kit(w.f[0]); this.set('nm', CHAR_NAMES[o.char]); this.beat(audio.music.name); this.result = null; this.boss = o.boss ?? null; this.before = unlocks.earned(o.boss ?? 0); this.set('goal', o.training ? 'Practice' : o.boss !== undefined ? `Beat ${CHAR_NAMES[o.boss]} ${w.goal} times` : `First to ${w.goal}`);
+    this.c.get('skills')!.innerHTML = [...K.skills.map((s, i) => `<button data-s="${i + 1}" class="bg-sk" aria-label="${s.name}"><i></i><kbd>${i + 1}</kbd><b>${s.name}</b><em></em></button>`), `<button data-s="5" class="bg-sk bg-g" aria-label="Awaken"><i></i><kbd>G</kbd><b>Awaken</b><em></em></button>`, '<button data-s="6" class="bg-leak" data-e="leak" hidden><i></i><kbd>5</kbd><span></span><b></b><em></em></button>'].join(''); this.c.set('leak', this.c.get('skills')!.querySelector<HTMLElement>('.bg-leak')!);
     this.call(o.training ? 'Practice' : 'Brawl', 1.6);
   }
   hide() { this.el.hidden = true; }
   /** Name of the beat on the pause screen. */
   beat(name: string) { this.set('beat', name); }
   setPaused(on: boolean) { this.c.get('pause')!.hidden = !on; }
+  private told = false; private result: (() => void) | null = null;
   private call(t: string, s: number, cls = '') { const e = this.c.get('call')!; e.className = 'bg-call'; void e.offsetWidth; e.textContent = t; e.className = `bg-call on ${cls}`; this.callT = s; }
 
   events(w: World, ev: Ev[]) {
@@ -68,6 +70,7 @@ export class BattleHud {
         const a = e.a >= 0 ? w.f[e.a] : null, v = w.f[e.v], li = document.createElement('li'); li.className = e.a === 0 ? 'mine' : e.v === 0 ? 'lost' : ''; li.innerHTML = a ? `<b>${esc(a.name)}</b> ${e.ring ? 'threw' : 'dropped'} <b>${esc(v.name)}</b>${e.ring ? ' off the roof' : ''}` : `<b>${esc(v.name)}</b> fell off the roof`; const f = this.c.get('feed')!; f.prepend(li); while (f.children.length > 4) f.lastChild!.remove(); setTimeout(() => li.remove(), 6000);
         if (e.a === 0) this.call(e.streak > 1 ? STREAK[Math.min(5, e.streak)] : e.ring ? 'Off the roof' : 'Knockout', 1.3, 'ko'); if (e.v === 0) { this.set('dt', a ? `${a.name} got you` : 'You fell'); }
       }
+      if (e.k === 'leak' && e.a === 0) { const b = this.c.get('leak')!; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); if (!this.told) { this.told = true; this.call(`You took ${e.s.name}`, 1.8, 'ko'); } }
       if (e.k === 'last') this.call('Last minute', 1.5, 'bad'); if (e.k === 'pickup' && e.id === 0) this.call(TOOK[e.i.k], 1);
       if (e.k === 'item' && e.i.k === 'fury') { const li = document.createElement('li'), f = this.c.get('feed')!; li.innerHTML = '<b>Heavy gloves</b> on the way down'; f.prepend(li); setTimeout(() => li.remove(), 5000); }
       if (e.k === 'hit' && e.a === 0 && e.combo > 1) { const c = this.c.get('combo')!; c.classList.add('on'); this.set('cn', String(e.combo)); this.set('cd', `${Math.round(me.comboDmg)} damage`); c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); this.comboT = 1.5; }
@@ -76,13 +79,20 @@ export class BattleHud {
       if (e.k === 'over') this.end(w, e.id);
     }
   }
+  private boss: CharId | null = null; private before = false;
+  /** Somebody can now be challenged. */
+  ready(c: CharId) { const li = document.createElement('li'), f = this.c.get('feed')!; li.className = 'mine'; li.innerHTML = `<b>${CHAR_NAMES[c]}</b> will fight you now. Find him on the title screen.`; f.prepend(li); setTimeout(() => li.remove(), 9000); }
   private end(w: World, id: number) {
-    const r = ranking(w), won = id === 0, pos = r.findIndex((f) => f.id === 0) + 1; this.call(won ? 'The roof is yours' : `${w.f[id].name} takes the roof`, 3, won ? 'ko' : 'bad');
-    setTimeout(() => { if (w.over < 60 || this.el.hidden) return; this.set('eh', won ? 'The roof is yours' : `${w.f[id].name} takes the roof`); this.set('ep', `You finished ${['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'][pos - 1]} of ${r.length}. Best streak ${w.f[0].best}.`); this.set('et', `<tr><th>Fighter</th><th>KOs</th><th>Falls</th><th>Damage</th></tr>${r.map((f) => `<tr class="${f.id === 0 ? 'me' : ''}"><td><b>${esc(f.name)}</b> ${CHAR_NAMES[f.char]}</td><td>${f.kills}</td><td>${f.deaths}</td><td>${Math.round(f.dmg)}</td></tr>`).join('')}`, true); this.c.get('end')!.hidden = false; }, 3400);
+    const r = ranking(w), won = id === 0, pos = r.findIndex((f) => f.id === 0) + 1, B = this.boss, mine = B !== null && won && !this.before; if (B !== null && won) unlocks.win(B); this.call(mine ? `${CHAR_NAMES[B!]} is yours` : won ? 'The roof is yours' : `${w.f[id].name} takes the roof`, 3, won ? 'ko' : 'bad');
+    // shown from frame(), on the match's own clock: a wall-clock timer could fire too early on a slow phone and never again
+    this.result = () => { this.set('eh', mine ? `${CHAR_NAMES[B!]} is yours` : won ? 'The roof is yours' : `${w.f[id].name} takes the roof`); this.set('ep', B !== null ? (mine ? 'Pick him on the title screen. He works in every mode.' : won ? 'Beaten again.' : 'He is still standing. Go again.') : `You finished ${['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'][pos - 1]} of ${r.length}. Best streak ${w.f[0].best}.`); this.set('et', `<tr><th>Fighter</th><th>KOs</th><th>Falls</th><th>Damage</th></tr>${r.map((f) => `<tr class="${f.id === 0 ? 'me' : ''}"><td><b>${esc(f.name)}</b>${f.name === CHAR_NAMES[f.char] ? '' : ' ' + CHAR_NAMES[f.char]}</td><td>${f.kills}</td><td>${f.deaths}</td><td>${Math.round(f.dmg)}</td></tr>`).join('')}`, true); this.c.get('end')!.hidden = false; };
   }
   frame(w: World, dt: number, lock: BF | null, project: (x: number, y: number, z: number) => [number, number, boolean]) {
+    if (this.result && w.over > 170) { this.result(); this.result = null; }
     const me = w.f[0], K = kit(me), hp = me.hp / K.hp, s = Math.ceil(w.left / 60); this.lag += (hp - this.lag) * (hp > this.lag ? 1 : 1 - Math.exp(-dt * 2.6));
     this.set('clock', w.training ? 'No limit' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`); this.css('hp', 'transform', `scaleX(${hp.toFixed(3)})`); this.css('hpl', 'transform', `scaleX(${Math.max(hp, this.lag).toFixed(3)})`); this.set('hpn', String(Math.ceil(me.hp))); this.css('ult', 'transform', `scaleX(${(me.meter / 100).toFixed(3)})`); this.set('ultn', me.ult > 0 ? (me.superUsed ? 'Awakened' : `G: ${K.super.name}`) : me.meter >= 100 ? 'G: Awaken' : ''); this.el.classList.toggle('low', hp < 0.3 && me.st !== 'dead'); this.el.classList.toggle('hot', me.ult > 0 || me.meter >= 100);
+    const held = me.leak, lb = this.c.get('leak')!, lk = held ? `${held.s.id}|${Math.ceil(held.cd / 20)}|${me.ult > 0}` : '';
+    if (this.last.get('leak') !== lk) { this.last.set('leak', lk); lb.hidden = !held; if (held) { lb.dataset.c = String(held.from); lb.setAttribute('aria-label', `${held.s.name}, taken from ${CHAR_NAMES[held.from]}`); (lb.children[0] as HTMLElement).style.transform = `scaleX(${(held.cd / held.s.cd).toFixed(3)})`; lb.children[2].textContent = `Taken from ${CHAR_NAMES[held.from]}`; lb.children[3].textContent = held.s.name; lb.children[4].textContent = held.cd > 0 ? String(Math.ceil(held.cd / 60 / (me.ult > 0 ? 2 : 1))) : ''; lb.classList.toggle('ready', held.cd <= 0); } }
     this.c.get('skills')!.querySelectorAll<HTMLElement>('.bg-sk').forEach((b, i) => { const cd = i < 4 ? me.cds[i] : 0, k = i < 4 ? cd / K.skills[i].cd : 1 - me.meter / 100, left = i < 4 && cd > 0 ? String(Math.ceil(cd / 60 / (me.ult > 0 ? 2 : 1))) : '', key = `${Math.round(k * 60)}|${left}|${me.ult > 0}`; if (this.last.get('sk' + i) === key) return; this.last.set('sk' + i, key); (b.children[0] as HTMLElement).style.transform = `scaleY(${k.toFixed(3)})`; b.children[3].textContent = left; b.classList.toggle('ready', k <= 0); if (i === 4) b.children[2].textContent = me.ult > 0 ? K.super.name : 'Awaken'; });
     const m = this.c.get('moves')!; (m.children[0] as HTMLElement).classList.toggle('off', me.rushCd > 0 && me.dashCd > 0); (m.children[1] as HTMLElement).classList.toggle('off', me.evade > 0); (m.children[1] as HTMLElement).style.setProperty('--k', String(1 - me.evade / EVADE_CD)); (m.children[1] as HTMLElement).classList.toggle('now', me.evade <= 0 && (me.st === 'stun' || me.st === 'fly'));
     const r = ranking(w); this.set('rank', w.training ? '' : r.map((f) => `<li class="${f.id === 0 ? 'me' : ''}${f.st === 'dead' ? ' out' : ''}"><span>${esc(f.name)}</span><b>${f.kills}</b></li>`).join(''), true);

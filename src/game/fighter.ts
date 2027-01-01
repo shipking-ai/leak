@@ -8,6 +8,8 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { Add, clamp, ease, EaseName, Key, lerp, PoseLib, PoseRig, Spring, strikeTime } from './anim';
 import { BodyUniforms, bodyUniforms, flameMaterial, patchBody } from './fighterMat';
 import type { CharId } from './moves';
+import { LOOK0, OUTFITS, parseLook, POWERS, WINS } from './looks';
+import { hangGear } from './gearParts';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const wrap = (d: number) => { while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
@@ -103,6 +105,18 @@ export class Fighter {
   setShadows(on: boolean) { for (const m of this.meshes) if (m === this.body) m.castShadow = on; }
   /** First person: this body belongs to the camera, so its head is not drawn and its hands come up. */
   eyes = 0;
+  private look0 = LOOK0; private gear: (THREE.Object3D | null)[] = [null, null];
+  /** The player's choices for this body: dye, power colour, headgear, back piece and win pose. */
+  get style() { return this.look0; }
+  /** Win clip the player picked, or null for the fighter's own. */
+  win: { clip: string; loop: boolean } | null = null;
+  dress(look: string | null | undefined) {
+    look ??= LOOK0; if (look === this.look0) return; this.look0 = look; const [o, p, h, b, w] = parseLook(look), d = OUTFITS[o], k = POWERS[p], W = WINS[w], model = this.root.children[0];
+    this.u.uDye.value.set(d.c?.[0] ?? 0, d.c?.[1] ?? 0, d.c?.[2] ?? 0, d.c ? 0.94 : 0); this.u.uLift.value = d.lift; this.u.uKeep.value = [0.66, 0.66, 0, 0, 1.2, 1.2][this.char]; this.u.uInk.value.set(k.c?.[0] ?? 0, k.c?.[1] ?? 0, k.c?.[2] ?? 0, k.c ? 1 : 0);
+    this.win = W.clip ? { clip: W.clip, loop: !!W.loop } : null;
+    for (const g of this.gear) if (g) { g.removeFromParent(); g.traverse((x) => { const m = x as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); }
+    this.gear = [hangGear(model, this.char, 'head', h, p), hangGear(model, this.char, 'back', b, p)];
+  }
   setAlt(on: boolean) { this.u.uHue.value = on ? MIRROR_HUE[this.char] : 0; }
   set visible(v: boolean) { if (v && !this.root.visible) this.fresh = true; this.root.visible = v; }
   get visible() { return this.root.visible; }
@@ -164,6 +178,7 @@ export class Fighter {
     const rx = this.shake > 0.01 ? (Math.random() - 0.5) * this.shake * 0.11 : 0;
     this.root.position.set(this.pos.x + this.shakeDir.x * rx, this.pos.y, this.pos.z + this.shakeDir.z * rx);
     if (u.uEyes.value !== this.eyes) { u.uEyes.value = this.eyes; for (const m of this.meshes) if (m !== this.body) m.visible = !this.eyes; }
+    for (const g of this.gear) if (g) g.visible = !this.eyes;
     if (dt <= 0) return;
     u.uTime.value = (u.uTime.value + dt) % 1000; u.uFlash.value *= Math.exp(-dt * (frozen ? 5 : 15));
     u.uPower.value += (1 + this.power * (1.1 + 0.25 * Math.sin(this.clock * 9)) - u.uPower.value) * (1 - Math.exp(-dt * 8));

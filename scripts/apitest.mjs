@@ -4,10 +4,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const post = async (path, body) => (await fetch(BASE + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
 const get = async (path) => (await fetch(BASE + path)).json();
 
-const created = await post('/api/rooms/create', {});
+const created = await post('/api/rooms/create', { char: 5, look: '3.2.1.1.2' });
 if (!created.ok) { console.log('create failed', created); process.exit(1); }
 const code = created.code;
-const joined = await post('/api/rooms/join', { code });
+const joined = await post('/api/rooms/join', { code, look: '<img src=x>' });
+if (joined.looks?.join() !== '3.2.1.1.2,0.0.0.0.0') { console.log('FAIL looks', joined.looks); process.exit(1); }
 console.log('room', code, 'joined', joined.ok, 'side', joined.side);
 const p1 = { code, side: 0, token: created.token };
 const p2 = { code, side: 1, token: joined.token };

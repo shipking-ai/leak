@@ -10,7 +10,7 @@ const check = (name, ok, info = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + 
 
 // clean slate: leave any stale test players
 const a = await post('/api/lobby/join', { char: 0 });
-const b = await post('/api/lobby/join', { char: 1 });
+const b = await post('/api/lobby/join', { char: 1, look: '4.999.2.1.0' });
 check('join A/B', a.ok && b.ok && !!a.token && !!b.token, `${a.id}/${a.name} + ${b.id}/${b.name}`);
 if (!a.ok || !b.ok) process.exit(1);
 // both stand next to each other
@@ -19,6 +19,7 @@ await state(b, { x: 3.2, z: 8.2 });
 const sa = await state(a, { x: 2.0, z: 8.0, emote: 'wave', emoteT: 0.4 });
 const bView = sa.players.find((p) => p.id === b.id);
 check('A sees B in plaza with pose', !!bView && Math.abs(bView.x - 3.2) < 0.05 && bView.char === 1, JSON.stringify(bView));
+check('A sees how B is dressed, cleaned by the server', bView?.look === '4.0.2.1.0', bView?.look);
 check('emote broadcast', sa.players.find((p) => p.id === a.id)?.emote === 'wave', '');
 const sb = await state(b, { x: 3.2, z: 8.2, emote: 'taunt', emoteT: 1.2 });
 check('B sees A emote', sb.players.find((p) => p.id === a.id)?.emote === 'wave', '');

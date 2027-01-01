@@ -62,16 +62,16 @@ const CORE_MOVES: Record<CharId, Record<CoreMove, MoveDef>> = {
     heavy: move('heavy', 12, 4, 34, 13, 2.35, 26, 3.6, false, 0, 0, true, 1.75, 0.015),
   },
   4: {
-    light1: move('light1', 12, 4, 12, 7, 2.05, 16, 1.3, false, 0, 0, false, 1.35, 0.028),
-    light2: move('light2', 14, 4, 13, 8, 2.15, 19, 1.7, false, 0, 0, false, 1.5, 0.042),
-    light3: move('light3', 18, 5, 21, 13, 2.45, 26, 7.0, false, 5.8, 0, false, 1.85, 0.056),
-    heavy: move('heavy', 38, 6, 33, 24, 3.2, 35, 6.0, true, 5.4, 8.6, true, 2.5, 0.022),
+    light1: move('light1', 11, 4, 11, 9, 2.1, 16, 1.3, false, 0, 0, false, 1.35, 0.028),
+    light2: move('light2', 13, 4, 12, 11, 2.2, 19, 1.7, false, 0, 0, false, 1.5, 0.042),
+    light3: move('light3', 17, 5, 20, 17, 2.5, 26, 7.0, false, 5.8, 0, false, 1.85, 0.056),
+    heavy: move('heavy', 34, 6, 30, 31, 3.3, 35, 6.0, true, 5.4, 8.6, true, 2.5, 0.022),
   },
   5: {
-    light1: move('light1', 10, 3, 11, 5, 2.0, 14, 1.1, false, 0, 0, false, 1.35, 0.034),
-    light2: move('light2', 12, 3, 12, 6, 2.1, 16, 1.5, false, 0, 0, false, 1.5, 0.046),
-    light3: move('light3', 14, 4, 19, 9, 2.35, 24, 6.2, false, 5.4, 0, false, 1.8, 0.066),
-    heavy: move('heavy', 30, 6, 30, 18, 3.3, 32, 6.0, true, 6.0, 6.8, true, 2.7, 0.044),
+    light1: move('light1', 9, 3, 10, 7, 2.05, 14, 1.1, false, 0, 0, false, 1.35, 0.034),
+    light2: move('light2', 11, 3, 11, 8, 2.15, 16, 1.5, false, 0, 0, false, 1.5, 0.046),
+    light3: move('light3', 14, 4, 18, 12, 2.4, 24, 6.2, false, 5.4, 0, false, 1.8, 0.066),
+    heavy: move('heavy', 29, 6, 28, 24, 3.4, 32, 6.0, true, 6.0, 6.8, true, 2.7, 0.044),
   },
 };
 
@@ -99,8 +99,8 @@ export const CHAR_STATS: { power: number; speed: number; reach: number; weight: 
   { power: 96, speed: 52, reach: 58, weight: 88 },
   { power: 86, speed: 44, reach: 62, weight: 90 },
   { power: 42, speed: 100, reach: 70, weight: 36 },
-  { power: 92, speed: 48, reach: 78, weight: 84 },
-  { power: 64, speed: 96, reach: 80, weight: 44 },
+  { power: 100, speed: 56, reach: 84, weight: 94 },
+  { power: 88, speed: 100, reach: 90, weight: 60 },
 ];
 export const CHAR_DESCS = [
   'Runaway with something living in his shadow. Quick hands, long reach, drags people across the floor.',
