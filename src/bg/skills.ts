@@ -31,8 +31,8 @@ export interface HitDef {
   leech?: number;
   w: number;
 }
-export interface Shot { at: number; speed: number; r: number; life: number; yaw?: number; dmg: number; stun: number; kb: number; up: number; boom?: number; /** passes through people and hits again every n frames */ every?: number; kind: 'slag' | 'shard' | 'orb' | 'edge' | 'ice' | 'void' | 'drake' | 'cannon' | 'moon' | 'bullet' | 'nade' | 'knife' | 'gum' | 'round' | 'mirror' | 'hook'; /** drags everybody within this distance toward it */ draw?: number; ice?: boolean; pull?: boolean; chain?: number; leech?: number; brk?: boolean; }
-export interface Blast { at: number; fwd: number; side?: number; r: number; dmg: number; stun: number; kb: number; up: number; brk?: boolean; seek?: boolean; kind: 'fire' | 'bolt' | 'glass' | 'shadow' | 'blood' | 'ice' | 'star' | 'lava' | 'drake' | 'sea' | 'moon' | 'bullet' | 'gum' | 'wire' | 'mirror'; }
+export interface Shot { at: number; speed: number; r: number; life: number; yaw?: number; dmg: number; stun: number; kb: number; up: number; boom?: number; /** passes through people and hits again every n frames */ every?: number; kind: 'slag' | 'shard' | 'orb' | 'edge' | 'ice' | 'void' | 'drake' | 'cannon' | 'moon' | 'bullet' | 'nade' | 'knife' | 'gum' | 'round' | 'mirror' | 'hook' | 'rock' | 'scythe' | 'gale'; /** drags everybody within this distance toward it */ draw?: number; ice?: boolean; pull?: boolean; chain?: number; leech?: number; brk?: boolean; }
+export interface Blast { at: number; fwd: number; side?: number; r: number; dmg: number; stun: number; kb: number; up: number; brk?: boolean; seek?: boolean; kind: 'fire' | 'bolt' | 'glass' | 'shadow' | 'blood' | 'ice' | 'star' | 'lava' | 'drake' | 'sea' | 'moon' | 'bullet' | 'gum' | 'wire' | 'mirror' | 'grav' | 'reap' | 'gust'; }
 export interface Grab { dur: number; rel: number; dmg: number; kb: number; up: number; back?: boolean; run?: number; /** victim path: frame, ahead, height */ path: [number, number, number][]; tick?: [number, number]; /** what the throw does on top of throwing */ ice?: number; boom?: number; chain?: number; leech?: number; /** a finisher: the throw at the end always puts them down */ fatal?: boolean; }
 export interface Skill {
   id: string; name: string; dur: number; cd: number; range: number;
@@ -250,6 +250,34 @@ export const KITS: Record<CharId, Kit> = {
       { id: 'badluck', name: 'Seven Years', dur: 60, cd: 660, range: 14, shots: [{ at: 26, speed: 13, r: 1.5, life: 74, dmg: 7, stun: 30, kb: 2, up: 2, every: 9, brk: true, kind: 'mirror' }] },
     ],
     super: { id: 'loop', name: 'Infinite Loop', dur: 146, cd: 0, range: 12, armor: [0, 134], inv: [0, 16], hits: [h(26, 0, 7.6, 4.2, 34, -4, 0, 0.1, { to: 96, every: 10, radial: true, brk: true }), h(118, 0, 7.6, 30, 56, 18, 13, 1.9, { to: 123, radial: true, brk: true, otg: true })], blasts: [0, 1, 2, 3, 4].map((i) => ({ at: 34 + i * 11, fwd: 3 + (i % 3) * 1.4, side: [0, 2.2, -2.2][i % 3], r: 2, dmg: 3.5, stun: 32, kb: 2, up: 4, seek: true, brk: true, kind: 'mirror' as const })) } },
+  // GRAVITY KID: everything he does ends with something heavy hitting the floor
+  21: { hp: 106, might: 1.02, run: 5.7, sprint: 8.4, weight: 0.96, m1: [m(7, 3, 9, 5, 3.0), m(8, 3, 10, 5.5, 3.1), m(9, 3, 12, 6.5, 3.3), m(12, 4, 21, 11, 4.0, 1.3)],
+    skills: [
+      { id: 'headsup', name: 'Heads Up', dur: 56, cd: 480, range: 14, shots: [0, 1, 2].map((i) => ({ at: 20 + i * 6, yaw: (i - 1) * 0.12, speed: 22, r: 0.85, life: 52, dmg: 8, stun: 32, kb: 7, up: 5, boom: 1.9, kind: 'rock' as const })) },
+      { id: 'wrongway', name: 'Wrong Way Up', dur: 66, cd: 660, range: 6, armor: [4, 44], hits: [h(20, 0, 4.4, 6, 40, 0, 15, 0.9, { to: 24, radial: true, brk: true }), h(44, 0, 4.8, 13, 40, 7, -6, 1.4, { to: 49, radial: true, brk: true, otg: true })] },
+      { id: 'badlanding', name: 'Bad Landing', dur: 80, cd: 660, range: 11, inv: [6, 18], leap: { at: 9, air: 36, h: 7 }, land: h(0, 0.3, 3.9, 19, 42, 14, 10, 1.7, { radial: true, brk: true }) },
+      { id: 'zerog', name: 'Zero G', dur: 46, cd: 840, range: 7.5, hits: [h(16, 1, 0.95, 3, 30, 0, 0, 0.4, { to: 21, len: 6.6, grab: true, brk: true })],
+        grab: { dur: 92, rel: 70, dmg: 16, kb: 9, up: 12, path: [[0, 2.6, 0.2], [16, 2.3, 2.2], [34, 2, 3], [56, 1.9, 3.4], [66, 1.9, 2.4], [70, 1.9, 0]] } },
+    ],
+    super: { id: 'floats', name: 'Everybody Floats', dur: 146, cd: 0, range: 12, armor: [0, 130], hits: [h(26, 0, 7.8, 3, 34, -2, 4, 0.1, { to: 92, every: 11, radial: true, brk: true }), h(114, 0, 7.8, 33, 56, 12, 16, 2, { to: 119, radial: true, brk: true, otg: true })] } },
+  // VOIDBANE: long reach, wide cuts, and she is never where the last one came from
+  22: { hp: 108, might: 1.05, run: 5.8, sprint: 8.6, weight: 1, m1: [m(8, 3, 9, 5.5, 3.1, 1.2), m(8, 3, 10, 6, 3.2, 1.2), m(9, 3, 12, 7, 3.4, 1.3), m(13, 4, 22, 11, 4.2, 1.45)],
+    skills: [
+      { id: 'cleanse', name: 'Cleanse', dur: 54, cd: 420, range: 5.5, armor: [4, 24], go: [[8, 18, 10]], hits: [h(17, 0.2, 3, 16, 40, 13, 5, 1.3, { to: 22, radial: true, brk: true })] },
+      { id: 'allflash', name: 'All Flash', dur: 62, cd: 540, range: 13, shots: [{ at: 20, speed: 17, r: 1.25, life: 62, dmg: 7, stun: 32, kb: 3, up: 2, every: 9, brk: true, kind: 'scythe' }] },
+      { id: 'lastseason', name: 'So Last Season', dur: 52, cd: 600, range: 13, inv: [4, 25], blink: { a: 8, b: 20, how: 'under' }, hits: [h(24, 0.5, 2.3, 17, 42, 12, 7, 1.4, { to: 28, brk: true })] },
+      { id: 'impurities', name: 'Impurities', dur: 66, cd: 660, range: 9, hits: [h(16, 1, 0.9, 5, 40, 0, 0, 0.6, { to: 21, len: 7.6, pull: true, brk: true }), h(38, 0.9, 2.1, 14, 40, 6, 13, 1.4, { to: 43, brk: true })], blasts: [0, 1, 2].map((i) => ({ at: 40 + i * 4, fwd: 2.2 + i * 1.7, r: 1.5, dmg: 5, stun: 32, kb: 3, up: 9, brk: true, kind: 'reap' as const })) },
+    ],
+    super: { id: 'judgement', name: 'Cleanse This World', dur: 148, cd: 0, range: 12, armor: [0, 132], inv: [0, 14], hits: [h(24, 0, 7.4, 3.6, 34, -4, 0, 0.1, { to: 92, every: 11, radial: true, brk: true }), h(116, 0, 7.6, 33, 56, 20, 11, 2, { to: 121, radial: true, brk: true, otg: true })] } },
+  // SPINOVER: by the time the bell over the door rings he has been through you twice
+  23: { hp: 94, run: 7, sprint: 10.4, weight: 0.9, m1: [m(5, 3, 7, 4, 3.6), m(6, 3, 8, 4.5, 3.7), m(7, 3, 9, 5.5, 3.9), m(10, 4, 18, 9, 4.8, 1.25)],
+    skills: [
+      { id: 'orderup', name: 'Order Up', dur: 50, cd: 390, range: 13, shots: [0, 1, 2, 3].map((i) => ({ at: 12 + i * 6, yaw: [-0.1, 0.1, -0.04, 0.04][i], speed: 31, r: 0.8, life: 34, dmg: 5, stun: 28, kb: 4, up: 1, kind: 'gale' as const })) },
+      { id: 'spinover', name: 'Spin Over', dur: 62, cd: 540, range: 8, armor: [4, 42], go: [[8, 42, 14]], hits: [h(10, 0.3, 1.7, 3.2, 26, 1, 0, 0.3, { to: 38, every: 6, radial: true }), h(43, 0.8, 2, 8, 36, 15, 7, 1.2, { to: 47, brk: true })] },
+      { id: 'doubleshift', name: 'Double Shift', dur: 54, cd: 600, range: 14, inv: [3, 24], blink: { a: 6, b: 17, how: 'under' }, hits: [h(20, 0.4, 2, 7, 30, 1, 0, 0.8, { to: 23, brk: true }), h(31, 0.6, 2.2, 10, 38, 13, 8, 1.3, { to: 35, brk: true })] },
+      { id: 'headwind', name: 'Headwind', dur: 60, cd: 660, range: 9, armor: [6, 30], hits: [h(22, 1, 1.7, 13, 40, 22, 6, 1.4, { to: 27, len: 7, brk: true })], blasts: [0, 1, 2].map((i) => ({ at: 24 + i * 4, fwd: 2.6 + i * 2.2, r: 1.5, dmg: 4, stun: 30, kb: 8, up: 7, kind: 'gust' as const })) },
+    ],
+    super: { id: 'samedream', name: 'The Same Dream', dur: 146, cd: 0, range: 12, armor: [0, 130], go: [[20, 96, 3.5]], hits: [h(22, 0, 6.8, 3.2, 30, -5, 2, 0.1, { to: 96, every: 9, radial: true, brk: true }), h(114, 0, 7.2, 31, 54, 22, 14, 1.9, { to: 119, radial: true, brk: true, otg: true })] } },
 };
 /** What the hull throws up as it goes under. */
 function round11(kind: Blast['kind'] = 'sea'): Blast[] { return Array.from({ length: 10 }, (_, i) => ({ at: 54 + i * 5, fwd: 5 + Math.cos(i * 2.4) * (3 + i * 0.7), side: Math.sin(i * 2.4) * (3 + i * 0.7), r: 2.6, dmg: 14, stun: 36, kb: 6, up: 14, brk: true, kind })); }
@@ -310,6 +338,12 @@ export const FORGED: Partial<Record<CharId, Set4>> = {
   19: forge('Veteran', { speed: 34, dmg: 16, kb: 12, up: 2, brk: true }, { dur: 48, range: 8, armor: [4, 30], go: [[10, 20, 25]] }, { dmg: 21, kb: 15, up: 3 }, { tick: [9, 3], kb: 18, up: 5 }),
   // mirrors: one cut, seen from three sides
   20: forge('Mirror', [-0.18, 0, 0.18].map((yaw) => ({ yaw, dmg: 7, kb: 5, speed: 24, brk: true })), { dur: 58, range: 10, inv: [6, 24], blink: { a: 9, b: 19, how: 'under' }, go: [], blasts: line('mirror', 3, { dmg: 6 }) }, { at: 24, to: 29, fwd: 0.4, len: 2, dmg: 16, kb: 11, up: 6 }, { kb: 17, up: 9, boom: 2.5 }),
+  // weight: the cut is a slab of road, the thrust lands like one
+  21: forge('Heavy', { kind: 'rock', speed: 20, dmg: 12, kb: 8, up: 7, boom: 2.3, brk: true }, { dur: 62, range: 9, blasts: line('grav', 4, { dmg: 6, up: 13 }) }, { dmg: 17, kb: 8, up: 12 }, { kb: 8, up: 17, boom: 2.6 }),
+  // the scythe: the cut keeps turning, the thrust comes from behind
+  22: forge('Reaper', { kind: 'scythe', speed: 16, life: 60, every: 10, dmg: 6, kb: 2, up: 1, brk: true }, { dur: 58, range: 11, inv: [6, 24], blink: { a: 9, b: 19, how: 'under' }, go: [], blasts: line('reap', 3, { dmg: 6 }) }, { at: 24, to: 29, fwd: 0.4, len: 2, dmg: 16, kb: 11, up: 6 }, { kb: 16, up: 9, tick: [8, 2] }),
+  // wind: three cuts before the first one lands
+  23: forge('Gale', [-0.07, 0.07, 0].map((yaw, i) => ({ kind: 'gale' as const, at: 13 + i * 4, yaw, speed: 32, dmg: 6, kb: 4, up: 1 })), { dur: 46, range: 10, go: [[9, 19, 27]] }, { dmg: 16, kb: 18, up: 5 }, { kb: 23, up: 8, tick: [5, 2] }),
 };
 /** The four specials a fighter has right now. */
 /** The four moves on the buttons right now: awakened, forged from a stolen power, or the usual ones. */
@@ -340,6 +374,9 @@ export const FINISH: Record<CharId, Skill> = {
   18: fin(18, 'No Witnesses', 130, 98, 6, 16, [[0, 1.1, 0], [12, 1.2, 0], [26, 1.3, 0.2], [44, 1.35, 1.5], [84, 1.35, 1.6], [92, 1.35, 1.5], [98, 1.35, 1.9]]),
   19: fin(19, 'Class Dismissed', 126, 98, 7, 2, [[0, 1.05, 0], [14, 0.9, 0], [30, 0.85, 0.05], [58, 0.8, 0], [98, 0.85, 0]]),
   20: fin(20, 'Take a Good Look', 134, 98, 20, 10, [[0, 1.15, 0], [14, 1.1, 0], [30, 1.3, 0.35], [62, 1.5, 0.4], [98, 1.55, 0.4]]),
+  21: fin(21, 'What Goes Up', 138, 104, 5, 6, [[0, 1.1, 0], [14, 1.1, 0.1], [30, 1.3, 1.4], [56, 1.4, 4.6], [82, 1.4, 5.2], [94, 1.4, 5.2], [104, 1.4, 0]]),
+  22: fin(22, 'Last Rites for Nobody', 132, 98, 12, 6, [[0, 1.3, 0], [14, 1.25, 0], [30, 1.3, 0.5], [60, 1.35, 0.7], [90, 1.35, 0.7], [98, 1.35, 0.5]]),
+  23: fin(23, 'Table for One', 128, 96, 22, 9, [[0, 1.1, 0], [12, 1.15, 0], [30, 1.2, 0.5], [60, 1.2, 1.1], [86, 1.2, 1.2], [96, 1.3, 0.9]]),
 };
 /** Two finishers everybody knows. Each fighter does them with their own power, and they take turns with the fighter's own. */
 export const SHARED: readonly Skill[] = [

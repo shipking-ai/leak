@@ -9,7 +9,7 @@ import sys
 import numpy as np
 from PIL import Image, ImageFilter
 SRC, OUT = sys.argv[1:3]; N = 160
-INK = ['#ff9a3d', '#4fb3ff', '#ff5a1f', '#a77bff', '#e0432a', '#f0b33c', '#ff6f93', '#a9e2ff', '#ffd27a', '#ff9a3d', '#ff5d46', '#5fdcf5', '#b98aff', '#e8c27e', '#9a93ff', '#ff5f78', '#ff7ab8', '#ff9c46', '#3fe0b8', '#d8d3cc', '#a67cff']
+INK = ['#ff9a3d', '#4fb3ff', '#ff5a1f', '#a77bff', '#e0432a', '#f0b33c', '#ff6f93', '#a9e2ff', '#ffd27a', '#ff9a3d', '#ff5d46', '#5fdcf5', '#b98aff', '#e8c27e', '#9a93ff', '#ff5f78', '#ff7ab8', '#ff9c46', '#3fe0b8', '#d8d3cc', '#a67cff', '#b6ee3a', '#d65cff', '#ffdf4a']
 sheet = Image.new('RGB', (6 * N, (len(INK) + 5) // 6 * N)); yy, xx = np.mgrid[0:480, 0:480] / 480
 for i, ink in enumerate(INK):
     a, b = (np.asarray(Image.open(f'{SRC}/{i}{k}.png').convert('RGB').resize((480, 480))).astype(float) for k in ('', 'b'))

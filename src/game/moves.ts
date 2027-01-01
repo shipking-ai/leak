@@ -1,8 +1,8 @@
 // launcher (block + heavy): anti-air riser. throw (block + light, close): beats blocking. air: jump-in strike.
 export type MoveId = 'light1' | 'light2' | 'light3' | 'heavy' | 'launcher' | 'throw' | 'air';
 type CoreMove = 'light1' | 'light2' | 'light3' | 'heavy';
-export type CharId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20;
-export const ROSTER: readonly CharId[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+export type CharId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23;
+export const ROSTER: readonly CharId[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
 /** SHIP KING and WOCKEE belong to whoever owns the game. The server checks who that is. */
 export const ownerOnly = (c: unknown) => c === 11 || c === 12;
 
@@ -165,12 +165,30 @@ const CORE_MOVES: Record<CharId, Record<CoreMove, MoveDef>> = {
     light3: move('light3', 15, 4, 19, 12, 2.9, 25, 6.8, false, 5.8, 0, false, 1.85, 0.055),
     heavy: move('heavy', 29, 6, 29, 22, 3.9, 34, 6.2, true, 6.2, 6.6, true, 3, 0.042),
   },
+  21: {
+    light1: move('light1', 10, 3, 11, 6, 2.1, 15, 1.3, false, 0, 0, false, 1.35, 0.034),
+    light2: move('light2', 11, 3, 12, 7, 2.3, 17, 1.6, false, 0, 0, false, 1.45, 0.042),
+    light3: move('light3', 15, 4, 19, 12, 2.7, 26, 6.8, false, 6.4, 0, false, 1.8, 0.055),
+    heavy: move('heavy', 30, 6, 29, 23, 3.4, 35, 6.4, true, 6.6, 7.2, true, 2.8, 0.042),
+  },
+  22: {
+    light1: move('light1', 11, 3, 11, 6, 2.7, 15, 1.2, false, 0, 0, false, 1.55, 0.034),
+    light2: move('light2', 12, 3, 13, 7, 2.9, 17, 1.5, false, 0, 0, false, 1.65, 0.042),
+    light3: move('light3', 16, 4, 20, 13, 3.3, 26, 6.6, false, 5.8, 0, false, 2, 0.055),
+    heavy: move('heavy', 30, 6, 30, 24, 4.4, 35, 6.2, true, 6.2, 6.6, true, 3.2, 0.042),
+  },
+  23: {
+    light1: move('light1', 8, 3, 9, 4.5, 2.4, 13, 1, false, 0, 0, false, 1.35, 0.038),
+    light2: move('light2', 9, 3, 10, 5.5, 2.6, 15, 1.2, false, 0, 0, false, 1.45, 0.046),
+    light3: move('light3', 13, 4, 17, 10.5, 3, 24, 6.4, false, 5.8, 0, false, 1.8, 0.06),
+    heavy: move('heavy', 26, 6, 27, 18, 4.2, 33, 5.8, true, 6, 6.4, true, 2.9, 0.048),
+  },
 };
 
 // Universal moves, tuned per fighter: [startup, recovery, damage] for ROOK, CABLE, BLASTFORGE, CIPHER, BLOOD KING, VOLTSTRIKE, HALF SWORD, COLDFORGE, EPOCHUS, LAVA EYES, SKULL BASH, SHIP KING, WOCKEE, CASSIAN, SILHOUETTE, THE WIDOW, VEX, GUNNER, ECHO, MARCUS, REFLECT.
-const LAUNCHER: Record<CharId, [number, number, number]> = [[10, 24, 9], [13, 28, 13], [13, 28, 12], [10, 24, 8], [13, 28, 13], [10, 24, 9], [11, 25, 9], [13, 28, 12], [12, 25, 13], [9, 23, 9], [14, 28, 15], [9, 22, 20], [8, 20, 19], [11, 25, 10], [9, 23, 9], [12, 26, 13], [9, 22, 9], [14, 28, 14], [10, 23, 9], [10, 25, 11], [11, 24, 11]];
-const THROW: Record<CharId, [number, number, number]> = [[6, 26, 11], [7, 28, 15], [7, 28, 14], [6, 26, 10], [7, 28, 15], [6, 26, 11], [6, 26, 11], [7, 28, 14], [6, 26, 15], [5, 25, 11], [7, 28, 18], [5, 20, 26], [5, 19, 25], [6, 26, 13], [5, 25, 11], [6, 27, 16], [5, 24, 11], [7, 28, 17], [5, 25, 12], [5, 26, 15], [6, 25, 13]];
-const AIR: Record<CharId, [number, number, number]> = [[6, 10, 7], [8, 12, 10], [8, 12, 9], [6, 10, 6], [8, 12, 10], [6, 10, 7], [7, 10, 7], [8, 12, 9], [7, 11, 10], [6, 10, 7], [9, 12, 12], [7, 9, 18], [6, 8, 17], [7, 11, 8], [6, 9, 7], [7, 11, 10], [6, 9, 7], [9, 13, 12], [7, 10, 8], [7, 10, 9], [7, 11, 9]];
+const LAUNCHER: Record<CharId, [number, number, number]> = [[10, 24, 9], [13, 28, 13], [13, 28, 12], [10, 24, 8], [13, 28, 13], [10, 24, 9], [11, 25, 9], [13, 28, 12], [12, 25, 13], [9, 23, 9], [14, 28, 15], [9, 22, 20], [8, 20, 19], [11, 25, 10], [9, 23, 9], [12, 26, 13], [9, 22, 9], [14, 28, 14], [10, 23, 9], [10, 25, 11], [11, 24, 11], [11, 25, 11], [12, 26, 12], [9, 22, 9]];
+const THROW: Record<CharId, [number, number, number]> = [[6, 26, 11], [7, 28, 15], [7, 28, 14], [6, 26, 10], [7, 28, 15], [6, 26, 11], [6, 26, 11], [7, 28, 14], [6, 26, 15], [5, 25, 11], [7, 28, 18], [5, 20, 26], [5, 19, 25], [6, 26, 13], [5, 25, 11], [6, 27, 16], [5, 24, 11], [7, 28, 17], [5, 25, 12], [5, 26, 15], [6, 25, 13], [6, 26, 13], [6, 26, 14], [5, 24, 11]];
+const AIR: Record<CharId, [number, number, number]> = [[6, 10, 7], [8, 12, 10], [8, 12, 9], [6, 10, 6], [8, 12, 10], [6, 10, 7], [7, 10, 7], [8, 12, 9], [7, 11, 10], [6, 10, 7], [9, 12, 12], [7, 9, 18], [6, 8, 17], [7, 11, 8], [6, 9, 7], [7, 11, 10], [6, 9, 7], [9, 13, 12], [7, 10, 8], [7, 10, 9], [7, 11, 9], [8, 11, 10], [8, 11, 10], [6, 9, 8]];
 const universal = (c: CharId): Record<'launcher' | 'throw' | 'air', MoveDef> => ({
   launcher: move('launcher', LAUNCHER[c][0], 4, LAUNCHER[c][1], LAUNCHER[c][2], 1.95, 30, 2.0, true, 2.2, 10.2, false, 1.2, 0.034),
   throw: move('throw', THROW[c][0], 3, THROW[c][1], THROW[c][2], 1.42, 30, 5.0, true, 7.4, 5.2, false, 0.9, 0.03),
@@ -184,13 +202,14 @@ export const MOVES: Record<CharId, Record<MoveId, MoveDef>> = {
   13: { ...CORE_MOVES[13], ...universal(13) }, 14: { ...CORE_MOVES[14], ...universal(14) }, 15: { ...CORE_MOVES[15], ...universal(15) },
   16: { ...CORE_MOVES[16], ...universal(16) }, 17: { ...CORE_MOVES[17], ...universal(17) },
   18: { ...CORE_MOVES[18], ...universal(18) }, 19: { ...CORE_MOVES[19], ...universal(19) }, 20: { ...CORE_MOVES[20], ...universal(20) },
+  21: { ...CORE_MOVES[21], ...universal(21) }, 22: { ...CORE_MOVES[22], ...universal(22) }, 23: { ...CORE_MOVES[23], ...universal(23) },
 };
 
 export const CHAIN: Record<MoveId, MoveId | null> = { light1: 'light2', light2: 'light3', light3: null, heavy: null, launcher: null, throw: null, air: null };
 export const THROW_RANGE = 1.6;
 export const moveTotal = (m: MoveDef) => m.startup + m.active + m.recovery;
-export const CHAR_NAMES = ['ROOK', 'CABLE', 'BLASTFORGE', 'CIPHER', 'BLOOD KING', 'VOLTSTRIKE', 'HALF SWORD', 'COLDFORGE', 'EPOCHUS', 'LAVA EYES', 'SKULL BASH', 'SHIP KING', 'WOCKEE', 'CASSIAN', 'SILHOUETTE', 'THE WIDOW', 'VEX', 'GUNNER', 'ECHO', 'MARCUS', 'REFLECT'] as const;
-export const CHAR_TAGS = ['Shadow', 'Storm', 'Furnace', 'Broken glass', 'Iron and blood', 'Lightning', 'Broken blade', 'Absolute zero', 'The last star', 'Melted steel', 'Twin dragons', 'The whole ocean', 'The last moon', 'The fixer', 'No footsteps', 'Diamonds and spite', 'Sister act', 'One of one', 'No footprints', 'Ten years dead', 'Cursed arm'] as const;
+export const CHAR_NAMES = ['ROOK', 'CABLE', 'BLASTFORGE', 'CIPHER', 'BLOOD KING', 'VOLTSTRIKE', 'HALF SWORD', 'COLDFORGE', 'EPOCHUS', 'LAVA EYES', 'SKULL BASH', 'SHIP KING', 'WOCKEE', 'CASSIAN', 'SILHOUETTE', 'THE WIDOW', 'VEX', 'GUNNER', 'ECHO', 'MARCUS', 'REFLECT', 'GRAVITY KID', 'VOIDBANE', 'SPINOVER'] as const;
+export const CHAR_TAGS = ['Shadow', 'Storm', 'Furnace', 'Broken glass', 'Iron and blood', 'Lightning', 'Broken blade', 'Absolute zero', 'The last star', 'Melted steel', 'Twin dragons', 'The whole ocean', 'The last moon', 'The fixer', 'No footsteps', 'Diamonds and spite', 'Sister act', 'One of one', 'No footprints', 'Ten years dead', 'Cursed arm', 'Which way is down', 'Here to cleanse', 'Burnt coffee'] as const;
 export const CHAR_STATS: { power: number; speed: number; reach: number; weight: number }[] = [
   { power: 62, speed: 92, reach: 86, weight: 40 },
   { power: 96, speed: 52, reach: 58, weight: 88 },
@@ -213,6 +232,9 @@ export const CHAR_STATS: { power: number; speed: number; reach: number; weight: 
   { power: 66, speed: 86, reach: 88, weight: 46 },
   { power: 88, speed: 78, reach: 46, weight: 72 },
   { power: 72, speed: 74, reach: 80, weight: 60 },
+  { power: 80, speed: 64, reach: 74, weight: 58 },
+  { power: 84, speed: 66, reach: 90, weight: 62 },
+  { power: 62, speed: 98, reach: 68, weight: 44 },
 ];
 export const CHAR_DESCS = [
   'Runaway with something living in his shadow. Quick hands, long reach, drags people across the floor.',
@@ -236,4 +258,7 @@ export const CHAR_DESCS = [
   'She can track you by the wear on your boots. By the time you see the wire you are already in it.',
   'He taught Cassian everything he knows, and then he stopped. One worn knife, no wasted movement.',
   'Steps through mirrors and comes out of whichever one you are not watching. The arm is cursed, and it does the work.',
+  'Picks up the street and puts it down on people. Very strong, very young, still working on landings.',
+  'She came to cleanse the world of its impurities. The scythe does not come with a manual.',
+  'Waits tables, dreams about the end of the world, and moves like the wind is late for something. The apron stays on.',
 ];

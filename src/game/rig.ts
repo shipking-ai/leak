@@ -51,6 +51,10 @@ export const DIMS: Record<CharId, CharDims> = [
   { hipY: 0.97, torso: 0.55, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.42, foreArm: 0.4, thigh: 0.485, shin: 0.485, shoulderZ: 0.22, hipZ: 0.115, shoulderDrop: 0.06, bodyR: 0.14 },
   { hipY: 1.01, torso: 0.6, neck: 0.11, headOff: 0.19, headR: 0.16, upperArm: 0.45, foreArm: 0.42, thigh: 0.505, shin: 0.505, shoulderZ: 0.27, hipZ: 0.13, shoulderDrop: 0.06, bodyR: 0.17 },
   { hipY: 0.99, torso: 0.58, neck: 0.11, headOff: 0.19, headR: 0.16, upperArm: 0.44, foreArm: 0.41, thigh: 0.495, shin: 0.495, shoulderZ: 0.26, hipZ: 0.125, shoulderDrop: 0.06, bodyR: 0.16 },
+  // GRAVITY KID, VOIDBANE, SPINOVER
+  { hipY: 0.95, torso: 0.56, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.42, foreArm: 0.39, thigh: 0.475, shin: 0.475, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.15 },
+  { hipY: 1, torso: 0.57, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.44, foreArm: 0.41, thigh: 0.5, shin: 0.5, shoulderZ: 0.23, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.15 },
+  { hipY: 0.98, torso: 0.57, neck: 0.11, headOff: 0.18, headR: 0.15, upperArm: 0.43, foreArm: 0.4, thigh: 0.49, shin: 0.49, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.15 },
 ];
 
 // 11 pose parameters + root vertical offset. Angles are absolute, measured from straight down, positive forward.

@@ -1017,6 +1017,9 @@ kbd {
 .pick-btn[data-char="18"], .pick-btn[data-ochar="18"] { --c0: #3fe0b8; }
 .pick-btn[data-char="19"], .pick-btn[data-ochar="19"] { --c0: #d8d3cc; }
 .pick-btn[data-char="20"], .pick-btn[data-ochar="20"] { --c0: #a67cff; }
+.pick-btn[data-char="21"], .pick-btn[data-ochar="21"] { --c0: #b6ee3a; }
+.pick-btn[data-char="22"], .pick-btn[data-ochar="22"] { --c0: #d65cff; }
+.pick-btn[data-char="23"], .pick-btn[data-ochar="23"] { --c0: #ffdf4a; }
 .pick-info.c12 { --accent: #b98aff; }
 .pick-info.c13 { --accent: #e8c27e; }
 .pick-info.c14 { --accent: #9a93ff; }
@@ -1026,6 +1029,9 @@ kbd {
 .pick-info.c18 { --accent: #3fe0b8; }
 .pick-info.c19 { --accent: #d8d3cc; }
 .pick-info.c20 { --accent: #a67cff; }
+.pick-info.c21 { --accent: #b6ee3a; }
+.pick-info.c22 { --accent: #d65cff; }
+.pick-info.c23 { --accent: #ffdf4a; }
 .fpanel.p1.char12 .hp-track { border-left-color: #b98aff; }
 .fpanel.p1.char13 .hp-track { border-left-color: #e8c27e; }
 .fpanel.p1.char14 .hp-track { border-left-color: #9a93ff; }
@@ -1035,6 +1041,9 @@ kbd {
 .fpanel.p1.char18 .hp-track { border-left-color: #3fe0b8; }
 .fpanel.p1.char19 .hp-track { border-left-color: #d8d3cc; }
 .fpanel.p1.char20 .hp-track { border-left-color: #a67cff; }
+.fpanel.p1.char21 .hp-track { border-left-color: #b6ee3a; }
+.fpanel.p1.char22 .hp-track { border-left-color: #d65cff; }
+.fpanel.p1.char23 .hp-track { border-left-color: #ffdf4a; }
 .fpanel.p2.char12 .hp-track { border-right-color: #ffc46a; }
 .fpanel.p2.char13 .hp-track { border-right-color: #7fb0e8; }
 .fpanel.p2.char14 .hp-track { border-right-color: #ff9a7a; }
@@ -1044,6 +1053,9 @@ kbd {
 .fpanel.p2.char18 .hp-track { border-right-color: #ffb07a; }
 .fpanel.p2.char19 .hp-track { border-right-color: #e0605a; }
 .fpanel.p2.char20 .hp-track { border-right-color: #8fe8ff; }
+.fpanel.p2.char21 .hp-track { border-right-color: #ff7a5c; }
+.fpanel.p2.char22 .hp-track { border-right-color: #7be8d0; }
+.fpanel.p2.char23 .hp-track { border-right-color: #8fc8ff; }
 .fpanel.p1.char4 .hp-track { border-left-color: #e0432a; }
 .fpanel.p2.char4 .hp-track { border-right-color: #6f7dff; }
 
@@ -1105,8 +1117,8 @@ kbd {
 
 /* ---- fighter pickers: one tidy block of portraits, the name underneath ---- */
 .mm-pick, .pick-row { display: grid; gap: var(--tg, 6px); isolation: isolate; }
-.mm-pick { --t: clamp(50px, 4.4vw, 74px); grid-template-columns: repeat(7, var(--t)); }
-.pick-row, .online-pick .pick-row { grid-template-columns: repeat(7, minmax(0, 1fr)); width: 100%; max-width: 460px; }
+.mm-pick { --t: clamp(46px, 3.9vw, 66px); grid-template-columns: repeat(8, var(--t)); }
+.pick-row, .online-pick .pick-row { grid-template-columns: repeat(8, minmax(0, 1fr)); width: 100%; max-width: 460px; }
 .mm-pick button, .pick-btn, .pick-btn.on, .online-pick .pick-btn { position: relative; display: block; width: 100%; min-width: 0; min-height: 0; aspect-ratio: 1; padding: 0; border: 0; border-radius: 3px; opacity: 1; background: #1b1713 url('/assets/faces.webp') var(--fx) var(--fy) / 600% var(--fh) no-repeat !important; filter: brightness(.74) saturate(.85); transition: filter var(--fast), transform var(--fast); }
 .mm-pick button:hover, .pick-btn:hover { filter: none; }
 .mm-pick button[aria-pressed=true], .pick-btn.on, .pick-btn.on:hover { filter: none; box-shadow: 0 0 0 2px var(--ink), 0 0 0 5px var(--ring, var(--pink)) !important; z-index: 1; }
@@ -1121,9 +1133,9 @@ kbd {
 @media (min-width: 761px) { .mm-logo { font-size: clamp(84px, min(17vw, 21vh), 250px); } }
 @media (max-height: 760px) and (min-width: 761px) { .mm-logo { font-size: clamp(84px, 12vw, 150px); } .mm-pick { --t: 54px; } .mm-name { margin-top: 12px; font-size: 34px; } }
 @media (max-height: 600px) and (min-width: 700px) { .mm-pick { --t: 46px; --tg: 5px; } .mm-logo { font-size: 80px; } .mm-name { margin-top: 9px; font-size: 29px; } .mm-line { min-height: 0; margin-bottom: 10px; } }
-@media (max-height: 520px) and (orientation: landscape) { .mm-pick { --t: 38px; grid-template-columns: repeat(11, var(--t)); } .mm-logo { font-size: 62px; } .mm-name { margin-top: 8px; font-size: 25px; } .select-cols .pick-row { grid-template-columns: repeat(7, minmax(0, 1fr)); max-width: 350px; } .online-pick .pick-row { grid-template-columns: repeat(9, minmax(0, 1fr)); max-width: 430px; } }
+@media (max-height: 520px) and (orientation: landscape) { .mm-pick { --t: 38px; grid-template-columns: repeat(12, var(--t)); } .mm-logo { font-size: 62px; } .mm-name { margin-top: 8px; font-size: 25px; } .select-cols .pick-row { grid-template-columns: repeat(7, minmax(0, 1fr)); max-width: 350px; } .online-pick .pick-row { grid-template-columns: repeat(9, minmax(0, 1fr)); max-width: 430px; } }
 @media (max-width: 760px) and (orientation: portrait) {
-  .mm-pick { width: 100%; max-width: 460px; grid-template-columns: repeat(7, minmax(0, 1fr)); } .mm-logo { font-size: 23vw; } .mm-name { margin-top: 12px; font-size: 31px; } .mm-name + .mm-line { margin: 4px 0 10px; font-size: 17px; }
+  .mm-pick { width: 100%; max-width: 460px; grid-template-columns: repeat(8, minmax(0, 1fr)); } .mm-logo { font-size: 23vw; } .mm-name { margin-top: 12px; font-size: 31px; } .mm-name + .mm-line { margin: 4px 0 10px; font-size: 17px; }
   .mm-go { font-size: 27px; padding: 11px 26px 13px; } .mm > .mm-cz { margin: -45px 0 6px 134px; } .mm-opts { margin: 8px 0 8px; gap: 4px 16px; font-size: 17px; } .mm-more { gap: 0 20px; } .mm-more button { font-size: 20px; }
   .menu.styling .mm-pick { grid-template-columns: repeat(9, minmax(0, 1fr)); --tg: 4px; }
 }
