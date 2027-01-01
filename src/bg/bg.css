@@ -40,6 +40,7 @@
 .bg-dot[hidden] { display: none; }
 
 /* admin */
+:has(>.menu:not(.hidden))>.adm-fab,:has(>.menu:not(.hidden)) .adm-fab{display:none}
 .adm-fab{position:absolute;z-index:60;left:max(18px,env(safe-area-inset-left));top:120px;pointer-events:auto;min-width:62px;height:40px;padding:0 12px;background:rgb(18 15 13/.72);color:#f3eee3;font:700 18px "Barlow Condensed","Arial Narrow",sans-serif;box-shadow:inset 0 -3px #e8482c}
 .adm{position:absolute;z-index:90;right:0;top:0;bottom:0;width:min(400px,100vw);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;pointer-events:auto;padding:max(18px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) 28px 20px;background:rgb(17 14 12/.95);color:#f3eee3;font:500 19px/1.3 "Barlow Condensed","Arial Narrow",sans-serif}.adm[hidden],.adm-fab[hidden]{display:none}
 .adm header{display:flex;justify-content:space-between;align-items:center}.adm h2{font-size:40px;font-weight:800;line-height:1;margin:0}.adm h3{font-size:24px;font-weight:700;margin:22px 0 6px}.adm p{margin:6px 0 10px;opacity:.85}.adm .adm-msg{min-height:25px;color:#ffb39f;opacity:1;margin:2px 0 8px}

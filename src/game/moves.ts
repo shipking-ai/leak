@@ -1,7 +1,8 @@
 // launcher (block + heavy): anti-air riser. throw (block + light, close): beats blocking. air: jump-in strike.
 export type MoveId = 'light1' | 'light2' | 'light3' | 'heavy' | 'launcher' | 'throw' | 'air';
 type CoreMove = 'light1' | 'light2' | 'light3' | 'heavy';
-export type CharId = 0 | 1 | 2 | 3 | 4;
+export type CharId = 0 | 1 | 2 | 3 | 4 | 5;
+export const ROSTER: readonly CharId[] = [0, 1, 2, 3, 4, 5];
 
 export interface MoveDef {
   id: MoveId;
@@ -31,6 +32,7 @@ const move = (
 // index 2 = BLASTFORGE (medium speed, medium-heavy damage, fire control, slow dash recovery),
 // index 3 = CIPHER (fastest movement, lowest HP/damage, longest combos, Rewrite Step teleport).
 // index 4 = BLOOD KING (armoured executioner: long reach, hits like a door, slow to start).
+// index 5 = VOLTSTRIKE (storm in a coat: quick hands, long legs, folds if you catch him).
 const CORE_MOVES: Record<CharId, Record<CoreMove, MoveDef>> = {
   0: {
     light1: move('light1', 10, 3, 9, 5, 1.95, 14, 1.1, false, 0, 0, false, 1.3, 0.032),
@@ -65,12 +67,18 @@ const CORE_MOVES: Record<CharId, Record<CoreMove, MoveDef>> = {
     light3: move('light3', 18, 5, 21, 13, 2.45, 26, 7.0, false, 5.8, 0, false, 1.85, 0.056),
     heavy: move('heavy', 38, 6, 33, 24, 3.2, 35, 6.0, true, 5.4, 8.6, true, 2.5, 0.022),
   },
+  5: {
+    light1: move('light1', 10, 3, 11, 5, 2.0, 14, 1.1, false, 0, 0, false, 1.35, 0.034),
+    light2: move('light2', 12, 3, 12, 6, 2.1, 16, 1.5, false, 0, 0, false, 1.5, 0.046),
+    light3: move('light3', 14, 4, 19, 9, 2.35, 24, 6.2, false, 5.4, 0, false, 1.8, 0.066),
+    heavy: move('heavy', 30, 6, 30, 18, 3.3, 32, 6.0, true, 6.0, 6.8, true, 2.7, 0.044),
+  },
 };
 
-// Universal moves, tuned per fighter: [startup, recovery, damage] for ROOK, CABLE, BLASTFORGE, CIPHER, BLOOD KING.
-const LAUNCHER: [number, number, number][] = [[10, 24, 9], [13, 28, 13], [13, 28, 12], [10, 24, 8], [13, 28, 13]];
-const THROW: [number, number, number][] = [[6, 26, 11], [7, 28, 15], [7, 28, 14], [6, 26, 10], [7, 28, 15]];
-const AIR: [number, number, number][] = [[6, 10, 7], [8, 12, 10], [8, 12, 9], [6, 10, 6], [8, 12, 10]];
+// Universal moves, tuned per fighter: [startup, recovery, damage] for ROOK, CABLE, BLASTFORGE, CIPHER, BLOOD KING, VOLTSTRIKE.
+const LAUNCHER: Record<CharId, [number, number, number]> = [[10, 24, 9], [13, 28, 13], [13, 28, 12], [10, 24, 8], [13, 28, 13], [10, 24, 9]];
+const THROW: Record<CharId, [number, number, number]> = [[6, 26, 11], [7, 28, 15], [7, 28, 14], [6, 26, 10], [7, 28, 15], [6, 26, 11]];
+const AIR: Record<CharId, [number, number, number]> = [[6, 10, 7], [8, 12, 10], [8, 12, 9], [6, 10, 6], [8, 12, 10], [6, 10, 7]];
 const universal = (c: CharId): Record<'launcher' | 'throw' | 'air', MoveDef> => ({
   launcher: move('launcher', LAUNCHER[c][0], 4, LAUNCHER[c][1], LAUNCHER[c][2], 1.95, 30, 2.0, true, 2.2, 10.2, false, 1.2, 0.034),
   throw: move('throw', THROW[c][0], 3, THROW[c][1], THROW[c][2], 1.42, 30, 5.0, true, 7.4, 5.2, false, 0.9, 0.03),
@@ -78,20 +86,21 @@ const universal = (c: CharId): Record<'launcher' | 'throw' | 'air', MoveDef> => 
 });
 export const MOVES: Record<CharId, Record<MoveId, MoveDef>> = {
   0: { ...CORE_MOVES[0], ...universal(0) }, 1: { ...CORE_MOVES[1], ...universal(1) },
-  2: { ...CORE_MOVES[2], ...universal(2) }, 3: { ...CORE_MOVES[3], ...universal(3) }, 4: { ...CORE_MOVES[4], ...universal(4) },
+  2: { ...CORE_MOVES[2], ...universal(2) }, 3: { ...CORE_MOVES[3], ...universal(3) }, 4: { ...CORE_MOVES[4], ...universal(4) }, 5: { ...CORE_MOVES[5], ...universal(5) },
 };
 
 export const CHAIN: Record<MoveId, MoveId | null> = { light1: 'light2', light2: 'light3', light3: null, heavy: null, launcher: null, throw: null, air: null };
 export const THROW_RANGE = 1.6;
 export const moveTotal = (m: MoveDef) => m.startup + m.active + m.recovery;
-export const CHAR_NAMES = ['ROOK', 'CABLE', 'BLASTFORGE', 'CIPHER', 'BLOOD KING'] as const;
-export const CHAR_TAGS = ['Shadow', 'Storm', 'Furnace', 'Broken glass', 'Iron and blood'] as const;
+export const CHAR_NAMES = ['ROOK', 'CABLE', 'BLASTFORGE', 'CIPHER', 'BLOOD KING', 'VOLTSTRIKE'] as const;
+export const CHAR_TAGS = ['Shadow', 'Storm', 'Furnace', 'Broken glass', 'Iron and blood', 'Lightning'] as const;
 export const CHAR_STATS: { power: number; speed: number; reach: number; weight: number }[] = [
   { power: 62, speed: 92, reach: 86, weight: 40 },
   { power: 96, speed: 52, reach: 58, weight: 88 },
   { power: 86, speed: 44, reach: 62, weight: 90 },
   { power: 42, speed: 100, reach: 70, weight: 36 },
   { power: 92, speed: 48, reach: 78, weight: 84 },
+  { power: 64, speed: 96, reach: 80, weight: 44 },
 ];
 export const CHAR_DESCS = [
   'Runaway with something living in his shadow. Quick hands, long reach, drags people across the floor.',
@@ -99,4 +108,5 @@ export const CHAR_DESCS = [
   'A furnace that walked out of the foundry. Fire at range, and nobody holds the middle better.',
   'Somebody broke, and the pieces kept moving. Teleports, counters, and cuts you from behind.',
   'A king who never took the helm off. Drags you in on a chain, and every special feeds him.',
+  'He got hit by lightning once and kept it. Fast, jumps between targets, and calls the sky down on you.',
 ];

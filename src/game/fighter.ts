@@ -12,15 +12,15 @@ import type { CharId } from './moves';
 const UP = new THREE.Vector3(0, 1, 0);
 const wrap = (d: number) => { while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
 
-export const CHAR_SCALE = [0.98, 1.09, 1.14, 1.05, 1.13];
+export const CHAR_SCALE: Record<CharId, number> = [0.98, 1.09, 1.14, 1.05, 1.13, 1.04];
 /** Ground speed each locomotion clip covers at rate 1, so feet stay planted. */
 const GAIT = { walk: 0.95, jog: 2.49, run: 3.21 };
-const GLOW: [number, number, number][] = [[0.75, 0.6, 0.85], [0.6, 0.75, 0.9], [0.85, 0.36, 0.1], [0.3, 0.42, 0.34], [0.7, 0.2, 0.12]];
-const MIRROR_HUE = [2.35, -0.75, -2.55, 1.9, -2.3];
+const GLOW: Record<CharId, [number, number, number]> = [[0.75, 0.6, 0.85], [0.6, 0.75, 0.9], [0.85, 0.36, 0.1], [0.3, 0.42, 0.34], [0.7, 0.2, 0.12], [0.35, 0.6, 1.1]];
+const MIRROR_HUE: Record<CharId, number> = [2.35, -0.75, -2.55, 1.9, -2.3, 2.2];
 
 /** How each fighter carries themselves, layered over every relaxed or guarding pose. */
 interface Stance { idle: string; rate: number; bounce: number; bounceHz: number; sink: number; breath: number; breathHz: number; sway: number; add: Add; }
-export const STANCE: Stance[] = [
+export const STANCE: Record<CharId, Stance> = [
   { idle: 'fight_idle', rate: 1.12, bounce: 0.022, bounceHz: 2.3, sink: 0.05, breath: 1.4, breathHz: 0.42, sway: 1.2,
     add: { spine_01: [5, 0, 0], spine_02: [4, -5, 0], Head: [-4, 4, 0], upperarm_r: [14, 0, 6], lowerarm_r: [22, 0, 0] } },
   { idle: 'fight_idle', rate: 0.72, bounce: 0.012, bounceHz: 1.1, sink: 0.11, breath: 2.6, breathHz: 0.32, sway: 2,
@@ -32,6 +32,9 @@ export const STANCE: Stance[] = [
   // BLOOD KING: upright, chin down, one fist low as if it already held the axe
   { idle: 'fight_idle', rate: 0.5, bounce: 0.005, bounceHz: 0.6, sink: 0.01, breath: 3.4, breathHz: 0.2, sway: 1.1,
     add: { spine_01: [-7, 8, 0], spine_02: [-5, 6, 0], Head: [9, -12, 0], upperarm_l: [16, 0, -16], upperarm_r: [44, 0, 14], lowerarm_l: [18, 0, 0], lowerarm_r: [52, 0, 0] } },
+  // VOLTSTRIKE: side on, weight on the balls of his feet, the live hand held low and open
+  { idle: 'fight_idle', rate: 0.95, bounce: 0.016, bounceHz: 1.7, sink: 0.06, breath: 1.8, breathHz: 0.36, sway: 1.4,
+    add: { spine_01: [4, 12, 0], spine_02: [2, 8, 0], Head: [6, -18, 0], upperarm_r: [40, 0, 20], lowerarm_r: [34, 0, 0], upperarm_l: [6, 0, -6] } },
 ];
 
 export interface StrikeOpts { limb?: string; hop?: number; spin?: number; flip?: number; lunge?: number; add?: Add; smear?: number; }
@@ -273,6 +276,7 @@ export class Fighter {
     if (over > 0 && dir > 0) { const o = Math.min(1.5, over); P.add({ pelvis: [7, 0, 0], spine_01: [5, 0, 0], spine_02: [4, 0, 0], Head: [-9, 0, 0], lowerarm_l: [10, 0, 0], lowerarm_r: [10, 0, 0] }, o); P.place.y += 0.05 * o * Math.abs(Math.sin(this.phase * Math.PI * 2)); }
     if (this.char === 1) P.add({ spine_02: [6, 0, 0], upperarm_l: [0, 0, -10], upperarm_r: [0, 0, 10] }, 1);
     if (this.char === 4) P.add({ spine_01: [-5, 0, 0], spine_02: [-3, 0, 0], Head: [5, 0, 0], upperarm_l: [0, 0, -9], upperarm_r: [0, 0, 9] }, 1);
+    if (this.char === 5) P.add({ spine_01: [6, 0, 0], Head: [-6, 0, 0], upperarm_l: [14, 0, -8], upperarm_r: [14, 0, 8] }, Math.min(1.4, sp / 5));
     if (this.char === 2) P.add({ spine_01: [5, 0, 0], upperarm_l: [0, 0, -12], upperarm_r: [0, 0, 12] }, 1);
   }
 
@@ -295,7 +299,7 @@ export class Fighter {
 
 // -------------------------------------------------------------------- loading
 const BASE = import.meta.env.BASE_URL;
-export const CHAR_FILES = ['rook', 'cable', 'blastforge', 'cipher', 'bloodking'];
+export const CHAR_FILES = ['rook', 'cable', 'blastforge', 'cipher', 'bloodking', 'voltstrike'];
 
 export class FighterAssets {
   lib!: PoseLib;

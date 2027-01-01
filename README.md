@@ -31,7 +31,7 @@ The map is two rooftops. Roof 14 has the court, the plant deck and the stairhous
 | G | Awaken, then the finisher |
 | Tab | Lock on |
 
-There are five fighters: ROOK, CABLE, BLASTFORGE, CIPHER and BLOOD KING. BLOOD KING drags people in on a chain (Tithe), raises a row of blood lances (Impale), headbutts them off his horns (Gore), leaps with an axe (Verdict) and finishes with Coronation; a quarter of the damage his specials do comes back to him as health.
+There are six fighters: ROOK, CABLE, BLASTFORGE, CIPHER, BLOOD KING and VOLTSTRIKE. BLOOD KING drags people in on a chain (Tithe), raises a row of blood lances (Impale), headbutts them off his horns (Gore), leaps with an axe (Verdict) and finishes with Coronation; a quarter of the damage his specials do comes back to him as health. VOLTSTRIKE whips out a bolt that jumps to two more people (Arc Lash), sends out a slow orb that keeps shocking whoever it touches (Ball Lightning), flashes through someone and claps thunder behind them (Thunderstep), throws them up into a lightning strike (Lightning Rod) and finishes with Skybreaker, a storm he calls down from the air.
 
 Touch and gamepad work too. Code lives in `src/bg/`: `sim.ts` is the rules (60 Hz, seeded, no graphics), `skills.ts` the moves, `map.ts` the layout, `choreo.ts` the animation keys, `view.ts` drawing and sound, `battle.ts` camera and controls, `hud.ts` the screen, `roof.ts` and `yard.ts` the 3D scene. This mode is offline; online play is still the one-on-one duel.
 

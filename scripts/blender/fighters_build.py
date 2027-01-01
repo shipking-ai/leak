@@ -1,6 +1,6 @@
 """Build LEAK's fighters in Blender from CC0 parts.
 
-    blender -b -P scripts/blender/fighters_build.py -- <ubc dir> <fabric dir> <out dir> [rook cable forge cipher king]
+    blender -b -P scripts/blender/fighters_build.py -- <ubc dir> <fabric dir> <out dir> [rook cable forge cipher king volt]
 
 Bodies, faces and hair: Quaternius Universal Base Characters (CC0). Fabric and leather: Poly Haven (CC0).
 Every surface is a procedural material (weave, wear on edges, dirt in recesses, cracks, scars) that Cycles bakes into
@@ -12,7 +12,7 @@ from mathutils import Vector, Matrix, noise
 from mathutils.bvhtree import BVHTree
 
 UBC, FAB, OUT, *ONLY = sys.argv[sys.argv.index('--') + 1:]
-ONLY = ONLY or ['rook', 'cable', 'forge', 'cipher', 'king']
+ONLY = ONLY or ['rook', 'cable', 'forge', 'cipher', 'king', 'volt']
 GODOT = f'{UBC}/Base Characters/Godot - UE'
 HAIR = f'{UBC}/Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)'
 TEX = f'{UBC}/Base Characters/Textures'
@@ -957,6 +957,115 @@ def king():
     B.obj.name = 'Mail'; B.scale = dict(hand_l=1.06, hand_r=1.06, Head=1.04); B.covered |= {p.index for p in B.obj.data.polygons if all(headw(B, v) > .9 for v in p.vertices)}; return B
 
 
+def volt():
+    """Voltstrike. The owner's concept art gave the bolt, the white eyes and the coat; the floating storm ring, the live hair and the light inside the armour are ours."""
+    B = Body('light', dict(arm=.009, fore=.006, torso=.010, leg=.005)); bone, sh, elbow, wrist, waist, ank, neck, hd = marks(B); X, Y, Z = V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1); hr = bone['hand_r'][0]
+    B.obj.data.materials.clear(); B.obj.data.materials.append(mat('Skin', '4a7cf0', 'glass', .46, var=.06, dirt=.9, bump=1.5, tex=img(f'{TEX}/T_Superhero_Male_Ligh.png', size=2048), nor=img(f'{TEX}/T_Superhero_Male_Normal.png', True, 2048)))
+    eyes_brows(B, '0a0c16', ('d8f0ff', 9.)); hz = add_hair(B, 'Hair_Buzzed', '0c0e1a')
+    suit = mat('Suit', '18233f', 'leather', .6, wear='33497c', dirt=.9, fab='fabric_leather_02', bump=1.5, cracks=(11, .03, '5cb8ff', 6., ((0, -.16, neck - .2), .3))); live = mat('Live', 'a8e2ff', 'glow', .4, emit=('4fb4ff', 7.)); panel = mat('Panel', '1a2545', 'leather', .5, .15, wear='5674b8', dirt=1., fab='brown_leather', bump=1.6); cloth = mat('CowlCloth', '161e38', 'cloth', .9, wear='35477a', dirt=.95, fab='rough_linen', bump=1.7); tail = mat('TailCloth', '16203e', 'cloth', .88, wear='3b5090', dirt=.9, dust=.3, fab='rough_linen', bump=1.6, double=True)
+    plate = mat('NavyPlate', '2b3454', 'metal', .46, .75, wear='93a8d8', dirt=1., bump=1.5); gold = mat('Gold', 'b8822a', 'metal', .36, .95, wear='ffd98a', dirt=1., bump=1.2); bolt = mat('BoltGold', 'e0a02c', 'metal', .32, .8, wear='ffe6a0', dirt=.6, emit=('ff9a1a', .55)); lea = mat('BeltLeather', '241c1a', 'leather', .62, wear='7a5c38', fab='brown_leather', bump=1.5)
+    glove = mat('Glove', '151b30', 'leather', .55, wear='5a70a8', fab='fabric_leather_02', bump=1.4, cracks=(13, .022, '7cc8ff', 5., (tuple(hr + V3(-.08, 0, 0)), .42)))
+    def tree(o): bm = bmesh.new(); bm.from_mesh(o.data); bm.transform(o.matrix_world); t = BVHTree.FromBMesh(bm); bm.free(); return t
+    def armour(name, pick, off, seeds, m=panel, sm=3, gap=.009, thick=.011, bev=.003, lift=lambda p: V3(0, 0, 0)):
+        a = shell(B, name, pick, off, sm, cover=False, hems=12); shatter(a, seeds, gap, thick, lift); apply(a, 'BEVEL', width=bev, segments=2, limit_method='ANGLE', angle_limit=.7); weights_from(B, a); sharp(bind(B, a, m) or a, 40); box_uv(a, .3); return a
+    mir = lambda ps: [V3(sx * x, y, z) for x, y, z in ps for sx in ((1, -1) if x else (1,))]
+    su = shell(B, 'Suit', lambda c, i: waist - .1 < c.z < neck + .03 and abs(c.x) < wrist - .01 and headw(B, i) < .6 and B.sum(i, 'thigh') < .9, .008, 2, hems=6); finish(B, su, suit, .003, .3, .005)
+    pa = shell(B, 'Pants', lambda c, i: ank + .04 < c.z < waist + .04 and leg(B, i) > .3, lambda c, i: .010 + .006 * max(0, min(1, (waist - .15 - c.z) / .3)) * (1 if c.z > ank + .3 else .2), 3, hems=5); drape(B, pa, 16, .05, lambda c: 1 if c.z > waist - .01 or c.z < ank + .08 else 0, bend=.5); finish(B, pa, suit, .004, .3)
+    cu = armour('Cuirass', lambda c, i: waist + .02 < c.z < neck - .03 and abs(c.x) < sh - .01 and armw(B, i) < .5 and headw(B, i) < .3, .014, mir(((.085, -.17, neck - .15), (.17, -.04, waist + .2), (.05, -.16, waist + .2), (.05, -.16, waist + .1), (.14, -.08, waist + .08), (.1, .15, neck - .12), (0, .17, waist + .2), (.12, .14, waist + .12))))
+    # the bolt, laid over the chest
+    cz = neck - .235; out = [(x * .084, z * .115) for x, z in ((.62, 1.), (-.2, .72), (-.74, -.12), (-.1, -.06), (-.56, -1.), (.76, .2), (.16, .2))]
+    bm = bmesh.new(); f = bm.faces.new([bm.verts.new((x, 0, z)) for x, z in out]); bmesh.ops.triangulate(bm, faces=[f]); bmesh.ops.subdivide_edges(bm, edges=bm.edges, cuts=3, use_grid_fill=True); t = tree(cu); bt = B.bvh
+    for v in bm.verts:
+        q = t.ray_cast(V3(v.co.x, -1, cz + v.co.z), Y)[0]; b0 = bt.ray_cast(V3(v.co.x, -1, cz + v.co.z), Y)[0]; v.co = V3(v.co.x, min(q.y if q else 9, b0.y - .02 if b0 else 9) - .003, cz + v.co.z)
+    for _ in range(2): bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if not v.is_boundary], factor=.5, use_axis_x=False, use_axis_y=True, use_axis_z=False)
+    bm.normal_update()
+    if sum(f.normal.y * f.calc_area() for f in bm.faces) > 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    me = D.meshes.new('Sigil'); bm.to_mesh(me); bm.free(); sg = D.objects.new('Sigil', me); bpy.context.collection.objects.link(sg); apply(sg, 'SOLIDIFY', thickness=.009, offset=1); apply(sg, 'BEVEL', width=.003, segments=2, limit_method='ANGLE', angle_limit=.8); weights_from(B, sg); box_uv(sg, .2); bind(B, sg, bolt); sharp(sg, 40)
+    # cowl: two soft folded rolls that sink at the throat
+    for name, prof, dip in (('Mantle', ((.11, .02), (.15, .014), (.178, -.012), (.192, -.04)), .035), ('CowlRoll', ((.1, -.03), (.15, -.04), (.178, -.012), (.176, .026), (.15, .048), (.12, .045), (.1, .02)), .07), ('CowlTop', ((.092, .01), (.13, .02), (.15, .046), (.146, .082), (.124, .108), (.104, .106), (.092, .08), (.09, .04)), .05)):
+        n = 72; V = []; F = []; m = len(prof)
+        for k in range(n):
+            a = 2 * math.pi * k / n; fr = max(0, -math.sin(a)) ** 1.6
+            for j, (r, z) in enumerate(prof):
+                fold = .011 * math.sin(a * 4 + j * 1.3 + len(prof)) + .006 * math.sin(a * 9 - j * 1.9) + .012 * noise.noise(V3(math.cos(a) * 3, math.sin(a) * 3, j * .6)); q = r + fold * (1 if j else .3); V.append(V3(math.cos(a) * q * 1.06, .016 + math.sin(a) * q * (.86 if name == 'Mantle' else .92), neck + z - dip * fr + .4 * fold))
+        for k in range(n):
+            for j in range(m - 1): k2 = (k + 1) % n; F.append([k * m + j, k2 * m + j, k2 * m + j + 1, k * m + j + 1])
+        o = mesh(name, V, F); bm = bmesh.new(); bm.from_mesh(o.data)
+        for v in bm.verts:
+            h = B.bvh.find_nearest(v.co); d = (v.co - h[0]).dot(h[1])
+            if d < .016 and h[3] < .08: v.co = h[0] + h[1] * .016
+        bmesh.ops.smooth_vert(bm, verts=bm.verts, factor=.3, use_axis_x=True, use_axis_y=True, use_axis_z=True); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free(); apply(o, 'SUBSURF', levels=1); apply(o, 'SOLIDIFY', thickness=.008, offset=0); box_uv(o, .25); weights_from(B, o); bind(B, o, cloth)
+    # belt, hex buckle, plates
+    bl, pt = strap(B, around(B, waist - .005), .066, lea, (), .012, .011, True); N = len(pt); fi = int(N * .75)
+    def hexa(name, c, w, h, bn, tilt=0., depth=.012, mt=plate, rim=.006, nn=V3(0, -1, 0)):
+        u = Z.cross(nn).normalized(); up = (Z + nn * tilt).normalized(); P = [(0, 1), (.86, .52), (.86, -.52), (0, -1), (-.86, -.52), (-.86, .52)]; V = [c + nn * depth] + [c + u * x * w + up * z * h - nn * (.012 * abs(x)) for x, z in P]; o = mesh(name, V, [[0, k + 1, (k + 1) % 6 + 1] for k in range(6)])
+        bm = bmesh.new(); bm.from_mesh(o.data); bm.normal_update()
+        if sum(f.normal.dot(nn) for f in bm.faces) < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        bm.to_mesh(o.data); bm.free(); apply(o, 'SOLIDIFY', thickness=.012, offset=1); apply(o, 'BEVEL', width=.0025, segments=2, limit_method='ANGLE', angle_limit=.5); sharp(rigid(B, o, bn, mt), 34); rigid(B, tube(name + 'Rim', [q + nn * .009 for q in V[1:]], rim, 7, True), bn, gold)
+    c, nn = pt[fi]; hexa('Buckle', c + V3(0, -.014, 0), .055, .05, 'pelvis', mt=gold, rim=.0065); hexa('BuckleCore', c + V3(0, -.03, 0), .026, .024, 'pelvis', mt=lea, rim=.0035)
+    for k in (.09, .17, .27, -.09, -.17, -.27):
+        c, nn = pt[int(fi + k * N) % N]; u = Z.cross(nn).normalized(); R = Matrix((u, nn, Z)).transposed(); rigid(B, box('BeltPlate', c + nn * .012, (.052, .012, .05), R, .003), 'pelvis', gold); rigid(B, box('BeltInset', c + nn * .0165, (.036, .01, .034), R, .002), 'pelvis', lea)
+    # coat tails: open in front, torn at the hem
+    V = []; F = []; nu, nv = 73, 24; teeth = [.3, .1, .22, .05, .16, .02, .12, .2, .04, .18, .08, .28]
+    for j in range(nv):
+        q = j / (nv - 1)
+        for i in range(nu):
+            f = i / (nu - 1); a = math.radians(-34 + 248 * f); d = V3(math.cos(a), math.sin(a), 0); hh = B.bvh.ray_cast(V3(0, .0, waist - .03) + d * .6, -d)[0]; r0 = V3(hh.x, hh.y, 0).length + .024 if hh else .19; k = f * 12; tt = teeth[min(11, int(k))]; tooth = 1 - abs(k % 1 - .5) * 2; zb = .34 + tt * .7 - .12 * tooth ** 1.3 + .1 * abs(math.cos(math.radians(a * 0 + 180 * f))); w = r0 + .15 * q ** 1.1 + .022 * math.sin(f * 44) * q; V.append((d.x * w, d.y * w + .02 * q, waist - .012 + (zb - waist) * q))
+    for j in range(nv - 1):
+        for i in range(nu - 1): F.append([j * nu + i, j * nu + i + 1, (j + 1) * nu + i + 1, (j + 1) * nu + i])
+    ct = mesh('CoatTails', V, F); apply(ct, 'SOLIDIFY', thickness=.006, offset=0); box_uv(ct, .3); weights_from(B, ct); bind(B, ct, tail)
+    for s in 'lr':
+        sg = 1 if s == 'l' else -1; u, e, h = bone['upperarm_' + s][0], bone['lowerarm_' + s][0], bone['hand_' + s][0]; big = s == 'l'
+        for k in range(3 if big else 1):  # the left shoulder carries the heavy layered plate
+            c = V3(u.x + sg * (-.035 + .058 * k), u.y + .004, u.z + .018 - .026 * k); R = (.15 if big else .116) - .016 * k; V = []; F = []; nu, nv = 25, 6
+            for j in range(nv):
+                tt = j / (nv - 1); x = sg * (-.055 + (.125 if big else .1) * tt)
+                for i in range(nu): a = math.radians(-104 + 208 * i / (nu - 1)); flare = .022 * tt ** 3 * (1 if big else .5); V.append(c + V3(x + sg * .032 * math.cos(a), math.sin(a) * (R * (.97 - .1 * tt * tt - .2 * (1 - tt) ** 2) + flare), math.cos(a) * (R * (1. - .24 * tt * tt - .26 * (1 - tt) ** 2) + flare)))
+            for j in range(nv - 1):
+                for i in range(nu - 1): F.append([j * nu + i, j * nu + i + 1, (j + 1) * nu + i + 1, (j + 1) * nu + i])
+            pl = mesh('Lame', V, F); bm = bmesh.new(); bm.from_mesh(pl.data); bm.normal_update()
+            if sum(f.normal.dot(f.calc_center_median() - c) for f in bm.faces) < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
+            bm.to_mesh(pl.data); bm.free(); apply(pl, 'SOLIDIFY', thickness=.011, offset=1); apply(pl, 'BEVEL', width=.003, segments=2, limit_method='ANGLE', angle_limit=.8); bn = 'clavicle_' + s if k < 1 else 'upperarm_' + s; sharp(rigid(B, pl, bn, plate if big else panel), 42)
+            rigid(B, tube('LameTrim', [V[(nv - 1) * nu + i] + (V[(nv - 1) * nu + i] - c).normalized() * .009 for i in range(nu)], .0085 if big else .006, 7), bn, gold)
+            if big and k < 1: rigid(B, tube('LameTop', [V[i] + (V[i] - c).normalized() * .009 for i in range(nu)], .007, 7), bn, gold)
+        armour('Vambrace', lambda c, i, sg=sg: c.x * sg > elbow + .035 and c.x * sg < wrist - .02 and armw(B, i) > .5, .016, [V3(sg * x, y, e.z + z) for x in (elbow + .08, elbow + .2) for y, z in ((0, .07), (.06, -.03), (-.06, -.03))], plate, 2)
+        rad = lambda t, a: (lambda c, d: c + d * (min(.06, (B.bvh.ray_cast(c, d)[3] or .04)) + .024))(e.lerp(h, t), V3(0, math.cos(a), math.sin(a)))
+        for t0 in (.17, .86): rigid(B, tube('Band', [rad(t0, 2 * math.pi * k / 28) for k in range(28)], .0095, 8, True), 'lowerarm_' + s, gold)
+        for q0 in (0., math.pi): rigid(B, tube('Slash', [rad(.2 + .62 * k / 14, q0 + .9 + 1.7 * k / 14) for k in range(15)], .0065, 7), 'lowerarm_' + s, gold)
+        g = shell(B, 'Glove_' + s, lambda c, i, s=s: (c.x > 0) == (s == 'l') and abs(c.x) > wrist - .05 and armw(B, i) > .5, .005, 1, hems=5); finish(B, g, glove if s == 'r' else suit, .003, .16, .003, 0)
+        for f in ('index', 'middle', 'ring', 'pinky'): a, b = bone[f + '_01_' + s]; mm = (b - a) * .1 + a; rigid(B, box('Knuckle', mm + V3(0, 0, .013), (.022, .018, .01), bevel=.004), f + '_01_' + s, gold)
+        th, kn, ft = bone['thigh_' + s][0], bone['calf_' + s][0], bone['foot_' + s][0]
+        armour('Greave', lambda c, i, sg=sg: c.x * sg > .015 and ft.z + .15 < c.z < kn.z - .07 and leg(B, i) > .5 and c.y < kn.y + .07, .034, [V3(kn.x + dx, -.09, z) for z in (ft.z + .2, ft.z + .32) for dx in (-.05, .05)], plate, 3)
+        ky = min(c.y for i, c in enumerate(B.co) if abs(c.z - kn.z) < .02 and c.x * sg > 0 and leg(B, i) > .5); hexa('Knee', V3(kn.x, ky - .026, kn.z + .012), .068, .092, 'calf_' + s, .1, .026, plate, .008); strap(B, limb_ring(V3(kn.x, kn.y, kn.z + .06), V3(kn.x, kn.y, kn.z - .14), .5, .13), .022, lea, [pa], .003, .004, True, reach=.05)
+        boot(B, s, suit, plate, gold, .13, 1.12, 0, plate)
+    st, pt = strap(B, [V3(.13, -.2, waist + .02), V3(.04, -.25, waist + .1), V3(-.1, -.2, waist + .19), V3(-.18, -.05, waist + .27)], .02, lea, [cu], .003, .004)
+    # hair: thick locks thrown up and across, longest over the brow
+    lock = mat('Lock', '0a0c16', 'leather', .62, var=.1, wear='27325a', dirt=.7); c0 = hd + V3(0, .004, .085); t = B.bvh
+    for row, (el, cnt, ln) in enumerate(((14, 15, .045), (32, 16, .068), (48, 14, .078), (63, 11, .098), (78, 7, .108))):
+        for k in range(cnt):
+            f = (k + (row % 2) * .5) / cnt; az = 2 * math.pi * f; r1 = noise.noise(V3(row * 1.7, k * 2.3, .5)); r2 = noise.noise(V3(k * 1.9, row * 3.1, 7.)); fr = max(0, -math.sin(az))
+            if row < 2 and fr > (.35 if row < 1 else .62): continue
+            d = V3(math.cos(az) * math.cos(math.radians(el)), math.sin(az) * math.cos(math.radians(el)), math.sin(math.radians(el))); hit = t.ray_cast(c0 + d * .4, -d)
+            if not hit[0]: continue
+            p = hit[0]; L = ln * (1 + .5 * fr + .5 * r1); go = (d * .55 + Z * (.75 + .3 * fr) + V3(-.5 + .3 * r2, -.34 * fr + .16 * (1 - fr), 0)).normalized(); cv = V3(-.42, .5, -.12 + .2 * r2) * L; ps = [p - d * .008 + go * L * u + cv * u * u for u in (0, .2, .42, .65, .85, 1)]
+            o = tube('Lock', ps, lambda u, w=.0235 + .006 * r2: w * (1 - .1 * u) * max(.03, 1 - u ** 1.9), 8); rigid(B, o, 'Head', live if row > 1 and (k * 5 + row * 2) % 7 < 2 else lock)
+    # the storm ring: a conductor that burst and never came down. Five broken arcs, rods pointing out, a live cell in every gap
+    bk = B.bvh.ray_cast(V3(0, 1, neck - .1), -Y)[0].y; C = V3(0, bk + .17, neck + .0); R = .36; at = lambda a, r, y=0.: C + V3(math.cos(a) * r, y, math.sin(a) * r)
+    for k in range(5):
+        a0 = math.radians(90 + 72 * k + 11); a1 = math.radians(90 + 72 * (k + 1) - 11); off = (0., .014, -.01, .022, -.006)[k]; r0 = R + (.0, .012, -.008, .02, .0)[k]; n = 16; V = []; F = []
+        for j in range(n):
+            u = j / (n - 1); a = a0 + (a1 - a0) * u; w = .026 * (.45 + .55 * math.sin(math.pi * u) ** .5); d = .013
+            V += [at(a, r0 - w, off), at(a, r0 - w * .3, off - d), at(a, r0 + w * .6, off - d), at(a, r0 + w, off), at(a, r0 + w * .6, off + d), at(a, r0 - w * .3, off + d)]
+        for j in range(n - 1):
+            for q in range(6): F.append([j * 6 + q, j * 6 + (q + 1) % 6, (j + 1) * 6 + (q + 1) % 6, (j + 1) * 6 + q])
+        F += [list(range(6)), [(n - 1) * 6 + q for q in range(6)][::-1]]; o = mesh('StormRing', V, F); bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free(); flat(rigid(B, o, 'spine_03', plate if k % 2 else gold))
+        rigid(B, tube('RingTrim', [at(a0 + (a1 - a0) * (.06 + .88 * j / 15), r0 + .004, off + .015) for j in range(16)], .005, 6), 'spine_03', gold if k % 2 else plate)
+        for u, l in ((.28, .1), (.5, .19), (.72, .1)): a = a0 + (a1 - a0) * u; flat(rigid(B, shard('Rod', at(a, r0 + .01, off), at(a, r0 + l, off + .03), .013, .012, (0, 1, 0), .2), 'spine_03', gold if l > .15 else plate))
+        g = math.radians(90 + 72 * k); rigid(B, blob('Cell', at(g, R), (.022, .018, .022), 2., None, 14, 10), 'spine_03', live)
+        for s in (-1, 1): rigid(B, blob('CellCap', at(g + s * .1, R), (.018, .02, .018), 2.6, None, 12, 8), 'spine_03', gold)
+    B.scale = dict(hand_l=1.05, hand_r=1.08); return B
+
+
 # ------------------------------------------------------------------ atlas bake
 SIZE = int(os.environ.get('ATLAS', 2048))
 
@@ -1026,7 +1135,7 @@ PEAK = 8.
 # ------------------------------------------------------------------ run
 for name in ONLY:
     bpy.ops.wm.read_factory_settings(use_empty=True); D = bpy.data
-    B = {'rook': rook, 'cable': cable, 'forge': forge, 'cipher': cipher, 'king': king}[name]()
+    B = {'rook': rook, 'cable': cable, 'forge': forge, 'cipher': cipher, 'king': king, 'volt': volt}[name]()
     strip_covered(B)
     count = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons)
     cloth = [o for o in D.objects if o.type == 'MESH' and count(o) > 2500 and o is not B.obj and o.name not in ('Eyes', 'Brows') and not o.name.startswith('Sigil')]; total = sum(count(o) for o in cloth); rest = 34000 / max(1, total)

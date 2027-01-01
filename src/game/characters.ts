@@ -9,7 +9,7 @@ import { clamp } from './anim';
 
 /** clip, fraction of the clip where it connects, and what the body does around it */
 export interface StrikeDef extends StrikeOpts { clip: string; at: number; }
-export const STRIKES: Record<MoveId, StrikeDef>[] = [
+export const STRIKES: Record<CharId, Record<MoveId, StrikeDef>> = [
   { // ROOK: kickboxer with a wrong right arm. Snappy, always turning.
     light1: { clip: 'jab_l', at: 0.5, limb: 'hand_l', lunge: 0.12 },
     light2: { clip: 'cross', at: 0.29, limb: 'hand_r', lunge: 0.2, add: { spine_02: [6, 14, 0], spine_03: [4, 12, 0] } },
@@ -55,10 +55,19 @@ export const STRIKES: Record<MoveId, StrikeDef>[] = [
     throw: { clip: 'hook', at: 0.64, limb: 'hand_r', lunge: 0.25 },
     air: { clip: 'jump_attack', at: 0.54, limb: 'hand_r' },
   },
+  { // VOLTSTRIKE: quick feet, everything whips. The body arrives before you see it leave.
+    light1: { clip: 'jab_l', at: 0.5, limb: 'hand_l', lunge: 0.18, add: { spine_02: [4, -10, 0] } },
+    light2: { clip: 'dual_cross', at: 0.39, limb: 'hand_r', lunge: 0.24, add: { spine_01: [6, 10, 0] } },
+    light3: { clip: 'kick_spin', at: 0.38, limb: 'foot_r', hop: 0.2, lunge: 0.28 },
+    heavy: { clip: 'blast', at: 0.45, limb: 'hand_r', lunge: 0.4, hop: 0.12, add: { spine_01: [12, 16, 0], spine_02: [8, 14, 0], upperarm_l: [30, 0, -24] } },
+    launcher: { clip: 'kick_front', at: 0.32, limb: 'foot_r', hop: 0.36, add: { spine_01: [-18, 0, 0], spine_02: [-12, 0, 0] } },
+    throw: { clip: 'hook', at: 0.62, limb: 'hand_r', lunge: 0.24 },
+    air: { clip: 'kick_side', at: 0.32, limb: 'foot_r', add: { pelvis: [26, 0, 0] } },
+  },
 ];
-export const WIN_CLIP = ['foldarms', 'victory2', 'victory', 'greet', 'foldarms'];
-export const INTRO_CLIP = ['shakeoff', 'angry', 'power_up', 'power_burst', 'foldarms'];
-export const AIR_CLIP = ['nin_idle', 'jump_air', 'jump_air', 'levitate', 'jump_air'];
+export const WIN_CLIP: Record<CharId, string> = ['foldarms', 'victory2', 'victory', 'greet', 'foldarms', 'victory2'];
+export const INTRO_CLIP: Record<CharId, string> = ['shakeoff', 'angry', 'power_up', 'power_burst', 'foldarms', 'awaken'];
+export const AIR_CLIP: Record<CharId, string> = ['nin_idle', 'jump_air', 'jump_air', 'levitate', 'jump_air', 'nin_idle'];
 const EMOTE_CLIP: Record<EmoteId, string> = { wave: 'greet', taunt: 'shakeoff', sit: 'sit', cheer: 'dance2' };
 const HIT_CLIP: Record<MoveId, string> = { light1: 'hit', light2: 'hit_head', light3: 'knockback', heavy: 'knockback', launcher: 'knockback', throw: 'knockback', air: 'hit_head' };
 /** recoil strength and how much of it whips the head */

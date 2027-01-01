@@ -20,11 +20,13 @@ export interface HitDef {
   pull?: boolean;
   /** start the skill's grab sequence on contact */
   grab?: boolean;
+  /** jump to this many more people standing near whoever was hit */
+  chain?: number;
   /** push outward from the centre, not along the facing */
   radial?: boolean;
   w: number;
 }
-export interface Shot { at: number; speed: number; r: number; life: number; yaw?: number; dmg: number; stun: number; kb: number; up: number; boom?: number; kind: 'slag' | 'shard'; }
+export interface Shot { at: number; speed: number; r: number; life: number; yaw?: number; dmg: number; stun: number; kb: number; up: number; boom?: number; /** passes through people and hits again every n frames */ every?: number; kind: 'slag' | 'shard' | 'orb'; }
 export interface Blast { at: number; fwd: number; side?: number; r: number; dmg: number; stun: number; kb: number; up: number; brk?: boolean; seek?: boolean; kind: 'fire' | 'bolt' | 'glass' | 'shadow' | 'blood'; }
 export interface Grab { dur: number; rel: number; dmg: number; kb: number; up: number; back?: boolean; run?: number; /** victim path: frame, ahead, height */ path: [number, number, number][]; tick?: [number, number]; }
 export interface Skill {
@@ -90,6 +92,16 @@ export const KITS: Record<CharId, Kit> = {
       { id: 'verdict', name: 'Verdict', dur: 88, cd: 960, range: 8.5, armor: [6, 50], leap: { at: 14, air: 34, h: 3.6 }, land: h(0, 0.9, 3.5, 21, 38, 6, 10.5, 1.5, { radial: true, brk: true, otg: true }) },
     ],
     super: { id: 'coronation', name: 'Coronation', dur: 152, cd: 0, range: 7.5, armor: [0, 122], hits: [h(26, 0, 6.5, 2, 20, -4, 0, 0.2, { to: 80, every: 12, radial: true, brk: true }), h(92, 0, 8.5, 37, 46, 10, 15, 1.6, { to: 97, radial: true, brk: true, otg: true })] } },
+  5: { hp: 97, run: 5.9, sprint: 8.8, weight: 0.95, m1: [m(6, 3, 9, 4, 3.4), m(7, 3, 9, 4, 3.6), m(7, 3, 11, 5, 3.7), m(10, 4, 20, 8, 4.5, 1.15)],
+    skills: [
+      { id: 'arc', name: 'Arc Lash', dur: 42, cd: 480, range: 8, hits: [h(15, 1, 0.8, 9, 42, 1, 0, 0.65, { to: 18, len: 7.4, chain: 2 })] },
+      { id: 'orb', name: 'Ball Lightning', dur: 44, cd: 660, range: 9, shots: [{ at: 22, speed: 6.6, r: 1.15, life: 92, dmg: 3.4, stun: 24, kb: 3.2, up: 0, every: 12, kind: 'orb' }] },
+      { id: 'thunderstep', name: 'Thunderstep', dur: 48, cd: 600, range: 9, inv: [5, 19], blink: { a: 8, b: 13, how: 'through' }, hits: [h(19, 0, 2.9, 14, 34, 9, 6, 1.1, { to: 22, radial: true, brk: true })] },
+      { id: 'rod', name: 'Lightning Rod', dur: 40, cd: 900, range: 3.4, go: [[4, 17, 10]], hits: [h(10, 0.9, 1.05, 2, 30, 0, 0, 0.3, { to: 17, grab: true, brk: true })],
+        grab: { dur: 82, rel: 50, dmg: 17, kb: 9, up: 9, path: [[0, 0.8, 0], [9, 0.85, 0.2], [24, 1.3, 2.9], [44, 1.35, 3.2], [50, 1.3, 0.15]] } },
+    ],
+    super: { id: 'skybreaker', name: 'Skybreaker', dur: 142, cd: 0, range: 13, inv: [16, 108], armor: [0, 116], leap: { at: 20, air: 88, h: 9 }, land: h(0, 0, 7, 30, 46, 15, 12, 1.6, { radial: true, brk: true, otg: true }),
+      blasts: [34, 43, 52, 61, 70, 79].map((at, i) => ({ at, fwd: 2 + i, side: i % 2 ? 2.5 : -2.5, r: 1.8, dmg: 5, stun: 40, kb: 1.5, up: 0, brk: true, seek: true, kind: 'bolt' as const })) } },
 };
 /** Counter follow-up for Still Water. */
 export const RIPOSTE: Skill = { id: 'riposte', name: 'Still Water', dur: 46, cd: 0, range: 3, inv: [0, 16], hits: [h(13, 1.1, 1.6, 17, 40, 9, 9, 1.2, { to: 17, brk: true })] };

@@ -9,8 +9,8 @@ const duel = (a: CharId, b: CharId, gap = 1.3): World => { const w = createWorld
 const run = (w: World, n: number, p: (t: number, f: BF) => Partial<Inp> = () => ({}), q: (t: number, f: BF) => Partial<Inp> = () => ({})) => { const e: Ev[] = []; for (let t = 0; t < n; t++) e.push(...stepWorld(w, [{ ...idle(0), ...p(t, w.f[0]) }, { ...idle(Math.PI), ...q(t, w.f[1]) }])); return e; };
 const hits = (e: Ev[]) => e.filter((x) => x.k === 'hit').length;
 
-for (const c of [0, 1, 2, 3, 4] as CharId[]) {
-  const n = ['ROOK', 'CABLE', 'BLASTFORGE', 'CIPHER', 'BLOOD KING'][c];
+for (const c of [0, 1, 2, 3, 4, 5] as CharId[]) {
+  const n = ['ROOK', 'CABLE', 'BLASTFORGE', 'CIPHER', 'BLOOD KING', 'VOLTSTRIKE'][c];
   let w = duel(c, 0), e = run(w, 150, () => ({ atk: true })); ok(`${n} string lands four hits and ends in a knockback`, hits(e) >= 4 && w.f[1].z > 4, { h: hits(e), z: w.f[1].z });
   w = duel(c, 0); let top = 0; run(w, 150, (t) => ({ atk: true, jumpHeld: true }), () => { top = Math.max(top, w.f[1].y); return {}; }); ok(`${n} held jump turns the finisher into an uppercut`, top > 1.8, top);
   for (const s of [1, 2, 3, 4] as const) { const sk = KITS[c].skills[s - 1]; if (sk.counter) continue; w = duel(c, 0, sk.range > 5 ? 3.6 : 1.4); const hp = w.f[1].hp; run(w, 220, (t) => ({ skill: t === 0 ? s : 0 })); ok(`${n} ${sk.name} connects`, w.f[1].hp < hp - 3, w.f[1].hp); ok(`${n} ${sk.name} hands control back`, w.f[0].st === 'free', w.f[0].st); ok(`${n} ${sk.name} goes on cooldown`, w.f[0].cds[s - 1] > 0); }
@@ -19,6 +19,15 @@ for (const c of [0, 1, 2, 3, 4] as CharId[]) {
 let w = duel(3, 0), e = run(w, 120, (t) => ({ skill: t === 0 ? 3 : 0 }), (t) => ({ atk: t === 6 })); ok('CIPHER Still Water answers an attack', e.some((x) => x.k === 'counter') && w.f[1].hp < 100, w.f[1].hp);
 w = duel(4, 0, 3.6); w.f[0].hp = 40; run(w, 120, (t) => ({ skill: t === 0 ? 4 : 0 })); ok('BLOOD KING specials feed him', w.f[0].hp > 45, w.f[0].hp);
 w = duel(4, 0, 6); run(w, 40, (t) => ({ skill: t === 0 ? 1 : 0 })); ok('BLOOD KING Tithe drags its victim in', w.f[1].z < 3, w.f[1].z);
+{ // Voltstrike: lightning jumps between bodies, the orb holds people, the step passes behind, the rod lifts
+  const trio = (gap2: number) => { const q = createWorld([5, 0, 1].map((char) => ({ char: char as CharId, name: 'x', bot: false })), 7, { training: true }); Object.assign(q.f[0], { x: 0, z: 0, yaw: 0, inv: 0 }); Object.assign(q.f[1], { x: 0, z: 4, inv: 0 }); Object.assign(q.f[2], { x: gap2, z: 5, inv: 0 }); for (const f of q.f) f.y = floorAt(f.x, f.z); return q; };
+  const go3 = (q: World, n: number) => { const ev: Ev[] = []; for (let t = 0; t < n; t++) ev.push(...stepWorld(q, [{ ...idle(0), skill: t === 0 ? 1 : 0 }, idle(0), idle(0)])); return ev; };
+  let q = trio(4), v = go3(q, 50); ok('VOLTSTRIKE Arc Lash jumps to a second body', v.filter((x) => x.k === 'arc').length === 1 && q.f[2].hp < KITS[1].hp && q.f[1].hp < q.f[2].hp, q.f.map((f) => f.hp));
+  q = trio(9); v = go3(q, 50); ok('VOLTSTRIKE Arc Lash does not reach someone far away', !v.some((x) => x.k === 'arc') && q.f[2].hp === KITS[1].hp);
+  w = duel(5, 1, 3.6); e = run(w, 160, (t) => ({ skill: t === 0 ? 2 : 0 })); ok('VOLTSTRIKE Ball Lightning hits more than once, then goes out', hits(e) >= 2 && hits(e) <= 8 && w.balls.length === 0, hits(e));
+  w = duel(5, 1, 4); run(w, 16, (t) => ({ skill: t === 0 ? 3 : 0 })); ok('VOLTSTRIKE Thunderstep comes out behind them', w.f[0].z > w.f[1].z + 1, w.f[0].z);
+  w = duel(5, 1, 1.4); let top = 0; run(w, 130, (t) => ({ skill: t === 0 ? 4 : 0 }), () => { top = Math.max(top, w.f[1].y - w.f[0].y); return {}; }); ok('VOLTSTRIKE Lightning Rod lifts them into the bolt', top > 2.8 && w.f[1].hp < KITS[1].hp - 12, { top, hp: w.f[1].hp });
+}
 w = duel(0, 1); e = run(w, 60, (t) => ({ atk: t === 14 }), () => ({ block: true })); ok('guard stops a jab', e.some((x) => x.k === 'block') && w.f[1].hp === KITS[1].hp);
 w = duel(0, 1); e = run(w, 30, (t) => ({ atk: t === 0 }), (t) => ({ block: t >= 5 })); ok('late guard is a perfect block and staggers the attacker', e.some((x) => x.k === 'perfect') && w.f[0].st === 'stun', w.f[0].st);
 w = duel(0, 1); w.f[1].yaw = 0; e = run(w, 60, (t) => ({ atk: t === 14 }), (t, f) => { f.yaw = 0; return { block: true, aim: 0 }; }); ok('guard does not cover the back', w.f[1].hp < KITS[1].hp || e.some((x) => x.k === 'hit'), w.f[1].hp);

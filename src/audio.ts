@@ -45,7 +45,7 @@ export type SoundEvent =
 export interface PlayOptions {
   power?: number;
   pan?: number;
-  char?: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking';
+  char?: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike';
 }
 
 type AnyAudioContext = AudioContext;
@@ -871,7 +871,7 @@ export class AudioEngine {
   }
 
   /** Rook hits are darker and tighter; Cable hits are snappier with live sparks. */
-  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
+  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
     if (char === 'rook') {
       const mul = size === 'light' ? 0.4 : size === 'medium' ? 0.7 : 1;
       this.tone(v, t, 'triangle', 76, 46, 0.24 * mul + 0.08, { gain: 0.2 * amp * mul, attack: 0.01 });
@@ -893,6 +893,13 @@ export class AudioEngine {
       this.tone(v, t, 'sine', 84, 36, 0.26 * mul + 0.08, { gain: 0.28 * amp * mul, attack: 0.006 });
       this.noise(v, t + 0.012, 0.13, { type: 'lowpass', f0: 1500, f1: 260, q: 3.2, gain: 0.2 * amp * mul, attack: 0.012 });
       this.metalRing(v, t, [610, 1130], 0.1 + 0.1 * mul, 0.035 * amp * mul);
+    } else if (char === 'voltstrike') {
+      // Whip crack first, then the arc: a tearing buzz that drops in pitch, sparks spitting after it.
+      const mul = size === 'light' ? 0.45 : size === 'medium' ? 0.75 : 1;
+      this.noise(v, t, 0.022, { type: 'highpass', f0: 3600, f1: 8200, gain: 0.34 * amp * mul, attack: 0.0008 });
+      this.tone(v, t + 0.003, 'sawtooth', 460, 96, 0.1 + 0.12 * mul, { gain: 0.11 * amp * mul, attack: 0.002, filter: { type: 'bandpass', f0: 1500, q: 1.1 } });
+      this.tone(v, t, 'sine', 118, 44, 0.16 + 0.12 * mul, { gain: 0.24 * amp * mul, attack: 0.004 });
+      this.crackle(v, t + 0.02, size === 'light' ? 0.08 : 0.2, size === 'light' ? 3 : size === 'medium' ? 6 : 11, 0.17 * amp);
     } else if (char === 'cipher') {
       // Glassy crack and a short digital chirp so CIPHER hits read sharp and synthetic.
       const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;

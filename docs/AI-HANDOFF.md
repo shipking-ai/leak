@@ -7,9 +7,9 @@ Snapshot: 2026-12-31. Read [`AGENTS.md`](../AGENTS.md) first for rules, layout a
 Merged from pull request 1. **Where a section below disagrees with this one, this one is right.**
 
 - **On `main`, live only after the next Freebuff deploy.** That deploy must include the Worker as well as the client: the duel rules changed and both sides run `src/sim.ts`.
-- **After the deploy**, `https://leak.freebuff.site/` should serve `assets/index-aTML0bcJ.js` if built from this commit, or whatever hash your own `npm run build` prints.
+- **After the deploy**, `https://leak.freebuff.site/` should serve `assets/index-DRcrMtRq.js` if built from this commit, or whatever hash your own `npm run build` prints.
 - **New main mode:** Battlegrounds, a 3D rooftop brawl against bots (`src/bg/`). Offline only.
-- **Five fighters:** BLOOD KING is `CharId` 4. All five have Blender-built models from `scripts/blender/fighters_build.py`, so the notes about Quaternius bodies and code-built gear are history.
+- **Six fighters:** BLOOD KING is `CharId` 4 and VOLTSTRIKE is `CharId` 5 (`ROSTER` in `src/game/moves.ts` is the list everything else reads). All six have Blender-built models from `scripts/blender/fighters_build.py`, so the notes about Quaternius bodies and code-built gear are history.
 - **Plaza:** a walkable 3D downtown (`src/game/city.ts`, `cityMap.ts`).
 - **First person:** zoom all the way in, or press V, in every mode (`src/game/eye.ts`, `src/orbit.ts`).
 - **Touch:** icons for jump, dash, block and heavy (`src/icons.ts`); specials show their names. Tapping the screen hits, holding keeps swinging, dragging looks around.

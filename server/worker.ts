@@ -5,7 +5,7 @@ import {
   createMatch, stepMatch, hydrateState, MatchState, SimEvent,
   IN_BLOCK, IN_LEFT, IN_RIGHT, IN_LIGHT, IN_HEAVY, IN_DASH, IN_AWAKEN, IN_BREAK, IN_JUMP, IN_AIR_DASH,
 } from '../src/sim';
-import type { CharId } from '../src/game/moves';
+import { type CharId, ROSTER } from '../src/game/moves';
 import { boostAfter, boostBefore, type Boost } from '../src/game/boost';
 import { account, adminSchema, ban, banned, visitor, whoIs } from './admin';
 
@@ -74,7 +74,7 @@ function newToken(): string {
 }
 const cleanCode = (v: unknown) => String(v ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 const cleanMask = (v: unknown) => (Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) & 0x1ff : 0);
-const cleanChar = (v: unknown, fallback: CharId): CharId => { const n = Number(v); return n === 0 || n === 1 || n === 2 || n === 3 || n === 4 ? n : fallback; };
+const cleanChar = (v: unknown, fallback: CharId): CharId => { const n = Number(v); return ROSTER.includes(n as CharId) ? n as CharId : fallback; };
 
 function clearExpiredHeld(room: RoomData, now: number) {
   for (let i = 0; i < 2; i++) {
