@@ -20,6 +20,8 @@ export interface FrameEnv {
   aspect: number;
   flash: number;
   flashColor: Vec3;
+  /** 0..1 how far the picture is turned to a negative, in the flash colour */
+  neg?: number;
   /** fighter ground positions for contact shading: x of both, then z of both */
   shadows: [number, number];
   shadowY: [number, number];

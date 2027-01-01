@@ -24,6 +24,7 @@ export const INK: Record<CharId, [number, number, number][]> = [
   [[1.15, 0.14, 0.36], [2.9, 0.7, 1.25]], [[0.34, 0.66, 0.92], [1.3, 2.0, 2.6]], [[0.26, 0.1, 0.6], [2.7, 1.9, 0.85]], [[1.45, 0.34, 0.04], [3.4, 1.25, 0.24]], [[1.5, 0.14, 0.07], [3.0, 0.55, 0.3]], [[0.04, 0.62, 0.8], [0.55, 2.3, 2.9]], [[0.42, 0.13, 1.0], [1.55, 0.85, 3.1]],
   [[0.5, 0.36, 0.16], [2.7, 2.0, 1.0]], [[0.16, 0.13, 0.5], [0.95, 0.85, 2.6]], [[0.95, 0.05, 0.12], [2.3, 2.1, 2.7]],
   [[0.85, 0.08, 0.4], [3.0, 0.95, 1.9]], [[0.8, 0.27, 0.04], [3.1, 1.6, 0.55]],
+  [[0.03, 0.62, 0.45], [0.7, 3.0, 2.3]], [[0.5, 0.03, 0.04], [2.7, 2.5, 2.4]], [[0.3, 0.1, 0.85], [2.3, 1.9, 3.4]],
 ];
 /** SKULL BASH carries two dragons: the red one is in his palette, this is the other. */
 export const DRAKE: [number, number, number][] = [[2.1, 0.13, 0.05], [0.03, 1.3, 0.3]];
@@ -102,6 +103,8 @@ interface Light { x: number; y: number; z: number; r: number; g: number; b: numb
 export class VFX {
   readonly group = new THREE.Group();
   shake = 0; punch = 0;
+  /** seconds left of the world turned inside out, and the colour it turns */
+  neg = 0; negC: readonly number[] = [1, 1, 1];
   /** floor height under a point; the arena overrides it */
   floorAt: (x: number, z: number) => number = () => 0;
   dust: [number, number, number] = [0.42, 0.39, 0.35];
@@ -228,6 +231,9 @@ export class VFX {
     if (char === 10) { for (const k of [0, 1]) { const s = v3(sgn() * 0.3, 0.2, sgn() * 0.3).add(d).normalize(); this.flame(p, s, 2.6 + w * 3, 0.2 + w * 0.24, Math.round(1 + w * 3), DRAKE[k]); this.sparks(p, d, Math.round(3 + w * 7), 6 + w * 4, DRAKE[k], 0.9); } }
     if (char === 11) { this.sea(p, d, Math.round(10 + w * 22), 5 + w * 5, w > 0.7 ? 2 : 0); this.ring(p, d, 1.2 + w * 1.6, 0.24, INK[11][1], 0.7); }
     if (char === 13) { this.sparks(p, d, Math.round(5 + w * 16), 8 + w * 6, INK[13][1], 0.8); this.smoke(p, 0.3 + w * 0.3, [0.34, 0.34, 0.36], 0.18, 0.7); if (w > 0.6) this.ring(p, d, 0.8 + w, 0.18, INK[13][1], 0.5); }
+    if (char === 18) { for (let i = 0; i < 2 + w * 3; i++) this.cut(p, 1 + w * 1.6, 0.012 + w * 0.008, rnd(0.1, 0.2), INK[18][1]); this.sparks(p, d, Math.round(4 + w * 10), 8 + w * 5, INK[18][1], 0.8); }
+    if (char === 19) { this.cut(p, 1.1 + w * 1.8, 0.03 + w * 0.03, 0.1 + w * 0.05, INK[19][1]); this.sparks(p, d, Math.round(3 + w * 14), 10 + w * 8, [3, 2.6, 2.2], 0.8); if (w > 0.5) this.ring(p, d, 1 + w * 1.2, 0.16, INK[19][1], 0.5); }
+    if (char === 20) { this.glassy(p, d, Math.round(3 + w * 10), 5 + w * 5); this.ring(p, d, 0.8 + w * 1.2, 0.2, INK[20][1], 0.5); }
     if (char === 16) { this.gum(p, d, Math.round(3 + w * 9), 4 + w * 4); for (let i = 0; i < 1 + w * 2; i++) this.cut(p, 0.8 + w * 1.2, 0.02 + w * 0.015, rnd(0.08, 0.16), INK[16][1]); }
     if (char === 17) { this.sparks(p, d, Math.round(6 + w * 20), 9 + w * 8, INK[17][1], 1); this.smoke(p, 0.4 + w * 0.5, [0.2, 0.19, 0.18], 0.24, 0.9); if (w > 0.5) { this.flame(p, d, 6, 0.5 + w * 0.5, 2); this.ring(p, d, 1.2 + w * 1.4, 0.2, INK[17][1], 0.6); } }
     if (char === 14) { this.shade(p, d, 2 + w * 3, 0.3 + w * 0.45, Math.round(2 + w * 4)); for (let i = 0; i < 1 + w * 2; i++) this.cut(p, 0.9 + w * 1.6, 0.025 + w * 0.02, rnd(0.1, 0.2), INK[14][1]); }
@@ -298,6 +304,9 @@ export class VFX {
     if (char === 10) for (let i = 0; i < 16 + r * 4; i++) { const a = (i / (16 + r * 4)) * 12.57, s = r * (0.25 + 0.75 * ((i * 0.37) % 1)); this.add(K.Fire, { x: p.x + Math.cos(a) * s, y: p.y + 0.1, z: p.z + Math.sin(a) * s }, { x: -Math.sin(a) * 3, y: rnd(2, 5), z: Math.cos(a) * 3 }, rnd(0.4, 0.85), 0.22, rnd(0.45, 0.95), DRAKE[i % 2], 1, { drag: 1.4, vr: 0, rot: 0, delay: rnd(0.12) }); }
     if (char === 11) { for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283; this.sea(v3(p.x + Math.cos(a) * r * 0.7, p.y + 0.1, p.z + Math.sin(a) * r * 0.7), v3(Math.cos(a) * 0.35, 1, Math.sin(a) * 0.35), 7, 8 + r, 1); } this.wave(p, r * 1.7, 0.5, INK[11][1], 0.9); }
     if (char === 13) { for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283 + rnd(0.3), q = v3(Math.cos(a), 0.5, Math.sin(a)); this.sparks(p, q, 4, 11, INK[13][1], 1); } this.smoke(v3(p.x, p.y + 0.4, p.z), r * 0.4, [0.3, 0.3, 0.32], 0.3, 1); }
+    if (char === 18) { for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283; this.beam(v3(p.x, p.y + 0.2, p.z), v3(p.x + Math.cos(a) * r * 1.3, p.y + 1.1, p.z + Math.sin(a) * r * 1.3), 0.012, 0.3, INK[18][1]); } this.wave(p, r * 1.4, 0.35, INK[18][1], 0.6); }
+    if (char === 19) { this.smoke(v3(p.x, p.y + 0.3, p.z), r * 0.45, [0.14, 0.14, 0.15], 0.36, 1.3); this.wave(p, r * 1.4, 0.3, INK[19][1], 0.5); }
+    if (char === 20) { for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283; this.glassy(v3(p.x + Math.cos(a) * r * 0.4, p.y + 0.3, p.z + Math.sin(a) * r * 0.4), v3(Math.cos(a), 0.8, Math.sin(a)), 3, 8); } this.wave(p, r * 1.6, 0.4, INK[20][1], 0.8); }
     if (char === 16) { for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283; this.gum(v3(p.x + Math.cos(a) * r * 0.4, p.y + 0.3, p.z + Math.sin(a) * r * 0.4), v3(Math.cos(a), 0.7, Math.sin(a)), 3, 7); } this.wave(p, r * 1.5, 0.4, INK[16][1], 0.7); }
     if (char === 17) { for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283 + rnd(0.3), q = v3(Math.cos(a), 0.5, Math.sin(a)); this.sparks(p, q, 4, 13, INK[17][1], 1.1); } this.smoke(v3(p.x, p.y + 0.4, p.z), r * 0.5, [0.16, 0.15, 0.14], 0.4, 1.4); }
     if (char === 14) { for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283, q = v3(Math.cos(a), 0.25, Math.sin(a)); this.shade(v3(p.x + q.x * r * 0.5, p.y + 0.2, p.z + q.z * r * 0.5), q, 5, 0.6); } this.wave(p, r * 1.6, 0.45, INK[14][1], 0.7); }
@@ -325,6 +334,9 @@ export class VFX {
     else if (f.char === 2) this.add(K.Fire, p, { x: sgn() * 0.3, y: rnd(1, 2.2), z: sgn() * 0.3 }, rnd(0.3, 0.6), 0.1, rnd(0.16, 0.3), [1, 1, 1], 0.9, { drag: 0.5, vr: 0, rot: 0 });
     else if (f.char === 11) { f.joint(J[Math.floor(rnd(J.length))], p); this.sea(p, v3(0, 0.5, 0), 1, 1.6); f.joint('spine_03', p); p.y += 0.35; this.add(K.Smoke, p, { x: sgn() * 0.4, y: rnd(0.3, 0.9), z: sgn() * 0.4 }, 0.9, 0.3, 0.8, [0.2, 0.62, 0.74], 0.13); }
     else if (f.char === 13) { f.joint('hand_r', p); if (Math.random() < 0.5) this.smoke(p, 0.16, [0.5, 0.5, 0.54], 0.16, 1); else this.sparks(p, v3(0, 1, 0), 1, 2, INK[13][1], 0.8); }
+    else if (f.char === 18) { f.joint('hand_l', p); this.sparks(p, v3(0, 1, 0), 1, 1.6, INK[18][1], 0.6); }
+    else if (f.char === 19) { f.joint('hand_r', p); if (Math.random() < 0.4) this.smoke(p, 0.3, [0.16, 0.16, 0.17], 0.16, 1); }
+    else if (f.char === 20) { f.joint(Math.random() < 0.5 ? 'hand_r' : 'lowerarm_r', p); this.glassy(p, v3(rnd(-0.5, 0.5), 0.6, rnd(-0.5, 0.5)), 1, 1.2, 0.05); }
     else if (f.char === 16) { f.joint('Head', p); this.gum(p, v3(rnd(-0.5, 0.5), 0.4, rnd(-0.5, 0.5)), 1, 1.4, 0.05); }
     else if (f.char === 17) { f.joint('hand_r', p); if (Math.random() < 0.6) this.smoke(p, 0.2, [0.3, 0.29, 0.28], 0.2, 1.2); else this.sparks(p, v3(0, 1, 0), 2, 3, INK[17][1], 0.9); }
     else if (f.char === 14) { f.joint(J[Math.floor(rnd(J.length))], p); this.shade(p, v3(0, 0.6, 0), 0.8, 0.42, 1, 1.4); }
@@ -337,6 +349,16 @@ export class VFX {
   }
   flame(p: V, d: V, speed: number, size: number, n = 1, c: readonly number[] = [1, 1, 1]) { for (let i = 0; i < n; i++) this.add(K.Fire, p, { x: d.x * speed + sgn() * speed * 0.14, y: d.y * speed + sgn() * speed * 0.1 + 0.4, z: d.z * speed + sgn() * speed * 0.14 }, rnd(0.3, 0.55), size * 0.3, size * rnd(0.8, 1.3), c, 1, { drag: 2, vr: 0, rot: 0 }); }
   shade(p: V, d: V, speed: number, size: number, n = 1, life = 1) { for (let i = 0; i < n; i++) this.add(K.Shadow, p, { x: d.x * speed + sgn(), y: d.y * speed + sgn(), z: d.z * speed + sgn() }, rnd(0.3, 0.6) * life, size * 0.45, size * rnd(0.8, 1.3), INK[0][1], 0.95, { drag: 3 }); }
+  /** PAYBACK: one hit that turns the picture to a negative, with black arcs crawling out of it. */
+  payback(p: THREE.Vector3, d: THREE.Vector3, char: CharId) {
+    const C = INK[char]; this.neg = 0.3; this.negC = C[1]; this.hit(p, d, char, 1.2);
+    for (let i = 0; i < (this.lite ? 5 : 10); i++) { const a = rnd(6.28), e = rnd(-0.6, 1), l = rnd(1.6, 4.2), q = v3(p.x + Math.cos(a) * l, Math.max(0.1, p.y + e * l * 0.6), p.z + Math.sin(a) * l); this.fork(p.clone(), q, 0.07, rnd(0.18, 0.42), 2, i % 3 ? C[1] : [3.4, 3.4, 3.4]); }
+    this.shade(p, v3(0, 0.6, 0), 9, 0.9, this.lite ? 12 : 26, 0.7); for (let i = 0; i < 5; i++) this.cut(p, rnd(2.4, 5), 0.05, rnd(0.14, 0.3), C[1]);
+    this.ring(p, d, 5, 0.3, C[1], 1); this.ring(p, d, 2.4, 0.5, [3, 3, 3], 0.9); this.light(p, C[1], 2.6, 0.3, 14); const g = v3(p.x, this.floorAt(p.x, p.z), p.z); this.crack(g, 2.6, 9); this.rubble(g, 10, 0.16, 9); this.wave(g, 8, 0.5, C[1], 0.8);
+    this.shake = Math.max(this.shake, 1.1); this.punch = Math.max(this.punch, 1);
+  }
+  /** Mirror: bright slivers that tumble, catch the light and fall. */
+  glassy(p: THREE.Vector3, d: THREE.Vector3, n: number, speed: number, size = 0.1) { for (let i = 0; i < n; i++) this.add(K.Glint, p, { x: d.x * speed * 0.7 + (Math.random() - 0.5) * speed, y: d.y * speed * 0.7 + Math.random() * speed * 0.6, z: d.z * speed * 0.7 + (Math.random() - 0.5) * speed }, 0.5 + Math.random() * 0.6, size * (0.6 + Math.random() * 0.9), size * 0.6, i % 3 ? [2.2, 2.3, 2.8] : INK[20][1], 1, { drag: 1.2, grav: 10, vr: 12 }); }
   /** Bubblegum: wet pink blobs that stretch, fall and stay where they land for a moment. */
   gum(p: THREE.Vector3, d: THREE.Vector3, n: number, speed: number, size = 0.09) { for (let i = 0; i < n; i++) this.add(K.Blood, p, { x: d.x * speed * 0.7 + (Math.random() - 0.5) * speed, y: d.y * speed * 0.7 + Math.random() * speed * 0.6, z: d.z * speed * 0.7 + (Math.random() - 0.5) * speed }, 0.5 + Math.random() * 0.5, size * (0.6 + Math.random() * 0.8), size * 0.5, [1.5, 0.28, 0.78], 1, { drag: 1.4, grav: 11, vr: 3 }); }
   smoke(p: V, size: number, c: readonly number[] = [0.12, 0.115, 0.11], a = 0.5, up = 1.2) { this.add(K.Smoke, p, { x: sgn() * 0.3, y: up, z: sgn() * 0.3 }, rnd(1, 1.9), size * 0.5, size * 1.6, c, a, { drag: 0.8 }); }
@@ -346,7 +368,7 @@ export class VFX {
   get pointLights() { return this.lights.map((l) => { const k = (1 - l.t / l.life) ** 1.6; return { pos: [l.x, l.y, l.z] as [number, number, number], color: [l.r * k, l.g * k, l.b * k] as [number, number, number], radius: l.rad }; }); }
   update(dt: number) {
     this.time += dt; this.mat.uniforms.uTime.value = this.tMat.uniforms.uTime.value = this.time % 1000;
-    this.shake *= Math.exp(-dt * 7.5); this.punch *= Math.exp(-dt * 8);
+    this.neg = Math.max(0, this.neg - dt); this.shake *= Math.exp(-dt * 7.5); this.punch *= Math.exp(-dt * 8);
     for (let i = this.lights.length - 1; i >= 0; i--) if ((this.lights[i].t += dt) >= this.lights[i].life) this.lights.splice(i, 1);
     const { aPos, aDir, aCol, aInfo } = this; let n = 0, w = 0;
     for (const p of this.ps) {

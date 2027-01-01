@@ -124,6 +124,24 @@ export const AWK: Partial<Record<CharId, Set4>> = {
     { id: 'aw17c', name: 'Through the Wall', dur: 78, cd: 540, range: 20, armor: [0, 46], go: [[39, 50, -9]], shots: [{ at: 38, speed: 70, r: 1.3, life: 28, dmg: 20, stun: 48, kb: 24, up: 8, every: 9, brk: true, kind: 'round' }] },
     { id: 'aw17d', name: 'Fence Post', dur: 72, cd: 420, range: 5.5, armor: [0, 52], go: [[8, 44, 7]], hits: [h(16, 0.4, 3, 9, 30, 1, 0, 1, { to: 21, radial: true, brk: true }), h(30, 0.4, 3, 9, 30, 1, 0, 1, { to: 35, radial: true, brk: true }), h(48, 1, 3, 15, 42, 20, 9, 1.6, { to: 53, radial: true, brk: true })] },
   ],
+  18: [ // ECHO: every line she has laid goes tight at once
+    { id: 'aw18a', name: 'Whole Spool', dur: 66, cd: 360, range: 12, armor: [0, 40], hits: [h(15, 1, 1.3, 5, 36, 0, 0, 0.6, { to: 21, len: 12.5, pull: true, brk: true }), h(30, 0.8, 2.6, 5, 28, 0, 0, 0.5, { to: 42, every: 6, brk: true }), h(48, 1, 2.6, 13, 42, 18, 9, 1.5, { to: 53, brk: true })] },
+    { id: 'aw18b', name: 'Minefield', dur: 66, cd: 480, range: 10, inv: [3, 14], blasts: [...line(4, 20, 4, 2.4, 2, 2, 7, 'wire', { brk: true, up: 9 }), ...round(6, 40, 1, 4.6, 2, 8, 'wire', { brk: true, up: 10 })] },
+    { id: 'aw18c', name: 'Three Continents', dur: 60, cd: 420, range: 15, inv: [4, 32], blink: { a: 7, b: 23, how: 'under' }, hits: [h(27, 0.3, 2.5, 19, 48, 7, 13, 1.5, { to: 31, brk: true })] },
+    { id: 'aw18d', name: 'Under the Waterfall', dur: 84, cd: 540, range: 11, inv: [6, 20], leap: { at: 9, air: 34, h: 6 }, land: h(0, 0.3, 4.6, 24, 48, 15, 13, 1.7, { radial: true, brk: true }) },
+  ],
+  19: [ // MARCUS: he has taken the coat off
+    { id: 'aw19a', name: 'Second Lesson', dur: 64, cd: 330, range: 9, armor: [0, 46], go: [[7, 15, 30], [26, 34, 30]], hits: [h(11, 1, 1.9, 10, 40, 2, 0, 1.2, { to: 16, brk: true }), h(30, 1.1, 2.1, 17, 44, 20, 7, 1.6, { to: 35, brk: true })] },
+    { id: 'aw19b', name: 'Muscle Memory', dur: 86, cd: 480, range: 6.5, armor: [0, 72], go: [[5, 60, 7]], hits: [h(9, 1, 1.9, 3.6, 26, 0.4, 0, 0.5, { to: 58, every: 6, brk: true }), h(66, 1.1, 2.3, 13, 44, 22, 9, 1.7, { to: 71, brk: true })] },
+    { id: 'aw19c', name: 'Dead Man Walking', dur: 62, cd: 420, range: 14, inv: [3, 30], blink: { a: 6, b: 22, how: 'under' }, hits: [h(26, 0.5, 2.3, 22, 52, 9, 4, 1.7, { to: 30, brk: true })] },
+    { id: 'aw19d', name: 'Shallow Grave', dur: 76, cd: 540, range: 7, armor: [0, 56], go: [[10, 26, 11]], hits: [h(32, 0.4, 3.9, 23, 50, 8, 13, 1.8, { to: 38, radial: true, brk: true, otg: true })] },
+  ],
+  20: [ // REFLECT: the arm is doing it by itself now
+    { id: 'aw20a', name: 'Two Hundred Eyes', dur: 76, cd: 390, range: 13, shots: [0, 1, 2].flatMap((n) => fan(7, 14 + n * 11, 0, 0.6 + n * 0.3, { speed: 28, r: 0.65, life: 38, dmg: 3.6, stun: 27, kb: 3, up: 1, brk: true, kind: 'mirror' })) },
+    { id: 'aw20b', name: 'Every Door at Once', dur: 62, cd: 420, range: 14, inv: [4, 30], blink: { a: 7, b: 20, how: 'under' }, hits: [h(24, 0.5, 2.5, 19, 48, 17, 9, 1.6, { to: 29, brk: true })], blasts: round(5, 26, 0, 3, 2, 6, 'mirror', { brk: true }) },
+    { id: 'aw20c', name: 'The Wall Looks Back', dur: 76, cd: 540, range: 10, armor: [0, 54], blasts: [...line(4, 22, 4, 2.4, 2.1, 2.2, 8, 'mirror', { brk: true, up: 8 }), ...round(8, 44, 1, 5, 2.1, 9, 'mirror', { brk: true, up: 11 })] },
+    { id: 'aw20d', name: 'Seven More Years', dur: 72, cd: 540, range: 16, armor: [0, 40], shots: [{ at: 28, speed: 12, r: 2.4, life: 96, dmg: 8, stun: 32, kb: 2, up: 3, every: 8, brk: true, kind: 'mirror' }] },
+  ],
 };
 
 /** One more move each that the game never mentions: hold block and press awaken with a full meter. It spends all of it. */
@@ -148,6 +166,9 @@ export const SECRET: Record<CharId, Skill> = {
   15: sx(15, 'Sixty Seconds', 108, 12, { hits: [h(18, 0, 8.5, 2.4, 30, -5, 0, 0.3, { to: 64, every: 8, radial: true, brk: true }), h(82, 0, 7.6, 30, 52, 20, 14, 1.8, { to: 88, radial: true, brk: true, otg: true })], blasts: rings(3, 78, 6, 'fire', 7) }),
   16: sx(16, 'The Order Is Real', 104, 13, { hits: [h(20, 0, 7, 2.6, 30, -5, 0, 0.3, { to: 62, every: 7, radial: true, brk: true }), h(80, 0, 6.6, 28, 52, 15, 16, 1.7, { to: 86, radial: true, brk: true, otg: true })], blasts: [...rain(3, 26, 12, 2, 7, 'gum'), ...rings(2, 80, 6, 'gum', 6)] }),
   17: sx(17, 'Everything in the Crate', 116, 15, { blasts: [...rain(7, 22, 6, 2.3, 6, 'fire'), ...rings(3, 78, 7, 'fire', 8, 2.2)], hits: [h(94, 0, 7.2, 26, 54, 22, 13, 1.8, { to: 100, radial: true, brk: true, otg: true })] }),
+  18: sx(18, 'The Village Does Not Exist', 112, 14, { hits: [h(20, 0, 8, 3.6, 32, -6, 0, 0.1, { to: 66, every: 9, radial: true, brk: true }), h(88, 0, 7.2, 29, 54, 14, 17, 1.8, { to: 94, radial: true, brk: true, otg: true })], blasts: [...rain(4, 26, 9, 2, 6, 'wire'), ...rings(2, 88, 6, 'wire', 6)] }),
+  19: sx(19, 'What I Never Taught Him', 110, 12, { inv: [3, 24], blink: { a: 7, b: 22, how: 'under' }, hits: [h(26, 0.6, 3.2, 4, 30, 0, 0, 0.5, { to: 62, every: 6, radial: true, brk: true }), h(84, 0.9, 4, 34, 58, 24, 10, 2, { to: 90, radial: true, brk: true, otg: true })] }),
+  20: sx(20, 'The One in the Mirror', 116, 15, { blasts: [...rain(7, 22, 6, 2.2, 6, 'mirror'), ...rings(3, 78, 7, 'mirror', 8, 2.2)], hits: [h(94, 0, 7.6, 27, 54, 20, 14, 1.8, { to: 100, radial: true, brk: true, otg: true })] }),
 };
 
 // ---- animation: each template lines its contact frames up with the hits above
@@ -205,6 +226,13 @@ export const KEYS: Record<string, Key[]> = {
   aw17a: [k(0, 'fight_idle', 0.2), k(11, 'cross', 0.36, 'out', { y: -0.1 }), ...Array.from({ length: 14 }, (_, i) => i).flatMap((i) => [k(14 + i * 4, 'cross', 0.36, 'out', { y: -0.1 }), k(16 + i * 4, 'cross', 0.35, 'snap', { y: -0.1, z: -0.09, add: back })]), k(86, 'fight_idle', 0.2)],
   aw17b: floor(24, 78), aw17c: [k(0, 'fight_idle', 0.2), k(14, 'cross', 0.3, 'out', { y: -0.16, add: open }), k(37, 'cross', 0.36, 'lin', { y: -0.18, add: open }), k(39, 'cross', 0.3, 'snap', { y: -0.1, z: -0.34, add: back }), k(52, 'cross', 0.34, 'out', { y: -0.06, z: -0.3, add: back }), k(78, 'fight_idle', 0.3)], aw17d: spin(16, 36, 2, 48, 72, 'hk sc', 'sc'),
   sx16: loom(18, 80, 104), sx17: [k(0, 'fight_idle', 0.2), k(12, 'power_up', 0.36, 'out', { y: -0.14, add: low }), ...[22, 34, 46, 58].flatMap((f, i) => [k(f, 'overhead', 0.62, 'snap', { z: 0.14, spin: i * 90, add: low }), k(f + 7, 'overhead', 0.5, 'out', { spin: i * 90 + 45, add: back })]), k(76, 'foldarms', 0.3, 'io', { spin: 360 }), k(92, 'foldarms', 0.5, 'lin', { spin: 360, add: { Head: [10, 0, 0] } }), k(95, 'block', 0.4, 'snap', { spin: 360, y: -0.14, add: low }), k(116, 'fight_idle', 0.2, 'io', { spin: 360 })],
+  aw18a: [k(0, 'fight_idle', 0.2), k(9, 'cross', 0.14, 'out', { z: -0.1, add: coil }), k(15, 'cross', 0.36, 'snap', { z: 0.22, add: open }), k(26, 'power_up', 0.34, 'out', { y: -0.16, z: -0.2, add: back }), ...[30, 36, 42].flatMap((f, i) => [k(f, 'sword_a', 0.5, 'snap', { z: 0.1, spin: i * 360, add: open }), k(f + 3, 'sword_b', 0.26, 'out', { spin: i * 360 + 180, add: coil })]), k(48, 'sword_c', 0.68, 'snap', { z: 0.3, spin: 1080, add: open }), k(66, 'fight_idle', 0.3, 'io', { spin: 1080 })],
+  aw18b: floor(20, 66), aw18c: vanish(7, 23, 27, 60, 'up'), aw18d: jump(9, 34, 84, 720),
+  aw19a: [k(0, 'dash', 0.05), k(6, 'cross', 0.14, 'out', { y: -0.1, add: coil }), k(11, 'cross', 0.36, 'snap', { z: 0.34, y: -0.06, add: open }), k(22, 'hook', 0.1, 'out', { y: -0.1, spin: 180, add: coil }), k(30, 'hook', 0.29, 'snap', { z: 0.34, spin: 360, add: open }), k(46, 'hook', 0.34, 'out', { z: 0.26, spin: 360, add: open }), k(64, 'fight_idle', 0.3, 'io', { spin: 360 })],
+  aw19b: string(9, 60, 6, 'l r hk r l hk', 'hk', 66, 86), aw19c: vanish(6, 22, 26, 62, 'hk'), aw19d: floor(32, 76),
+  aw20a: [k(0, 'fight_idle', 0.2), ...[14, 25, 36].flatMap((f, i) => [k(f - 6, 'hook', 0.1, 'out', { spin: i * 360, add: coil }), k(f, 'blast', 0.45, 'snap', { spin: i * 360, z: 0.1, add: open })]), k(54, 'blast', 0.5, 'out', { spin: 720, add: back }), k(76, 'fight_idle', 0.2, 'io', { spin: 720 })],
+  aw20b: vanish(7, 20, 24, 62, 'hk'), aw20c: floor(22, 76), aw20d: release(28, 72),
+  sx18: loom(18, 88, 112), sx19: [k(0, 'fight_idle', 0.2), k(6, 'block', 0.4, 'out', { y: -0.2, add: low }), k(22, 'cross', 0.14, 'hold', { add: coil }), ...[26, 32, 38, 44, 50, 56, 62].flatMap((f, i) => [k(f, i % 2 ? 'hook' : 'cross', i % 2 ? 0.29 : 0.36, 'snap', { spin: i * 120, z: 0.16, add: open }), k(f + 3, i % 2 ? 'cross' : 'hook', 0.14, 'out', { spin: i * 120 + 60, add: coil })]), k(74, 'foldarms', 0.3, 'io', { spin: 720, add: { Head: [12, 0, 0] } }), k(81, 'cross', 0.14, 'out', { spin: 720, y: -0.14, add: coil }), k(84, 'cross', 0.36, 'snap', { spin: 720, z: 0.4, y: -0.08, add: open }), k(110, 'fight_idle', 0.2, 'io', { spin: 720 })], sx20: loom(16, 94, 116),
   sx7: floor(20, 96), sx8: loom(14, 68, 104), sx9: floor(20, 92), sx10: release(18, 90, 64), sx11: loom(14, 50, 96),
   sx12: [k(0, 'sword_idle', 0.2), k(10, 'foldarms', 0.3, 'out', { add: { Head: [-12, 0, 0] } }), k(44, 'foldarms', 0.5, 'lin', { add: { Head: [-16, 0, 0] } }), k(52, 'sword_guard', 0.8, 'io', { y: -0.1, add: coil }), k(58, 'sword_c', 0.68, 'snap', { spin: 720, z: 0.2, add: open }), k(70, 'sword_c', 0.74, 'lin', { spin: 720, z: 0.2, add: open }), k(100, 'sword_idle', 0.2, 'io', { spin: 720 })],
 };
@@ -234,5 +262,9 @@ export const LOOKS: Record<string, Look> = {
   aw16a: { trail: [...arms, ...legs], cone: [8, 56, 1.3], at: [[60, 'gust', 4, 1]] }, aw16b: { hand: [0, 24], at: [[26, 'hoop', 7]] }, aw16c: { trail: [...arms, ...legs], at: [[22, 'slam', 2.6, 0.4]] }, aw16d: { trail: arms, at: [[14, 'gust', 2, 1], [26, 'gust', 2.4, 1], [38, 'gust', 3, 1]] },
   aw17a: { at: [[14, 'gust', 1.8, 1]] }, aw17b: { hand: [0, 22], at: [[24, 'slam', 3.4], [42, 'hoop', 12]] }, aw17c: { at: [[14, 'hoop', 5], [38, 'slam', 2.6], [38, 'gust', 4, 1]] }, aw17d: { trail: arms, at: [[16, 'hoop', 7], [30, 'hoop', 7], [48, 'slam', 3.6], [48, 'hoop', 11]] },
   sx16: { pull: [8, 72, 8], at: [[18, 'slam', 5], [80, 'slam', 5], [80, 'hoop', 15]] }, sx17: { at: [[12, 'hoop', 10], [94, 'slam', 7], [94, 'hoop', 18]] },
+  aw18a: { trail: arms, at: [[15, 'gust', 4, 1], [48, 'slam', 2.6, 1]] }, aw18b: { at: [[20, 'slam', 2.4], [40, 'hoop', 11]] }, aw18c: { trail: arms, at: [[27, 'slam', 2.8, 0.4]] }, aw18d: { at: [[9, 'gust', 2], [43, 'slam', 4.6], [43, 'hoop', 12]] },
+  aw19a: { trail: arms, at: [[11, 'gust', 3, 1], [30, 'slam', 2.4, 1]] }, aw19b: { trail: arms, cone: [9, 58, 1.2], at: [[66, 'slam', 2.6, 1]] }, aw19c: { trail: arms, at: [[26, 'slam', 2.6, 0.6]] }, aw19d: { trail: arms, at: [[32, 'slam', 4.4, 0.6], [32, 'hoop', 11]] },
+  aw20a: { hand: [0, 12], at: [[14, 'gust', 2, 1], [25, 'gust', 2.4, 1], [36, 'gust', 3, 1]] }, aw20b: { trail: arms, at: [[24, 'slam', 2.8, 0.6], [26, 'hoop', 8]] }, aw20c: { hand: [0, 20], at: [[22, 'slam', 3], [44, 'hoop', 12]] }, aw20d: { hand: [0, 26], at: [[28, 'hoop', 9], [28, 'gust', 4, 1]] },
+  sx18: { pull: [8, 84, 9], at: [[18, 'slam', 4], [88, 'slam', 6], [88, 'hoop', 16]] }, sx19: { trail: arms, at: [[84, 'slam', 5, 1], [84, 'gust', 6, 1], [84, 'hoop', 14]] }, sx20: { pull: [8, 76, 8], at: [[16, 'hoop', 9], [94, 'slam', 7], [94, 'hoop', 18]] },
   sx7: { hand: [0, 18], at: [[20, 'slam', 3.4], [20, 'hoop', 20], [70, 'slam', 6], [70, 'hoop', 18]] }, sx8: { pull: [8, 64, 13], at: [[68, 'slam', 6], [68, 'hoop', 18]] }, sx9: { hand: [0, 18], at: [[20, 'slam', 4], [20, 'hoop', 9]] }, sx10: { hand: [0, 17], at: [[18, 'gust', 5, 2], [30, 'gust', 5, 2], [42, 'gust', 6, 2], [62, 'slam', 4]] }, sx11: { pull: [8, 46, 13], at: [[50, 'slam', 7], [50, 'hoop', 20]] }, sx12: { pull: [12, 54, 13], at: [[10, 'hoop', 22], [58, 'slam', 7], [58, 'hoop', 24]] },
 };

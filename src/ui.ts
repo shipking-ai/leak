@@ -39,7 +39,7 @@ export interface HudInfo { online?: { ping: number; status: string } | null; me?
 const LINEUP = [...ROSTER].sort((a, b) => rank(a) - rank(b) || a - b);
 function rank(c: CharId) { return ownerOnly(c) ? 99 : EARN[c] ? 1 + EARN[c]!.kos / 100 : 0; }
 /** A fighter's portrait out of `assets/faces.webp` (six across, in CharId order), with the name for anyone who cannot see it. */
-const face = (c: CharId) => `aria-label="${CHAR_NAMES[c]}" title="${CHAR_NAMES[c]}" style="--fx:${(c % 6) * 20}%;--fy:${Math.floor(c / 6) * 50}%"`;
+const face = (c: CharId) => `aria-label="${CHAR_NAMES[c]}" title="${CHAR_NAMES[c]}" style="--fx:${(c % 6) * 20}%;--fy:${(Math.floor(c / 6) * 100) / (Math.ceil(ROSTER.length / 6) - 1)}%;--fh:${Math.ceil(ROSTER.length / 6) * 100}%"`;
 
 const CLOSE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>';
 const SND_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9.2a4 4 0 010 5.6M18 6.8a7.4 7.4 0 010 10.4"/></svg>';
@@ -720,12 +720,12 @@ export class UI {
     this.last.chars = key;
     this.$('name-p1').textContent = CHAR_NAMES[c1] ?? 'ROOK'; this.$('tag-p1').textContent = CHAR_TAGS[c1] ?? CHAR_TAGS[0];
     this.$('name-p2').textContent = CHAR_NAMES[c2] ?? 'CABLE';
-    this.$('tag-p2').textContent = c2 === 2 ? 'Blue furnace' : c2 === 3 ? 'Magenta glass' : c2 === 4 ? 'Cold blood' : c2 === 5 ? 'Red sprite' : c2 === 6 ? 'Stolen blade' : c2 === 7 ? 'Black ice' : c2 === 8 ? 'The first star' : c2 === 9 ? 'Cold glass' : c2 === 10 ? 'Other skull' : c2 === 11 ? 'Red tide' : c2 === 12 ? 'Harvest moon' : c2 === 13 ? 'Other firm' : c2 === 14 ? 'Red dusk' : c2 === 15 ? 'Emerald set' : c2 === 16 ? 'Spearmint' : c2 === 17 ? 'Winter issue' : (CHAR_TAGS[c2] ?? CHAR_TAGS[1]);
+    this.$('tag-p2').textContent = c2 === 2 ? 'Blue furnace' : c2 === 3 ? 'Magenta glass' : c2 === 4 ? 'Cold blood' : c2 === 5 ? 'Red sprite' : c2 === 6 ? 'Stolen blade' : c2 === 7 ? 'Black ice' : c2 === 8 ? 'The first star' : c2 === 9 ? 'Cold glass' : c2 === 10 ? 'Other skull' : c2 === 11 ? 'Red tide' : c2 === 12 ? 'Harvest moon' : c2 === 13 ? 'Other firm' : c2 === 14 ? 'Red dusk' : c2 === 15 ? 'Emerald set' : c2 === 18 ? 'Dry season' : c2 === 19 ? 'Dress blacks' : c2 === 20 ? 'Other side' : c2 === 16 ? 'Spearmint' : c2 === 17 ? 'Winter issue' : (CHAR_TAGS[c2] ?? CHAR_TAGS[1]);
     const p1 = this.$('hud-p1'), p2 = this.$('hud-p2');
     p1.classList.toggle('char2', c1 === 2);
     p2.classList.toggle('char2', c2 === 2);
     p1.classList.toggle('char4', c1 === 4); p2.classList.toggle('char4', c2 === 4);
-    for (const c of [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]) { p1.classList.toggle('char' + c, c1 === c); p2.classList.toggle('char' + c, c2 === c); }
+    for (const c of [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]) { p1.classList.toggle('char' + c, c1 === c); p2.classList.toggle('char' + c, c2 === c); }
     p1.classList.toggle('char3', c1 === 3);
     p2.classList.toggle('char3', c2 === 3);
     p2.classList.toggle('forge-blue', c2 === 2);

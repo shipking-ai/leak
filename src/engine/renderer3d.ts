@@ -25,12 +25,12 @@ const GradeShader = {
     uGrain: { value: 0.012 },
     uSat: { value: 1.02 },
     uContrast: { value: 1.05 },
-    uFlash: { value: 0 },
+    uFlash: { value: 0 }, uNeg: { value: 0 },
     uFlashColor: { value: new THREE.Vector3(1, 1, 1) },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform float uTime, uVignette, uGrain, uSat, uContrast, uFlash, uEyes, uLid;
+    uniform sampler2D tDiffuse; uniform float uTime, uVignette, uGrain, uSat, uContrast, uFlash, uNeg, uEyes, uLid;
     uniform vec3 uFlashColor;
     varying vec2 vUv;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -51,6 +51,8 @@ const GradeShader = {
       col = (col - 0.5) * uContrast + 0.5;
       // flash
       col += uFlashColor * uFlash * 0.06;
+      // the world turned inside out for a few frames: light goes black, dark goes white and the edges take the fighter's colour
+      if (uNeg > 0.01) { float q = smoothstep(0.16, 0.5, l), e = clamp(fwidth(l) * 9.0, 0.0, 1.0); vec3 n = mix(mix(vec3(0.96), uFlashColor, 0.3), vec3(0.015), q); n = mix(n, uFlashColor, e * 0.85); col = mix(col, n, uNeg); }
       // vignette
       float vig = smoothstep(1.02, 0.32, length(c * vec2(1.05, 1.15)) * 1.3);
       col *= mix(1.0, 0.4 + 0.6 * vig, uVignette);
@@ -268,7 +270,7 @@ export class ThreeRenderer {
     this.bloom.radius = 0.55; this.bloom.threshold = 1.0;
     const gr = this.grade.uniforms;
     gr.uTime.value = env.time;
-    gr.uFlash.value = env.flash;
+    gr.uFlash.value = env.flash; gr.uNeg.value = env.neg ?? 0;
     gr.uFlashColor.value.set(env.flashColor[0], env.flashColor[1], env.flashColor[2]);
     gr.uSat.value = 1.04 - env.finalBlow * 0.35;
     gr.uContrast.value = 1.03 + env.finalBlow * 0.05;

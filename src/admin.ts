@@ -5,7 +5,7 @@ import type { Act, Powers } from './bg/sim';
 import type { LobbyInfo } from './online';
 
 export const ACTS: { id: Act; name: string; key: string }[] = [{ id: 'smite', name: 'Smite everyone', key: 'KeyZ' }, { id: 'launch', name: 'Launch everyone', key: 'KeyX' }, { id: 'freeze', name: 'Freeze everyone', key: 'KeyC' }, { id: 'storm', name: 'Meteor storm', key: 'KeyB' }, { id: 'bring', name: 'Pull everyone in', key: 'KeyN' }, { id: 'moon', name: 'Low gravity', key: 'KeyM' }];
-const POWERS: [keyof Powers, string, string][] = [['auto', 'Auto-fight', 'Fights whoever is near and finishes them. No buttons.'], ['god', 'God mode', 'Nothing hurts you.'], ['power', 'Heavy hits', 'Five times the damage on the roof, four in duels.'], ['speed', 'Super speed', ''], ['nocd', 'No cooldowns', 'Specials and awakening always ready.'], ['fly', 'Fly', 'Hold jump. Roof only.'], ['giant', 'Giant', 'Roof only.']];
+const POWERS: [keyof Powers, string, string][] = [['auto', 'Auto-fight', 'Fights whoever is near, parries on time and saves finishers for the right moment.'], ['god', 'God mode', 'Nothing hurts you.'], ['power', 'Heavy hits', 'Five times the damage on the roof, four in duels.'], ['speed', 'Super speed', ''], ['nocd', 'No cooldowns', 'Specials and awakening always ready.'], ['fly', 'Fly', 'Hold jump. Roof only.'], ['giant', 'Giant', 'Roof only.']];
 interface Hooks { act(a: Act): void; where(): 'menu' | 'bg' | 'roam' | 'duel'; lobby(): LobbyInfo | null; seat(): { id: string; seat: string } | null; pos(): { x: number; z: number }; goTo(x: number, z: number): void; free(): void }
 type Res = { ok: boolean; error?: string; [k: string]: unknown };
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

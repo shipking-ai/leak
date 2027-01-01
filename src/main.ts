@@ -847,7 +847,7 @@ function render(now: number) {
   const me = mode === 'bg' ? battle.world?.f[0] : null, bg: [number, number] | null = me ? [me.x, me.z] : null;
   const env: FrameEnv = {
     time, rainTime: (rainT += dispDt * (mode === 'bg' ? battle.still : 1)), camera: cam, aspect,
-    flash: 0, flashColor: [1, 1, 1],
+    flash: 0, flashColor: fx.neg > 0 ? (fx.negC.map((c) => Math.min(1, c / Math.max(...fx.negC))) as [number, number, number]) : [1, 1, 1], neg: Math.min(1, fx.neg / 0.12) * (reduceMotion.matches ? 0.2 : 1),
     shadows: bg ? [bg[0], 999] : mode === 'roam' ? [roam.x, 999] : [view.f[0].x, view.f[1].x],
     shadowY: bg ? [bg[1], 999] : mode === 'roam' ? [roam.z, 999] : [clamp(view.f[0].rag?.joints.pelvis[2] ?? 0, -1.2, 1.2), clamp(view.f[1].rag?.joints.pelvis[2] ?? 0, -1.2, 1.2)],
     focus: bg ?? (mode === 'roam' ? [roam.x, roam.z] : [midX, 0]),

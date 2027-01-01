@@ -47,6 +47,10 @@ export const DIMS: Record<CharId, CharDims> = [
   // VEX, GUNNER
   { hipY: 0.95, torso: 0.54, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.41, foreArm: 0.39, thigh: 0.475, shin: 0.475, shoulderZ: 0.22, hipZ: 0.115, shoulderDrop: 0.06, bodyR: 0.14 },
   { hipY: 1.1, torso: 0.66, neck: 0.12, headOff: 0.21, headR: 0.18, upperArm: 0.49, foreArm: 0.46, thigh: 0.55, shin: 0.55, shoulderZ: 0.3, hipZ: 0.15, shoulderDrop: 0.06, bodyR: 0.2 },
+  // ECHO, MARCUS, REFLECT
+  { hipY: 0.97, torso: 0.55, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.42, foreArm: 0.4, thigh: 0.485, shin: 0.485, shoulderZ: 0.22, hipZ: 0.115, shoulderDrop: 0.06, bodyR: 0.14 },
+  { hipY: 1.01, torso: 0.6, neck: 0.11, headOff: 0.19, headR: 0.16, upperArm: 0.45, foreArm: 0.42, thigh: 0.505, shin: 0.505, shoulderZ: 0.27, hipZ: 0.13, shoulderDrop: 0.06, bodyR: 0.17 },
+  { hipY: 0.99, torso: 0.58, neck: 0.11, headOff: 0.19, headR: 0.16, upperArm: 0.44, foreArm: 0.41, thigh: 0.495, shin: 0.495, shoulderZ: 0.26, hipZ: 0.125, shoulderDrop: 0.06, bodyR: 0.16 },
 ];
 
 // 11 pose parameters + root vertical offset. Angles are absolute, measured from straight down, positive forward.

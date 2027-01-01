@@ -33,6 +33,7 @@ export type SoundEvent =
   | 'getup'
   | 'thunder'
   | 'combo'
+  | 'shatter'
   | 'cipher_rewrite'
   | 'cipher_echo'
   | 'cipher_dive'
@@ -45,7 +46,7 @@ export type SoundEvent =
 export interface PlayOptions {
   power?: number;
   pan?: number;
-  char?: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash' | 'shipking' | 'wockee' | 'cassian' | 'silhouette' | 'widow' | 'vex' | 'gunner';
+  char?: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash' | 'shipking' | 'wockee' | 'cassian' | 'silhouette' | 'widow' | 'vex' | 'gunner' | 'echo' | 'marcus' | 'reflect';
 }
 
 type AnyAudioContext = AudioContext;
@@ -78,6 +79,7 @@ const REVERB: Record<SoundEvent, ReverbSetting> = {
   getup: { wet: 0.1, tail: 0.15 },
   thunder: { wet: 0.42, tail: 0.9 },
   combo: { wet: 0.14, tail: 0.12 },
+  shatter: { wet: 0.3, tail: 0.35 },
   cipher_rewrite: { wet: 0.34, tail: 0.4 },
   cipher_echo: { wet: 0.36, tail: 0.45 },
   cipher_dive: { wet: 0.26, tail: 0.35 },
@@ -791,6 +793,16 @@ export class AudioEngine {
         this.tone(v, t + 0.012, 'triangle', base * 1.5, base * 1.49, 0.09, { gain: 0.08 * amp, attack: 0.002 });
         break;
       }
+      case 'shatter': {
+        // A pane of glass: the crack, a spray of bright partials, and pieces still landing after.
+        const v = this.openVoice(0.9, event, opts); if (!v) return;
+        const p = this.pitch(0.08);
+        this.noise(v, t, 0.05, { type: 'highpass', f0: 3200, f1: 5200, gain: 0.5 * amp, attack: 0.001 }); this.noise(v, t + 0.02, 0.34, { type: 'highpass', f0: 7200, f1: 4200, gain: 0.26 * amp, attack: 0.002 });
+        this.tone(v, t, 'sine', 210 * p, 90 * p, 0.09, { gain: 0.34 * amp, attack: 0.001 });
+        [2637, 3310, 4186, 5050, 6270].forEach((f, i) => this.tone(v, t + 0.01 + i * 0.027 + Math.random() * 0.02, 'sine', f * p, f * p * 0.994, 0.22 + Math.random() * 0.2, { gain: 0.06 * amp, attack: 0.001 }));
+        this.crackle(v, t + 0.08, 0.5, 14, 0.13 * amp);
+        break;
+      }
       case 'cipher_rewrite': {
         // Rewrite Step: a bit-crushed digital chirp up, a hard noise snap, then a glassy arrival ping.
         const v = this.openVoice(0.62, event, opts);
@@ -871,7 +883,7 @@ export class AudioEngine {
   }
 
   /** Rook hits are darker and tighter; Cable hits are snappier with live sparks. */
-  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash' | 'shipking' | 'wockee' | 'cassian' | 'silhouette' | 'widow' | 'vex' | 'gunner' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
+  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash' | 'shipking' | 'wockee' | 'cassian' | 'silhouette' | 'widow' | 'vex' | 'gunner' | 'echo' | 'marcus' | 'reflect' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
     if (char === 'rook') {
       const mul = size === 'light' ? 0.4 : size === 'medium' ? 0.7 : 1;
       this.tone(v, t, 'triangle', 76, 46, 0.24 * mul + 0.08, { gain: 0.2 * amp * mul, attack: 0.01 });
@@ -932,6 +944,21 @@ export class AudioEngine {
       this.noise(v, t, 0.05 + 0.04 * mul, { type: 'bandpass', f0: 1700, f1: 500, q: 0.8, gain: 0.5 * amp * mul, attack: 0.001 });
       this.tone(v, t, 'sine', 150, 48, 0.09 + 0.05 * mul, { gain: 0.34 * amp * mul, attack: 0.001 });
       this.tone(v, t + 0.055, 'square', 2300, 1700, 0.018, { gain: 0.05 * amp * mul, attack: 0.001 });
+    } else if (char === 'echo') {
+      // A wire going tight.
+      const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;
+      this.tone(v, t, 'triangle', 1900, 2600, 0.09 + 0.05 * mul, { gain: 0.17 * amp * mul, attack: 0.001 });
+      this.noise(v, t, 0.03 + 0.03 * mul, { type: 'highpass', f0: 5200, f1: 3600, q: 0.8, gain: 0.3 * amp * mul, attack: 0.001 });
+    } else if (char === 'marcus') {
+      // Steel, short, and then the weight behind it.
+      const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;
+      this.noise(v, t, 0.03, { type: 'bandpass', f0: 3400, f1: 2300, q: 3, gain: 0.34 * amp * mul, attack: 0.001 });
+      this.tone(v, t + 0.006, 'sine', 128, 46, 0.11 + 0.08 * mul, { gain: 0.5 * amp * mul, attack: 0.001 });
+    } else if (char === 'reflect') {
+      // A pane going.
+      const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;
+      for (let i = 0; i < 3; i++) this.tone(v, t + i * 0.021, 'sine', 2300 + i * 790, 1900 + i * 620, 0.12 + 0.1 * mul, { gain: 0.1 * amp * mul, attack: 0.001 });
+      this.noise(v, t, 0.07 + 0.08 * mul, { type: 'highpass', f0: 6400, f1: 3900, q: 0.7, gain: 0.3 * amp * mul, attack: 0.001 });
     } else if (char === 'vex') {
       // Two clicks of a handle, and a bubble going.
       const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;
