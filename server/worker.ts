@@ -8,6 +8,7 @@ import {
 import { type CharId, ROSTER } from '../src/game/moves';
 import { cleanLook } from '../src/game/looks';
 import { boostAfter, boostBefore, type Boost } from '../src/game/boost';
+import { endlessCount, endlessJoin, endlessLeave, endlessSchema, endlessSync } from './endless';
 import { account, adminSchema, ban, banned, visitor, whoIs } from './admin';
 
 interface D1Stmt {
@@ -525,9 +526,9 @@ export default {
           const origin = request.headers.get('origin');
           if (origin && origin !== url.origin) return json({ ok: false, error: 'Cross-origin request blocked.' }, 403);
         }
-        await ensureSchema(env); await adminSchema(env);
+        await ensureSchema(env); await adminSchema(env); if (url.pathname.startsWith('/api/endless')) await endlessSchema(env);
         if (url.pathname.startsWith('/api/admin/') && request.method === 'POST') return admin(env, url.pathname.slice(11), await readJson(request), await visitor(request));
-        const joins = ['/api/rooms/create', '/api/rooms/join', '/api/lobby/join'].includes(url.pathname), ip = joins ? await visitor(request) : '';
+        const joins = ['/api/rooms/create', '/api/rooms/join', '/api/lobby/join', '/api/endless/join'].includes(url.pathname), ip = joins ? await visitor(request) : '';
         if (joins) { const why = await banned(env, ip); if (why) return json({ ok: false, error: why }, 403); }
         if (url.pathname === '/api/rooms/create' && request.method === 'POST') return createRoom(env, await readJson(request));
         if (url.pathname === '/api/rooms/join' && request.method === 'POST') return joinRoom(env, await readJson(request));
@@ -537,6 +538,10 @@ export default {
         if (url.pathname === '/api/lobby/state' && request.method === 'POST') return lobbyState(env, await readJson(request));
         if (url.pathname === '/api/lobby/leave' && request.method === 'POST') return lobbyLeave(env, await readJson(request));
         if (url.pathname === '/api/lobby/sync' && request.method === 'GET') return lobbySync(env, request, url);
+        if (url.pathname.startsWith('/api/endless/')) {
+          const act = url.pathname.slice(13), post = request.method === 'POST', o = act === 'count' && !post ? await endlessCount(env) : !post ? null : act === 'join' ? await endlessJoin(env, await readJson(request), ip) : act === 'sync' ? await endlessSync(env, await readJson(request)) : act === 'leave' ? await endlessLeave(env, await readJson(request)) : null;
+          if (o) return json(o.data, o.status ?? 200);
+        }
         if (url.pathname === '/api/health') return json({ ok: true, game: 'LEAK', referee: 'D1', time: Date.now() });
         return json({ ok: false, error: 'Not found.' }, 404);
       } catch (err) {

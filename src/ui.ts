@@ -25,6 +25,7 @@ export interface UIActions {
   onToggleArena(): void;
   onStartRoam(p1: number): void;
   onStartBattle(o: BattleOpts): void;
+  /** the fight that never ends, with whoever is online */ onEndless(c: CharId): void;
   onRoamFight(): void;
   onRoamEmote(id: string): void;
   onRoamCam(): void;
@@ -53,7 +54,7 @@ const TEMPLATE = `
     <div class="cz" id="cz" hidden></div>
     <button class="mm-go" id="btn-brawl" data-sfx="confirm">Fight</button><button class="mm-cz" id="btn-cz">Customize</button>
     <div class="mm-opts"><label>Bots <select id="mm-bots"><option>1</option><option>3</option><option selected>5</option><option>7</option></select></label><label>Skill <select id="mm-level"><option value="0">Easy</option><option value="1" selected>Normal</option><option value="2">Brutal</option></select></label><label>Time <select id="mm-time"><option value="3">3 min</option><option value="5" selected>5 min</option><option value="8">8 min</option></select></label><label>Hazards <select id="mm-haz"><option value="1" selected>On</option><option value="0">Off</option></select></label></div>
-    <nav class="mm-more" aria-label="Other ways to play"><button id="btn-practice" data-sfx="confirm">Practice</button><button id="btn-ai" data-sfx="confirm">One on one</button><button id="btn-local" data-sfx="confirm">Two players</button><button id="btn-online" data-sfx="confirm">Online</button><button id="btn-roam" data-sfx="confirm">Walk the plaza</button></nav>
+    <nav class="mm-more" aria-label="Other ways to play"><button id="btn-endless" class="mm-end" data-sfx="confirm">Endless <i id="mm-here" hidden></i></button><button id="btn-practice" data-sfx="confirm">Practice</button><button id="btn-ai" data-sfx="confirm">One on one</button><button id="btn-local" data-sfx="confirm">Two players</button><button id="btn-online" data-sfx="confirm">Online</button><button id="btn-roam" data-sfx="confirm">Walk the plaza</button></nav>
   </div>
   <div class="mm-foot"><button id="menu-beat" title="Open the soundtrack"></button><button id="menu-rain"></button><button id="menu-arena"></button><button id="menu-admin">Admin</button><button id="menu-sound">Sound: on</button></div>
 </section>
@@ -162,11 +163,11 @@ const TEMPLATE = `
   <div class="roam-top">
     <span class="roam-kicker">Downtown,  <b id="roam-fighter">ROOK</b></span>
     <i class="roam-net" id="roam-net">Solo</i>
-    <span class="roam-tip"><span class="tip-long">Hit anything: people, the ball, the machine</span><span class="tip-short">Tap to hit anything</span></span>
+    <span class="roam-tip"><span class="tip-long">All your moves work here. Hit anyone to start something</span><span class="tip-short">Tap to hit anything</span></span>
   </div>
   <div class="roam-target hidden" id="roam-target"></div>
   <div class="roam-btns">
-    <button class="btn primary" id="btn-roam-fight" data-sfx="confirm">Fight now <kbd>F</kbd></button>
+    <button class="btn primary" id="btn-roam-fight" data-sfx="confirm">Duel <kbd>F</kbd></button>
     <button class="btn-small" id="btn-roam-emote" data-sfx="confirm">Emote <kbd>B</kbd></button>
     <button class="btn-small" id="btn-roam-cam">Reset cam <kbd>R</kbd></button>
     <button class="btn-small" id="btn-roam-menu">Menu <kbd>ESC</kbd></button>
@@ -179,7 +180,7 @@ const TEMPLATE = `
     <button class="emote-btn" data-emote="cheer" data-sfx="confirm"><b>4</b>Cheer</button>
     <button class="emote-close" id="emote-close">Close <kbd>B</kbd></button>
   </div>
-  <div class="roam-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move <kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump <kbd>J</kbd> Hit <kbd>V</kbd> First person</div>
+  <div class="roam-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move <kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump <kbd>J</kbd> Hit <kbd>Q</kbd> Dash <kbd>V</kbd> First person</div>
 </div>
 
 <div class="combo p1" id="combo-p1"><span class="combo-hits" id="combo-hits-p1">2 hits</span><span class="combo-dmg" id="combo-dmg-p1">0 dmg</span></div>
@@ -284,7 +285,7 @@ export class UI {
     });
     this.root.querySelectorAll<HTMLElement>('#mm-pick button').forEach((b) => b.addEventListener('click', () => this.setPick(Number(b.dataset.c))));
     const brawl = (training: boolean) => !training && !unlocks.owns(this.shown) ? this.actions.onStartBattle({ char: this.pick, bots: 1, level: 2, minutes: 8, hazards: false, training: false, map: 'roof', boss: this.shown }) : this.actions.onStartBattle({ char: this.roomPick[0] as CharId, bots: training ? 1 : Number((this.$('mm-bots') as HTMLSelectElement).value), level: Number((this.$('mm-level') as HTMLSelectElement).value), minutes: Number((this.$('mm-time') as HTMLSelectElement).value), hazards: (this.$('mm-haz') as HTMLSelectElement).value === '1', training, ...(training ? { map: 'roof' as const } : bag.next()) });
-    this.$('btn-brawl').addEventListener('click', () => brawl(false)); this.$('btn-practice').addEventListener('click', () => brawl(true)); unlocks.changed = () => this.refreshLocks(); this.setPick(0, true);
+    this.$('btn-endless').addEventListener('click', () => this.actions.onEndless(this.roomPick[0] as CharId)); this.$('btn-brawl').addEventListener('click', () => brawl(false)); this.$('btn-practice').addEventListener('click', () => brawl(true)); unlocks.changed = () => this.refreshLocks(); this.setPick(0, true);
     this.$('btn-cz').addEventListener('click', () => this.openStyle()); this.$('cz').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (b) this.pressStyle(b); });
     this.$('btn-ai').addEventListener('click', () => this.openSelect('ai'));
     this.$('btn-roam').addEventListener('click', () => this.openSelect('roam'));
@@ -397,7 +398,7 @@ export class UI {
     const t0 = this.$('sel-title-0'), t1 = this.$('sel-title-1');
     if (mode === 'ai') { title.textContent = 'One on one'; lede.textContent = 'Best of three, one minute a round.'; t0.textContent = 'Your fighter'; t1.textContent = 'Opponent'; go.textContent = 'Start fight'; }
     else if (mode === 'local') { title.textContent = 'Two players'; lede.textContent = 'Two players on one keyboard. Pick the same fighter and Player 2 gets the second colours.'; t0.textContent = 'Player 1'; t1.textContent = 'Player 2'; go.textContent = 'Start fight'; }
-    else { title.textContent = 'Walk the plaza'; lede.textContent = 'Pick who you walk the Plaza as. Press F or Enter to start a fight.'; t0.textContent = 'Your fighter'; t1.textContent = 'Next opponent'; go.textContent = 'Go for a walk'; }
+    else { title.textContent = 'Walk the plaza'; lede.textContent = 'Pick who you walk the plaza as. All your moves work there.'; t0.textContent = 'Your fighter'; t1.textContent = 'Next opponent'; go.textContent = 'Go for a walk'; }
     const col1 = this.$('sel-col-1');
     col1.style.display = mode === 'roam' ? 'none' : '';
     this.selectPanel.querySelector('.panel')?.classList.toggle('roam-pick', mode === 'roam');
@@ -447,6 +448,9 @@ export class UI {
 
   /** The rooftop draws its own screen, so everything here steps aside. */
   showBattle() { this.showFight(); this.hud.classList.add('hidden'); this.$('hotbar').classList.add('hidden'); this.fightFx.classList.remove('on'); this.touch.classList.remove('on'); }
+  /** How many people are in the endless fight right now. */
+  setHere(n: number) { const e = this.$('mm-here'); e.hidden = n < 1; e.textContent = `${n} in there`; }
+  get emotesOpen() { return this.emoteOpen; }
   showMenu() {
     this.menu.classList.remove('hidden'); this.closeStyle(); this.setPick(this.pick, true);
     this.selectPanel.classList.add('hidden'); this.selectOpen = false; this.selectMode = null;
@@ -483,7 +487,7 @@ export class UI {
     this.closeEmotes(); this.setRoamTarget(null);
     this.hideAnnounce(); this.hideCombos();
   }
-  setTouchMode(roam: boolean) { this.touch.classList.toggle('roam', roam); }
+  setTouchMode(roam: boolean, brawl = false) { this.touch.classList.toggle('roam', roam); this.touch.classList.toggle('brawl', brawl); }
   toggleEmotes() { if (this.emoteOpen) this.closeEmotes(); else this.openEmotes(); }
   openEmotes() { if (!this.roamHud.classList.contains('hidden')) { this.emoteOpen = true; this.emotePanel.classList.remove('hidden'); } }
   closeEmotes() { this.emoteOpen = false; this.emotePanel.classList.add('hidden'); }

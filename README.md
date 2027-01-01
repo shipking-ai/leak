@@ -63,6 +63,10 @@ Touch and gamepad work too. Code lives in `src/bg/`: `sim.ts` is the rules (60 H
 
 Fighters are built by `scripts/blender/fighters_build.py`. The older per-character meshes, the immediate-mode particle code and the unused canvas renderer have been removed, so sections below that mention them describe earlier versions.
 
+### Endless
+
+The same brawl with whoever is online, and it never ends. Up to eight people share a room, bots fill the gaps and leave as people arrive, and everyone moves to the next map together every five minutes. Offline it still runs, with bots.
+
 ## Play
 
 Open the live URL on a laptop or a phone. Click/tap **VS AI**, **ROAM**, **LOCAL 2P** or **ONLINE 1V1**. VS AI, Local 2P and Roam open a character select panel where P1 and P2 pick ROOK, CABLE, BLASTFORGE or CIPHER (Roam shows the next opponent automatically). Online has its own fighter picker before opening or joining a room.

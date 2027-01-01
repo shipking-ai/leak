@@ -1,5 +1,6 @@
 // Level Nine rooftop: collision, breakable props and spawn points. Shared by the simulation and the 3D scene, so
 // what you see is what you hit. Units are metres; the roof surface is y = 0 and the street is far below.
+import { CITY, SOLID as CITY_SOLID } from '../game/cityMap';
 /** h is the height of the top, b the height of the foot. `wall` marks a stretch of parapet that a thrown body can break. */
 export interface Solid { x0: number; x1: number; z0: number; z1: number; h: number; b?: number; mat: 'concrete' | 'brick' | 'metal' | 'parapet' | 'planter' | 'prop'; wall?: number; }
 export type PropKind = 'crate' | 'barrel' | 'drum' | 'gas' | 'ac' | 'barrier' | 'bin' | 'generator' | 'utility' | 'bags';
@@ -78,7 +79,7 @@ export interface Ramp { x0: number; x1: number; z0: number; z1: number; y0: numb
 export interface Pad { x: number; z: number; y: number; r: number; to: readonly [number, number, number]; vy: number; }
 /** How bots get from one zone to the other. `walk` is the centre line of a bridge with a safe point past each end; `pad` is a one-way fan. */
 export interface Link { a: number; b: number; walk?: { x0: number; z0: number; x1: number; z1: number; a: [number, number]; b: [number, number] }; pad?: number; }
-export type MapId = 'roof' | 'freight' | 'station';
+export type MapId = 'roof' | 'freight' | 'station' | 'plaza';
 export interface ArenaMap {
   id: MapId; name: string; line: string;
   /** words for the feed and the results */
@@ -89,7 +90,7 @@ export interface ArenaMap {
   hubs: [number, number][]; links: Link[];
   /** how high up people drop in from, and for a moving train, how fast the ground takes whoever falls off */
   drop: number; tow?: number;
-  hazard: { kind: 'crane' | 'gantry' | 'train'; name: string; every: number; warn: number };
+  hazard: { kind: 'crane' | 'gantry' | 'train' | 'none'; name: string; every: number; warn: number };
   /** boxes the camera stays out of besides the solids */
   blocks: [number, number, number, number, number, number][];
   rain: boolean;
@@ -163,5 +164,15 @@ const LASTSTOP: ArenaMap = {
   spawns: [[-4, -7], [-9, 6.4], [6.6, -7], [3, 6.4], [-16, -7], [-16, 6.4], [19.4, 4], [11, 4.4], [19.4, -5], [-20, -8.6], [9, 9.6]],
   hubs: [[-2, -7]], links: [], drop: 4.6, hazard: { kind: 'train', name: 'Train', every: 1620, warn: 170 }, blocks: [[-90, 90, STOP.roof - 0.25, 90, -90, 90]], rain: false,
 };
-export const MAPS: Record<MapId, ArenaMap> = { roof: LEVEL9, freight: FREIGHT, station: LASTSTOP };
-export const MAP_IDS = Object.keys(MAPS) as MapId[];
+/** The square downtown, with the same walls, cars and lamp posts people walk around when nobody is fighting. */
+const SQUARE: ArenaMap = {
+  id: 'plaza', name: 'The square', line: 'Everybody minds their own business until somebody gets hit.', off: 'out of the square', won: 'The square is yours', takes: 'takes the square', leave: 'Leave the square', go: 'Walking downtown',
+  plates: [{ x0: -CITY.x - 2, x1: CITY.x + 2, z0: -CITY.z - 2, z1: CITY.z + 2, y: 0, zone: 0 }], holes: [], ramps: [], rounds: [], pads: [], spots: [], props: [],
+  solids: [...CITY_SOLID.map((b): Solid => ({ x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, h: b.h, b: 0, mat: b.h > 50 && b.x1 - b.x0 > 3 ? 'brick' : 'planter' })),
+    ...[-1, 1].flatMap((s): Solid[] => [{ x0: Math.min(s * CITY.x, s * (CITY.x + 2)), x1: Math.max(s * CITY.x, s * (CITY.x + 2)), z0: -CITY.z, z1: CITY.z, h: 99, b: 0, mat: 'brick' }, { x0: -CITY.x, x1: CITY.x, z0: Math.min(s * CITY.z, s * (CITY.z + 2)), z1: Math.max(s * CITY.z, s * (CITY.z + 2)), h: 99, b: 0, mat: 'brick' }])],
+  spawns: [[0, 10.6], [-6, 4], [6, 4], [-4, -6], [5, -4], [-11, 2], [11.5, 1], [0, 16], [-8.5, 9], [9, 9.5], [0, -2]], hubs: [[0, 6]], links: [],
+  drop: 13, hazard: { kind: 'none', name: '', every: 1e9, warn: 0 }, blocks: [], rain: true,
+};
+export const MAPS: Record<MapId, ArenaMap> = { roof: LEVEL9, freight: FREIGHT, station: LASTSTOP, plaza: SQUARE };
+/** The maps a match can be on. */
+export const MAP_IDS: readonly MapId[] = ['roof', 'freight', 'station'];

@@ -100,3 +100,8 @@
 .bg-end .bg-panel h2{font-size:clamp(36px,6vw,66px);margin:0 0 12px}.bg-end .bg-panel p{font-size:21px;margin:-4px 0 12px}
 .bg-skills.up .bg-sk:not(.bg-g){box-shadow:inset 0 0 0 2px var(--a)}
 body:has(.bg-end:not([hidden])) .adm-fab{display:none}
+/* walking about: the moves and nothing else */
+.bg.stroll>*{display:none}.bg.stroll>.bg-me,.bg.stroll>.bg-touch{display:block}.bg.stroll .bg-name,.bg.stroll .bg-hp,.bg.stroll .bg-ult,.bg.stroll .bg-tip,.bg.stroll .bg-stick,.bg.stroll .t-jump,.bg.stroll .t-block{display:none}
+.bg.street .bg-top,.bg.street .bg-rank,.bg.street .bg-stick,.bg.street .t-jump,.bg.street .bg-tip{display:none}
+.bg.is-touch.stroll .t-dash,.bg.is-touch.street .t-dash{right:calc(104px + env(safe-area-inset-right));bottom:24px;width:62px;height:62px}.bg.is-touch.street .t-block{right:calc(92px + env(safe-area-inset-right));bottom:98px;width:58px;height:58px}
+.bg.is-touch.street .t-dash{right:calc(20px + env(safe-area-inset-right));width:74px;height:74px}

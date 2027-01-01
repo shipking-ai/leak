@@ -16,7 +16,9 @@ export interface Pick { map: MapId; mood: number; }
 
 const CLEAR: Partial<StageDef> = { file: 'clear', yaw: 210, rain: 0, wet: 0, key: { yaw: 34, elev: 46, color: 0xfff0d6, power: 6.4 }, rim: { yaw: -140, elev: 30, color: 0x9cc4ff, power: 1.5 }, env: 0.8, exposure: 0.92, dust: 0.25, bloom: 0.16 };
 const NIGHT: Partial<StageDef> = { file: 'night', yaw: 20, rain: 0, key: { yaw: 36, elev: 30, color: 0xa9c6ff, power: 3.2 }, rim: { yaw: -120, elev: 34, color: 0xff9a5c, power: 1.3 }, env: 2.1, exposure: 1.2, bloom: 0.34 };
+const SQUARE: Mood = { id: 'dusk', name: '', def: {}, haze: [0.115, 0.108, 0.125], lit: 0.1 };
 export const MOODS: Record<MapId, [Mood, Mood, Mood]> = {
+  plaza: [SQUARE, SQUARE, SQUARE],
   roof: [
     { id: 'dusk', name: 'Sundown rain', def: {}, haze: [0.115, 0.108, 0.125], lit: 0.1 },
     { id: 'storm', name: 'Midnight storm', def: { ...NIGHT, rain: 1.25 }, haze: [0.022, 0.03, 0.045], lit: 0.34 },
@@ -33,7 +35,7 @@ export const MOODS: Record<MapId, [Mood, Mood, Mood]> = {
     { id: 'rush', name: 'First train', def: { key: { yaw: -140, elev: 70, color: 0xffe6bd, power: 3.3 }, rim: { yaw: 60, elev: 42, color: 0xfff3dc, power: 1.6 }, env: 1.05, exposure: 1.02, bloom: 0.2 }, haze: [0.2, 0.18, 0.15], lit: 0.1, power: 1.25, red: 0 },
   ],
 };
-export const STAGE_OF: Record<MapId, BrawlStage> = { roof: 'skyline', freight: 'freight', station: 'station' };
+export const STAGE_OF: Record<MapId, BrawlStage> = { roof: 'skyline', freight: 'freight', station: 'station', plaza: 'skyline' };
 
 const ALL: Pick[] = MAP_IDS.flatMap((map) => [0, 1, 2].map((mood) => ({ map, mood })));
 const tag = (p: Pick) => `${p.map}${p.mood}`;

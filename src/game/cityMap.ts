@@ -53,10 +53,10 @@ put('cart', -10.4, 13.4, 0.62, 2.3, 1.4); put('board', -11.6, 10.9, 0.5, 0.9, 0.
 
 /** How high the top of a low thing is. Anything missing here is a wall as far as feet are concerned. */
 const TOP: Record<string, number> = { bench: 0.62, bags: 0.8, bin: 1.02, crate: 0.48, bollard: 0.94, hydrant: 0.8, cafe: 0.86 };
-interface Solid extends Box { h: number; car?: Thing }
+export interface Solid extends Box { h: number; car?: Thing }
 /** What the square keeps for people to play with. Yaw 0 faces south, towards the way in. */
 export const MACHINE = { x: 6.4, z: -10.6 }, GOAL = { x: 8.45, half: 1.6, h: 1.95, deep: 0.95 };
-const SOLID: Solid[] = [...BLOCKS.map((b) => ({ ...b, h: 99 })), ...THINGS.map((t) => ({ x0: t.x - t.hx, x1: t.x + t.hx, z0: t.z - t.hz, z1: t.z + t.hz, h: t.k === 'sedan' || t.k === 'hatch' ? 1.42 : TOP[t.k] ?? 99, car: t.k === 'sedan' || t.k === 'hatch' ? t : undefined })),
+export const SOLID: Solid[] = [...BLOCKS.map((b) => ({ ...b, h: 99 })), ...THINGS.map((t) => ({ x0: t.x - t.hx, x1: t.x + t.hx, z0: t.z - t.hz, z1: t.z + t.hz, h: t.k === 'sedan' || t.k === 'hatch' ? 1.42 : TOP[t.k] ?? 99, car: t.k === 'sedan' || t.k === 'hatch' ? t : undefined })),
   { x0: MACHINE.x - 0.55, x1: MACHINE.x + 0.55, z0: MACHINE.z - 0.5, z1: MACHINE.z + 0.4, h: 99 }, ...[-1, 1].map((s) => ({ x0: Math.min(s * (GOAL.x + GOAL.deep), s * (GOAL.x + GOAL.deep - 0.1)), x1: Math.max(s * (GOAL.x + GOAL.deep), s * (GOAL.x + GOAL.deep - 0.1)), z0: -GOAL.half, z1: GOAL.half, h: GOAL.h }))];
 /** A car is lower over its bonnet and boot than over its roof. */
 const top = (b: Solid, x: number, z: number) => { if (!b.car) return b.h; const t = b.car, along = (x - t.x) * Math.sin(t.yaw) + (z - t.z) * Math.cos(t.yaw); return Math.abs(along) < 1.15 ? 1.42 : 0.98; };

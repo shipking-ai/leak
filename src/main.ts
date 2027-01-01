@@ -25,6 +25,7 @@ import { UI } from './ui';
 import { audio } from './audio';
 import { AIController } from './game/ai';
 import { Battle } from './bg/battle';
+import type { Inp } from './bg/sim';
 import type { BattleOpts } from './bg/hud';
 import { tintInk, VFX } from './game/vfx';
 import { duelEvents, duelFrame } from './duel';
@@ -50,7 +51,7 @@ renderer.scene.add(fx.group);
 const ui = new UI(uiRoot, {
   onStartAI: (p1, p2) => startMatch('ai', p1 as CharId, p2 as CharId),
   onStartRoam: (p1) => startRoam(p1 as CharId),
-  onStartBattle: (o) => void startBattle(o),
+  onStartBattle: (o) => void startBattle(o), onEndless: (c) => void startEndless(c),
   onRoamFight: () => { if (mode === 'roam') quickChallenge(); },
   onStartLocal: (p1, p2) => startMatch('local', p1 as CharId, p2 as CharId),
   onOpenOnline: () => { ui.openOnlinePanel(); onlineHooks.open?.(); },
@@ -184,7 +185,7 @@ const DEBUG_DPR = Number.isFinite(DPR_PARAM) ? Math.max(0.25, Math.min(MAX_DPR, 
 const city = new City(renderer.lowPower); renderer.scene.add(city.group);
 const tagAt = new THREE.Vector3(), plaza = new Plaza(square, keepSquare), kit = new PlazaKit(); renderer.scene.add(kit.group);
 const plazaHud = new PlazaHud(uiRoot.querySelector('#roam-hud') as HTMLElement, (x, y, z) => { const p = tagAt.set(x, y, z).project(renderer.camera); return [(p.x * 0.5 + 0.5) * innerWidth, (0.5 - p.y * 0.5) * innerHeight, p.z < 1]; });
-const battle = new Battle(renderer, stage, fx, orbit, uiRoot, { exit: () => leaveMatch(), next: (p) => void startBattle({ ...battle.opts, ...p }) });
+const battle = new Battle(renderer, stage, fx, orbit, uiRoot, { exit: () => leaveMatch(), next: (p) => void startBattle({ ...battle.opts, ...p }), wake: (t) => startStreet(t), calm: () => endStreet(), tag: (id) => { const a = lobby.actor(id); endStreet(); if (a) startLobbyDuel(a); }, stick: () => input.getMove2D(), jump: () => touchUI && input.consumeKey('Space') });
 /** Touch: tapping the open screen hits; holding still keeps swinging on the roof. */
 orbit.onHit = (down) => { if (mode === 'bg') battle.touchHit(down); else if (down && touchUI) input.tapHit(); };
 let homeStage: StageId = 'square';
@@ -253,8 +254,8 @@ function toggleSound() {
 
 function updateTouchVisibility() {
   const inFight = !loadingBusy && mode !== 'menu' && state !== null && state.phase !== 'matchOver';
-  const show = touchUI && (mode === 'roam' || inFight);
-  ui.setTouchMode(mode === 'roam');
+  const show = touchUI && (mode === 'roam' || battle.street || inFight);
+  ui.setTouchMode(mode === 'roam' || battle.street, battle.street);
   ui.setTouchVisible(show);
 }
 
@@ -277,6 +278,7 @@ function resetCamera() {
 }
 
 function startMatch(nextMode: 'ai' | 'local' | 'online', p1: CharId = 0, p2: CharId = 1, lobbyOpp?: LobbyDuelState) {
+  battle.hud.hide();
   if (mode === 'roam') { duelFrom = [roam.x, roam.z, roam.yaw]; plaza.reset(); for (const a of lobby.actors) a.job = null; }
   mode = nextMode;
   lobbyDuel = lobbyOpp ?? null;
@@ -313,12 +315,38 @@ async function startMatchLoad(p1: CharId, p2: CharId) {
   updateTouchVisibility();
 }
 
+/** The fight that never ends. Without a connection it still runs, with bots. */
+async function startEndless(c: CharId) {
+  ui.showLoader(nextTip(), 4, 'Finding people'); await battle.net.open(c, unlocks.look(c), admin.pass); const t = battle.net.turn;
+  await startBattle({ char: c, bots: 0, level: 1, minutes: 5, training: false, hazards: true, endless: true, map: t.map, mood: t.mood }); if (mode !== 'bg') battle.net.close();
+}
+async function countPeople() { try { const r = await (await fetch('/api/endless/count')).json() as { n?: number }; ui.setHere(r.n ?? 0); } catch { /* no server here */ } }
+/** Somebody throws a move in the square: the brawl's own rules take over on the spot, and hand back when it is over. */
+function startStreet(first: Partial<Inp>) {
+  if (mode !== 'roam' || lobbyDuel || plaza.punch) return; if (ui.emotesOpen) ui.closeEmotes(); playerEmote = null; playerEmoteT = 0; roam.act = null; plaza.run = null;
+  mode = 'bg'; state = null; stage.hideAll(); input.clearPressed(); ui.showBattle();
+  void battle.start({ char: roamChar, bots: 0, level: 1, minutes: 5, training: false, hazards: false, map: 'plaza', street: { at: [roam.x, roam.y, roam.z, roam.yaw], cam: [...camPos] as [number, number, number], folk: lobby.actors.map((a) => ({ id: a.id, char: a.char, name: a.name, x: a.dx, z: a.dz, yaw: a.dyaw, online: a.online, look: a.look })) } }, first);
+  const f = battle.world!.f[0]; f.vx = roam.vx; f.vz = roam.vz; f.ground = !roam.air; f.vy = roam.vy; updateTouchVisibility();
+}
+/** Keeps the walk in step with the fight, for the city, the server and for afterwards. */
+function followStreet() {
+  const f = battle.world!.f; Object.assign(roam, { x: f[0].x, z: f[0].z, yaw: f[0].yaw, speed: Math.hypot(f[0].vx, f[0].vz) }); roam.y = roam.lift = Math.max(0, f[0].y);
+  const info = refreshLobbyFromNet(); for (const q of f) { if (!q.net || !q.who) continue; const a = lobby.actor(q.who); if (!a) { q.gone = true; q.st = 'dead'; continue; } q.vx = (a.rx - q.x) * 4; q.vz = (a.rz - q.z) * 4; q.yaw = a.ryaw; a.dx = q.x; a.dz = q.z; }
+  if (info?.duel?.mine && !info.duel.ended) endStreet(); // a real person has started a duel with us
+}
+function endStreet() {
+  if (!battle.street) return; const f = battle.settle(), me = f[0]; mode = 'roam';
+  roam.x = me.x; roam.z = me.z; roam.y = roam.lift = Math.max(0, me.y); roam.yaw = me.yaw; roam.vx = me.vx; roam.vz = me.vz; roam.vy = 0; roam.air = false; roam.act = null;
+  for (const q of f) { const a = q.who ? lobby.actor(q.who) : null; if (!a || a.online || q.st === 'dead' || q.st === 'spawn') continue; [a.x, a.z] = slide(q.x, q.z); a.dx = a.x; a.dz = a.z; a.yaw = a.dyaw = a.yawT = q.yaw; a.vx = a.vz = 0; a.mode = 'idle'; a.wait = 0.6 + Math.random(); }
+  roamOrbitLimits(); input.clearPressed(); ui.showRoam(); ui.setTouchMode(true); battle.hud.stroll(roamChar); audio.setIntensity(0); lastIntensity = 0; updateTouchVisibility();
+}
 async function startRoam(p1: CharId = 0) {
   if (loadingBusy) cancelLoading();
   const run = ++loadRun; loadingBusy = true; if (!brawlStage(stageId)) homeStage = stageId;
   ui.showLoader(nextTip(), 6, 'Walking downtown');
+  STAGES.skyline = { ...PLAIN.skyline };
   try {
-    await Promise.all([setStage('skyline', (f) => { if (run === loadRun) ui.setLoader(6 + f * 40, 'Walking downtown'); }), city.load((f) => { if (run === loadRun) ui.setLoader(46 + f * 48, 'Walking downtown'); })]);
+    await Promise.all([setStage('skyline', (f) => { if (run === loadRun) ui.setLoader(6 + f * 40, 'Walking downtown'); }), city.load((f) => { if (run === loadRun) ui.setLoader(46 + f * 48, 'Walking downtown'); }), battle.load('plaza')]);
   } catch (e) { console.error(e); if (run !== loadRun) return; loadingBusy = false; ui.hideLoader(); void setStage(homeStage); ui.toast('The streets did not load. Check your connection.', 'warn', 2600); return; }
   if (run !== loadRun) return;
   loadingBusy = false; city.group.visible = true; ui.hideLoader();
@@ -336,7 +364,7 @@ async function startRoam(p1: CharId = 0) {
   camPos = outPos = [roam.x, 1.55 + orbit.dist * sp + 0.35, roam.z + orbit.dist * cp];
   camTarget = [roam.x, 1.45, roam.z - 0.9];
   input.clearPressed(); input.releaseTouch();
-  ui.showRoam(); ui.setTouchMode(true);
+  ui.showRoam(); ui.setTouchMode(true); battle.hud.stroll(p1); battle.view.warm(lobby.actors.map((a) => a.char), p1);
   ui.setRoamNet('Solo');
   audio.setIntensity(0); lastIntensity = 0;
   updateTouchVisibility();
@@ -357,15 +385,15 @@ function resumeLobby() {
   roamOrbitLimits();
   orbit.reset(Math.PI / 2 - roam.yaw, 0.22, touchUI ? 5.4 : 4.9);
   input.clearPressed(); input.releaseTouch();
-  ui.showRoam(); ui.closeEmotes(); ui.hideResult(); ui.setTouchMode(true);
+  ui.showRoam(); ui.closeEmotes(); ui.hideResult(); ui.setTouchMode(true); battle.hud.stroll(roamChar);
   audio.setIntensity(0); lastIntensity = 0;
   updateTouchVisibility();
 }
 
 function leaveMatch() {
   cancelLoading();
-  if (mode === 'bg') battle.stop();
-  city.group.visible = false; if (brawlStage(stageId)) void setStage(homeStage);
+  battle.stop();
+  city.group.visible = false; void countPeople(); if (brawlStage(stageId)) void setStage(homeStage);
   if (mode === 'online') onlineHooks.cancel?.();
   mode = 'menu'; state = null; matchOverShown = false; acc = 0;
   lobbyDuel = null; playerEmote = null; playerEmoteT = 0;
@@ -422,9 +450,8 @@ function lobbyAttack() {
   if (roam.act && roam.act.t > roam.act.dur * 0.45) return;
   const at = plaza.offer(me()); if (at === 'punch') { roam.yaw = Math.atan2(MACHINE.x - roam.x, MACHINE.z - roam.z); } const did = plaza.hit(me(), lobby.actors);
   if (did) { if (did === 'ball') act('kick_front', 0.55); else if (did === 'punch' && plaza.punch?.phase === 'hit') act('cross', 0.62); return; }
-  const near = plaza.game || plaza.run ? null : lobby.nearest(roam.x, roam.z, CHALLENGE_RANGE);
-  if (near) { startLobbyDuel(near.actor); return; }
-  act(roam.air ? 'air_slash' : SWINGS[swings % SWINGS.length], 0.45); audio.play('whoosh_light');
+  if (plaza.game || plaza.run) { act(roam.air ? 'air_slash' : SWINGS[swings % SWINGS.length], 0.45); audio.play('whoosh_light'); return; }
+  startStreet({ atk: true });
 }
 const SWINGS = ['jab_l', 'jab_r', 'hook', 'kick_round']; let swings = 0;
 const me = () => ({ x: roam.x, y: roam.y, z: roam.z, yaw: roam.yaw, vx: roam.vx, vz: roam.vz });
@@ -480,6 +507,8 @@ function updateRoam(dt: number) {
   }
   // emote panel / camera reset / challenge keys
   if (input.consumeKey('KeyB')) ui.toggleEmotes();
+  if (!ui.emotesOpen) for (const n of [1, 2, 3, 4] as const) if (input.consumeKey(`Digit${n}`)) { startStreet({ skill: n }); return; }
+  if (input.consumeKey('KeyG')) { startStreet({ skill: 5 }); return; } if (input.consumeKey('Digit5') || input.consumeKey('KeyE')) { startStreet({ skill: 6 }); return; } if (input.consumeKey('KeyQ')) { startStreet({ dash: true }); return; }
   if (input.consumeKey('Digit1')) { playEmote('wave'); ui.closeEmotes(); }
   if (input.consumeKey('Digit2')) { playEmote('taunt'); ui.closeEmotes(); }
   if (input.consumeKey('Digit3')) { playEmote('sit'); ui.closeEmotes(); }
@@ -489,7 +518,7 @@ function updateRoam(dt: number) {
   const atk = input.consumeKey('KeyJ') || input.consumeKey('KeyK') || input.consumeRoamAttack();
   if (atk) lobbyAttack();
   // an admin on auto-fight takes on anyone who comes close
-  if (admin.ok && admin.pow.auto && !admin.isOpen) { autoT -= dt; if (autoT <= 0 && !plaza.game && !plaza.run && !plaza.punch) { const n = lobby.nearest(roam.x, roam.z, CHALLENGE_RANGE); if (n) { autoT = 4; startLobbyDuel(n.actor); } } } else autoT = Math.max(autoT, 1);
+  if (admin.ok && admin.pow.auto && !admin.isOpen) { autoT -= dt; if (autoT <= 0 && !plaza.game && !plaza.run && !plaza.punch) { const n = lobby.nearest(roam.x, roam.z, CHALLENGE_RANGE); if (n) { autoT = 4; if (n.actor.online) startLobbyDuel(n.actor); else { startStreet({ atk: true }); return; } } } } else autoT = Math.max(autoT, 1);
   if (mode !== 'roam') return;
   // online lobby: real players join the plaza, and a server duel pulls us into the fight
   const info = refreshLobbyFromNet();
@@ -500,7 +529,7 @@ function updateRoam(dt: number) {
   plaza.step(dt, me(), lobby.actors); plazaEvents();
   lobby.step(dt, { playerX: roam.x, playerZ: roam.z, avoid: null, frozenId: null }); plazaHud.frame(plaza, me(), dt);
   const near = plaza.game || plaza.run || plaza.punch || plaza.offer(me()) ? null : lobby.nearest(roam.x, roam.z, CHALLENGE_RANGE);
-  ui.setRoamTarget(near ? `${near.actor.name}, attack [j/k] or F to fight` : null);
+  ui.setRoamTarget(near ? (near.actor.online ? `${near.actor.name}, hit them to ask for a duel` : touchUI ? near.actor.name : `${near.actor.name}, F for a duel in rounds`) : null);
   const onlineN = info ? info.players.length + 1 : 0;
   ui.setRoamNet(lobbyJoinPending ? (touchUI ? 'Joining…' : 'Joining public lobby…') : (info && info.online && info.status !== 'OFFLINE') ? (touchUI ? `Public, ${onlineN} online` : `Public lobby, ${onlineN} online`) : 'Solo');
 }
@@ -541,7 +570,7 @@ function update(dt: number, now: number) {
   const st = state;
   let frozenVisual = false;
   if (mode === 'bg') {
-    if (!loadingBusy) battle.update(dt);
+    if (!loadingBusy) battle.update(dt); if (battle.street) followStreet(); if ((mode as Mode) === 'roam') return;
     if (!battle.paused) fx.update(dt);
     if (camOverride?.lock) updateCamera(menuScene, dt, time); else { camPos = [...battle.view1]; camTarget = [...battle.tar1]; camFov = battle.lens; camRoll = battle.roll; gaze = battle.gaze; }
     awakenAmt = 0; finalBlow = 0; return;
@@ -770,7 +799,7 @@ let debugClock = 5000;
 let debugPaused = new URLSearchParams(location.search).has('pause');
 renderer.stage = new URLSearchParams(location.search).get('stage') ?? '';
 function animate(dt: number, time: number) {
-  if (mode === 'bg') { battle.arena.update(time); return; }
+  if (mode === 'bg') { battle.arena.update(time); if (battle.street) { city.update(roam.x, roam.z); kit.update(plaza, 0); } else kit.group.visible = false; return; }
   kit.group.visible = mode === 'roam' && city.group.visible; kit.update(plaza, dt);
   city.update(mode === 'roam' ? roam.x : 0, mode === 'roam' ? roam.z : 0);
   const view = state ?? menuScene;
@@ -824,7 +853,7 @@ function render(now: number) {
     focus: bg ?? (mode === 'roam' ? [roam.x, roam.z] : [midX, 0]),
     exposure: 1, bloom: finalBlow * 0.12 + zoom * 0.04,
     finalBlow, dim: 1 - awakenAmt * 0.25 - finalBlow * 0.3, soft: mode === 'menu' ? 1.6 : 0.4, lights: fx.pointLights,
-    rain: rainNow ? 1 : 0, ground: bg ? ({ roof: 'roof', freight: 'train', station: 'none' } as const)[battle.opts.map] : 'flat', bolt: weather(dispDt), eyes: camOverride?.lock ? 0 : gaze[0], lid: gaze[1],
+    rain: rainNow ? 1 : 0, ground: bg ? ({ roof: 'roof', freight: 'train', station: 'none', plaza: 'flat' } as const)[battle.opts.map] : 'flat', bolt: weather(dispDt), eyes: camOverride?.lock ? 0 : gaze[0], lid: gaze[1],
   };
   if (dispDt > 0) animate(dispDt, time);
   renderer.render(env);
