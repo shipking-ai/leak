@@ -35,7 +35,9 @@ export const DIMS: Record<CharId, CharDims> = [
   // LAVA EYES: lean, quick, long coat
   { hipY: 1.0, torso: 0.58, neck: 0.105, headOff: 0.2, headR: 0.156, upperArm: 0.47, foreArm: 0.45, thigh: 0.505, shin: 0.505, shoulderZ: 0.25, hipZ: 0.13, shoulderDrop: 0.06, bodyR: 0.15 },
   // SKULL BASH: the widest of them
-  { hipY: 0.97, torso: 0.6, neck: 0.09, headOff: 0.21, headR: 0.17, upperArm: 0.48, foreArm: 0.46, thigh: 0.49, shin: 0.49, shoulderZ: 0.33, hipZ: 0.16, shoulderDrop: 0.06, bodyR: 0.2 },
+  { hipY: 0.97, torso: 0.6, neck: 0.09, headOff: 0.21, headR: 0.17, upperArm: 0.48, foreArm: 0.46, thigh: 0.49, shin: 0.49, shoulderZ: 0.33, hipZ: 0.16, shoulderDrop: 0.06, bodyR: 0.2 }, 
+  // SHIP KING: tall, and carries it
+  { hipY: 1.06, torso: 0.62, neck: 0.11, headOff: 0.21, headR: 0.165, upperArm: 0.5, foreArm: 0.47, thigh: 0.53, shin: 0.53, shoulderZ: 0.3, hipZ: 0.14, shoulderDrop: 0.065, bodyR: 0.18 },
 ];
 
 // 11 pose parameters + root vertical offset. Angles are absolute, measured from straight down, positive forward.

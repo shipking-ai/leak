@@ -5,7 +5,7 @@ import {
   createMatch, stepMatch, hydrateState, MatchState, SimEvent,
   IN_BLOCK, IN_LEFT, IN_RIGHT, IN_LIGHT, IN_HEAVY, IN_DASH, IN_AWAKEN, IN_BREAK, IN_JUMP, IN_AIR_DASH,
 } from '../src/sim';
-import { type CharId, ROSTER } from '../src/game/moves';
+import { type CharId, OWNER_CHAR, ROSTER } from '../src/game/moves';
 import { cleanLook } from '../src/game/looks';
 import { boostAfter, boostBefore, type Boost } from '../src/game/boost';
 import { endlessCount, endlessJoin, endlessLeave, endlessSchema, endlessSync } from './endless';
@@ -78,7 +78,9 @@ function newToken(): string {
 }
 const cleanCode = (v: unknown) => String(v ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 const cleanMask = (v: unknown) => (Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) & 0x1ff : 0);
-const cleanChar = (v: unknown, fallback: CharId): CharId => { const n = v === null || v === '' ? NaN : Number(v); return ROSTER.includes(n as CharId) ? n as CharId : fallback; };
+const cleanChar = (v: unknown, fallback: CharId): CharId => { const n = v === null || v === '' ? NaN : Number(v); return ROSTER.includes(n as CharId) && n !== OWNER_CHAR ? n as CharId : fallback; };
+/** SHIP KING only for a signed-in owner; anybody else asking for him gets the fallback. */
+const pickChar = async (env: Env, body: Record<string, unknown>, fallback: CharId): Promise<CharId> => (Number(body.char) === OWNER_CHAR && (await whoIs(env, body.admin))?.role === 'owner' ? OWNER_CHAR : cleanChar(body.char, fallback));
 
 function clearExpiredHeld(room: RoomData, now: number) {
   for (let i = 0; i < 2; i++) {
@@ -149,7 +151,7 @@ async function readJson(request: Request): Promise<Record<string, unknown>> {
 // ---------- handlers ----------
 async function createRoom(env: Env, body: Record<string, unknown>): Promise<Response> {
   const now = Date.now();
-  const hostChar = cleanChar(body.char, 0);
+  const hostChar = await pickChar(env, body, 0);
   for (let attempt = 0; attempt < 6; attempt++) {
     const code = randomCode();
     const room: RoomData = {
@@ -183,8 +185,8 @@ async function joinRoom(env: Env, body: Record<string, unknown>): Promise<Respon
     const token = newToken();
     room.joined[1] = true; room.tokens[1] = token;
     room.lastWall = now; room.held = [0, 0]; room.press = [0, 0]; room.heldUntil = [0, 0];
-    const hostChar = cleanChar(room.chars?.[0], 0);
-    const joinChar = cleanChar(body.char, 1);
+    const hostChar = room.chars?.[0] ?? 0;
+    const joinChar = await pickChar(env, body, 1);
     room.chars = [hostChar, joinChar]; room.looks = [cleanLook(room.looks?.[0]), cleanLook(body.look)];
     room.events = []; room.seq = 0; room.sim = createMatch(hostChar, joinChar, room.sim.rng || 1);
     if (await saveRow(env, code, room, version)) {
@@ -379,7 +381,7 @@ function lobbySnapshot(lobby: LobbyData, youId: string, since: number) {
 async function lobbyJoin(env: Env, body: Record<string, unknown>, ip: string): Promise<Response> {
   const now = Date.now();
   for (let attempt = 0; attempt < 8; attempt++) {
-    const { lobby, version } = await loadLobby(env);
+    const who = await pickChar(env, body, 0), { lobby, version } = await loadLobby(env);
     pruneLobby(lobby, now, null);
     // drop long-idle players first so the name pool and cap stay fresh
     if (lobby.players.length >= 24) return json({ ok: false, error: 'Lobby is full. Try again.' }, 503);
@@ -389,7 +391,7 @@ async function lobbyJoin(env: Env, body: Record<string, unknown>, ip: string): P
     for (let i = 0; i < 20 && used.has(name); i++) name = LOBBY_NAMES[Math.floor(Math.random() * LOBBY_NAMES.length)];
     if (used.has(name)) name = name + Math.floor(Math.random() * 90 + 10);
     const p: LobbyPlayerRec = {
-      id, token: newToken(), name, char: cleanChar(body.char, 0), look: cleanLook(body.look),
+      id, token: newToken(), name, char: who, look: cleanLook(body.look),
       x: -1.6 + Math.random() * 3.2, z: 8.4 + Math.random() * 2.2, yaw: Math.PI,
       emote: null, emoteT: 0, lastSeen: now, duelSide: null, ip,
     };

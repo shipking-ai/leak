@@ -31,8 +31,8 @@ export interface HitDef {
   leech?: number;
   w: number;
 }
-export interface Shot { at: number; speed: number; r: number; life: number; yaw?: number; dmg: number; stun: number; kb: number; up: number; boom?: number; /** passes through people and hits again every n frames */ every?: number; kind: 'slag' | 'shard' | 'orb' | 'edge' | 'ice' | 'void' | 'drake'; /** drags everybody within this distance toward it */ draw?: number; ice?: boolean; pull?: boolean; chain?: number; leech?: number; brk?: boolean; }
-export interface Blast { at: number; fwd: number; side?: number; r: number; dmg: number; stun: number; kb: number; up: number; brk?: boolean; seek?: boolean; kind: 'fire' | 'bolt' | 'glass' | 'shadow' | 'blood' | 'ice' | 'star' | 'lava' | 'drake'; }
+export interface Shot { at: number; speed: number; r: number; life: number; yaw?: number; dmg: number; stun: number; kb: number; up: number; boom?: number; /** passes through people and hits again every n frames */ every?: number; kind: 'slag' | 'shard' | 'orb' | 'edge' | 'ice' | 'void' | 'drake' | 'cannon'; /** drags everybody within this distance toward it */ draw?: number; ice?: boolean; pull?: boolean; chain?: number; leech?: number; brk?: boolean; }
+export interface Blast { at: number; fwd: number; side?: number; r: number; dmg: number; stun: number; kb: number; up: number; brk?: boolean; seek?: boolean; kind: 'fire' | 'bolt' | 'glass' | 'shadow' | 'blood' | 'ice' | 'star' | 'lava' | 'drake' | 'sea'; }
 export interface Grab { dur: number; rel: number; dmg: number; kb: number; up: number; back?: boolean; run?: number; /** victim path: frame, ahead, height */ path: [number, number, number][]; tick?: [number, number]; /** what the throw does on top of throwing */ ice?: number; boom?: number; chain?: number; leech?: number; /** a finisher: the throw at the end always puts them down */ fatal?: boolean; }
 export interface Skill {
   id: string; name: string; dur: number; cd: number; range: number;
@@ -153,7 +153,19 @@ export const KITS: Record<CharId, Kit> = {
         grab: { dur: 96, rel: 66, dmg: 19, kb: 19, up: 7, tick: [18, 3], path: [[0, 0.95, 0], [12, 0.85, 0.35], [17, 0.85, 0.35], [20, 1.05, 0.3], [32, 0.85, 0.38], [37, 1.08, 0.3], [56, 0.8, 0.45], [66, 1.15, 0.4]] } },
     ],
     super: { id: 'dragonbash', name: 'Dragon Bash', dur: 168, cd: 0, range: 12, armor: [0, 140], go: [[36, 74, 12]], hits: [h(38, 0.8, 2.2, 4, 26, 2, 0, 0.6, { to: 74, every: 9, brk: true }), h(84, 0.8, 2.6, 10, 50, 2, 15, 1.1, { to: 88, brk: true, otg: true }), h(122, 1.2, 6.2, 34, 48, 16, 12, 1.7, { to: 127, radial: true, brk: true, otg: true })] } },
+  // SHIP KING: the owner's. Nobody was asked whether this is fair.
+  11: { hp: 320, might: 2, run: 6.6, sprint: 10, weight: 2, m1: [m(6, 4, 7, 7, 3.0, 1.35), m(6, 4, 7, 7, 3.1, 1.35), m(8, 4, 9, 8, 3.3, 1.4), m(11, 5, 17, 14, 4.6, 1.6)],
+    skills: [
+      { id: 'broadside', name: 'Full Broadside', dur: 58, cd: 300, range: 16, armor: [2, 50], shots: [0, 1, 2, 3, 4, 5, 6].map((i) => ({ at: 18 + (i % 2) * 6 + Math.floor(i / 2) * 2, yaw: (i - 3) * 0.13, speed: 23, r: 0.9, life: 62, dmg: 12, stun: 32, kb: 11, up: 7, boom: 2.6, brk: true, kind: 'cannon' as const })) },
+      { id: 'dropanchor', name: 'Drop Anchor', dur: 78, cd: 360, range: 13, armor: [0, 60], leap: { at: 12, air: 32, h: 6 }, land: h(0, 0, 5.6, 30, 46, 13, 14, 1.6, { radial: true, brk: true, otg: true }) },
+      { id: 'riptide', name: 'Riptide', dur: 74, cd: 420, range: 10, armor: [0, 62], hits: [h(12, 0, 9, 2.4, 26, -8, 0, 0.3, { to: 46, every: 8, radial: true, brk: true }), h(52, 0, 6, 24, 48, 6, 19, 1.4, { to: 56, radial: true, brk: true, otg: true })] },
+      { id: 'plank', name: 'Walk the Plank', dur: 46, cd: 480, range: 6.5, armor: [2, 26], hits: [h(14, 2.6, 1.5, 3, 30, 0, 0, 0.5, { to: 22, grab: true, brk: true, len: 3.4 })],
+        grab: { dur: 74, rel: 54, dmg: 34, kb: 30, up: 9, path: [[0, 3, 0.2], [14, 1, 0.1], [30, 0.95, 0.7], [44, -0.6, 1.8], [54, 1.3, 0.9]] } },
+    ],
+    super: { id: 'fleet', name: 'Ghost Fleet', dur: 150, cd: 0, range: 18, armor: [0, 150], inv: [0, 150], hits: [h(40, 5, 12, 130, 70, 18, 20, 1.7, { to: 46, radial: true, brk: true, otg: true })], blasts: round11() } },
 };
+/** What the hull throws up as it goes under. */
+function round11(): Blast[] { return Array.from({ length: 10 }, (_, i) => ({ at: 54 + i * 5, fwd: 5 + Math.cos(i * 2.4) * (3 + i * 0.7), side: Math.sin(i * 2.4) * (3 + i * 0.7), r: 2.6, dmg: 14, stun: 36, kb: 6, up: 14, brk: true, kind: 'sea' as const })); }
 /** Counter follow-up for Still Water. */
 export const RIPOSTE: Skill = { id: 'riposte', name: 'Still Water', dur: 46, cd: 0, range: 3, inv: [0, 16], hits: [h(13, 1.1, 1.6, 17, 40, 9, 9, 1.2, { to: 17, brk: true })] };
 
@@ -188,6 +200,8 @@ export const FORGED: Partial<Record<CharId, Set4>> = {
   9: forge('Lava', { speed: 9, life: 54, every: 9, dmg: 4.5, kb: 1, up: 0, stun: 24 }, { dur: 60, range: 7, blasts: [-1, 0, 1].map((i) => ({ at: 26 + Math.abs(i) * 4, fwd: 3.4, side: i * 1.5, r: 1.5, dmg: 8, stun: 34, kb: 3, up: 11, brk: true, kind: 'lava' as const })) }, { dmg: 12, kb: 3, up: 0 }, { tick: [7, 2], boom: 2.2 }),
   // dragon: two cuts that go off, and a thrust nobody can stand in front of
   10: forge('Dragon', [-0.1, 0.1].map((yaw, i) => ({ at: 15 + i * 5, yaw, dmg: 8, boom: 2, kb: 9, up: 6, speed: 19 })), { armor: [4, 24], go: [[15, 24, 22]], range: 7.5 }, { dmg: 19, kb: 19, up: 6, r: 1.1 }, { dmg: 17, kb: 18, up: 9 }),
+  // tide: the cut is a wave, the thrust a wall of water, and the break throws them out to sea
+  11: forge('Tide', { speed: 14, r: 1.5, dmg: 15, kb: 16, up: 9, brk: true }, { dur: 62, range: 9, blasts: [0, 1, 2, 3].map((i) => ({ at: 24 + i * 5, fwd: 2.6 + i * 1.7, r: 1.9, dmg: 10, stun: 36, kb: 5, up: 13, brk: true, kind: 'sea' as const })) }, { dmg: 18, kb: 14, up: 6 }, { dmg: 22, kb: 26, up: 11 }),
 };
 /** The four specials a fighter has right now. */
 /** The four moves on the buttons right now: awakened, forged from a stolen power, or the usual ones. */
@@ -208,4 +222,11 @@ export const FINISH: Record<CharId, Skill> = {
   8: fin(8, 'No Such Day', 128, 96, 13, 15, [[0, 1.4, 0], [14, 1.7, 0.3], [40, 1.9, 0.75], [56, 1.9, 0.8], [90, 1.9, 1.5], [96, 1.9, 0.8]]),
   9: fin(9, 'Eye Contact', 124, 90, 13, 9, [[0, 1.2, 0], [12, 1.16, 0], [30, 1.14, 0.04], [82, 1.16, 0.1], [90, 1.45, 0.2]]),
   10: fin(10, 'Use Your Head', 128, 94, 20, 9, [[0, 1.1, 0], [12, 1, 0], [24, 1.15, 0.1], [30, 0.95, 0], [42, 1.15, 0.15], [54, 0.88, 0.45], [84, 0.84, 0.5], [94, 1.2, 0.4]]),
+  11: { ...fin(11, 'Fire at Will', 196, 150, 26, 13, [[0, 1.2, 0], [12, 0.9, 0], [32, 0.82, 0.62], [84, 0.82, 0.68], [94, 1.6, 2.6], [104, 2.2, 3.1], [150, 2.3, 3.2]]) },
 };
+/** Two finishers everybody knows. Each fighter does them with their own power, and they take turns with the fighter's own. */
+export const SHARED: readonly Skill[] = [
+  { id: 'finup', name: 'Return to Sender', dur: 122, cd: 0, range: 2.6, grab: { dur: 122, rel: 92, dmg: 30, kb: 21, up: 8, path: [[0, 1.1, 0], [12, 0.88, 0], [26, 0.9, 0.5], [34, 0.95, 3], [56, 1, 8.4], [66, 1, 8.6], [86, 1, 1.6], [92, 1.05, 0.2]], fatal: true } },
+  { id: 'finrag', name: 'Rag Doll', dur: 124, cd: 0, range: 2.6, grab: { dur: 124, rel: 98, dmg: 30, kb: 19, up: 12, path: [[0, 1.1, 0], [12, 0.9, 0.1], [22, 0.15, 2.1], [30, 1.35, 0.05], [38, 1.3, 0.05], [48, 0, 2.2], [56, -1.35, 0.05], [64, -1.3, 0.05], [76, 0, 2.3], [84, 1.35, 0.05], [90, 1.3, 0.1], [98, 1.2, 0.9]], fatal: true } },
+];
+export const finishOf = (f: { char: CharId; kills: number; id: number }): Skill => { const n = f.char === 11 ? 0 : (f.kills + f.id) % 3; return n ? SHARED[n - 1] : FINISH[f.char]; };

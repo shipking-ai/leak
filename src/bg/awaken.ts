@@ -82,6 +82,12 @@ export const AWK: Partial<Record<CharId, Set4>> = {
     { id: 'aw10c', name: 'Nest', dur: 78, cd: 540, range: 7, armor: [0, 60], blasts: [...round(6, 22, 2, 2.4, 1.8, 8, 'drake', { brk: true }), ...round(8, 40, 1, 4.8, 1.9, 10, 'drake', { brk: true, up: 11 })] },
     { id: 'aw10d', name: 'Extinction', dur: 92, cd: 660, range: 10, armor: [0, 60], leap: { at: 16, air: 36, h: 5.6 }, land: h(0, 0, 6.2, 31, 46, 14, 12, 1.6, { radial: true, brk: true, otg: true }) },
   ],
+  11: [ // SHIP KING: the sea comes up to meet him
+    { id: 'aw11a', name: 'Man the Guns', dur: 74, cd: 360, range: 14, armor: [0, 70], blasts: rain(18, 12, 3, 2.6, 15, 'sea', { up: 9 }) },
+    { id: 'aw11b', name: 'Ramming Speed', dur: 62, cd: 330, range: 16, inv: [4, 42], go: [[10, 38, 27]], hits: [h(11, 1, 2.4, 9, 36, 10, 6, 1, { to: 38, every: 7, brk: true }), h(40, 1.4, 3.4, 30, 46, 27, 11, 1.7, { to: 44, brk: true, otg: true })] },
+    { id: 'aw11c', name: 'Maelstrom', dur: 92, cd: 480, range: 14, armor: [0, 92], hits: [h(10, 0, 13, 3, 28, -10, 0, 0.3, { to: 58, every: 7, radial: true, brk: true }), h(66, 0, 8.5, 44, 56, 16, 22, 1.7, { to: 71, radial: true, brk: true, otg: true })] },
+    { id: 'aw11d', name: 'Kraken', dur: 88, cd: 540, range: 12, armor: [0, 80], blasts: [...round(6, 20, 1, 3, 2.2, 13, 'sea', { brk: true, up: 13 }), ...round(9, 34, 1, 6.2, 2.4, 17, 'sea', { brk: true, up: 15 }), ...round(12, 50, 1, 9.6, 2.6, 21, 'sea', { brk: true, up: 17 })] },
+  ],
 };
 
 // ---- animation: each template lines its contact frames up with the hits above
@@ -123,6 +129,7 @@ export const KEYS: Record<string, Key[]> = {
   aw9a: [k(0, 'block', 0.4), k(12, 'foldarms', 0.4, 'out', { y: -0.06, add: low }), k(16, 'awaken', 0.5, 'snap', { z: 0.1, add: { spine_01: [14, 0, 0], spine_02: [10, 0, 0], Head: [6, 0, 0] } }), k(52, 'awaken', 0.56, 'lin', { z: 0.14, add: { spine_01: [22, 0, 0], spine_02: [14, 0, 0], Head: [8, 0, 0] } }), k(70, 'fight_idle', 0.2)],
   aw9b: floor(18, 70), aw9c: string(9, 54, 5, 'l r ks hk kr', 'kr', 62, 84), aw9d: jump(12, 30, 78, 720),
   aw10a: string(16, 37, 7, 'hk l', 'dk', 46, 66), aw10b: ram(10, 36, 40, 62), aw10c: floor(22, 78), aw10d: jump(16, 36, 92, 360),
+  aw11a: release(12, 74, 52), aw11b: ram(10, 38, 40, 62), aw11c: loom(14, 66, 92), aw11d: floor(20, 88),
 };
 
 /** When the element shows itself: [frame, what, size, how far ahead]. `hand` is the wind-up, `trail` the limbs that drag it. */
@@ -140,4 +147,5 @@ export const LOOKS: Record<string, Look> = {
   aw8a: { hand: [0, 20], at: [[22, 'burst', 3], [22, 'hoop', 9]] }, aw8b: { hand: [0, 36] }, aw8c: { pull: [8, 60, 8], at: [[63, 'slam', 6], [63, 'hoop', 16]] }, aw8d: { hand: [0, 8], at: [[26, 'burst', 4], [26, 'hoop', 7]] },
   aw9a: { at: [[16, 'hoop', 4], [51, 'gust', 4, 1]] }, aw9b: { hand: [0, 16], at: [[18, 'slam', 2.4], [32, 'hoop', 9]] }, aw9c: { trail: [...arms, ...legs], cone: [9, 56, 1.6], at: [[62, 'gust', 4, 1]] }, aw9d: { trail: legs, at: [[42, 'hoop', 10]] },
   aw10a: { trail: arms, hand: [0, 38] }, aw10b: { trail: arms, cone: [10, 38, 2], at: [[40, 'gust', 5, 1], [40, 'slam', 2.4, 1]] }, aw10c: { hand: [0, 20], at: [[22, 'slam', 3], [40, 'hoop', 10]] }, aw10d: { trail: arms, hand: [0, 20], at: [[52, 'hoop', 13]] },
+  aw11a: { hand: [0, 50], at: [[12, 'hoop', 12]] }, aw11b: { trail: arms, cone: [10, 40, 2.6], at: [[40, 'gust', 7, 2], [40, 'slam', 3.4, 1.4]] }, aw11c: { pull: [8, 62, 12], at: [[66, 'slam', 7], [66, 'hoop', 18]] }, aw11d: { hand: [0, 20], at: [[20, 'slam', 3.4], [34, 'hoop', 11], [50, 'hoop', 17]] },
 };

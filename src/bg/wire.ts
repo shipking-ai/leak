@@ -2,7 +2,7 @@
 // worker, so it may not touch the DOM. Everybody runs their own fighter; a report says what it is doing, and a blow
 // for somebody else's fighter goes to the machine that runs it.
 import { cleanLook } from '../game/looks';
-import { type CharId, ROSTER } from '../game/moves';
+import { type CharId, OWNER_CHAR, ROSTER } from '../game/moves';
 import { MAP_IDS, type MapId } from './map';
 
 export const STATES = ['free', 'm1', 'skill', 'grab', 'block', 'dash', 'stun', 'fly', 'down', 'rise', 'held', 'dead', 'spawn', 'awaken', 'land'] as const;
@@ -28,12 +28,12 @@ const list = (v: unknown, n: number) => (Array.isArray(v) ? v.slice(0, n) : []);
 const bit = (v: unknown): 0 | 1 => (v ? 1 : 0);
 
 /** A report with everything that does not belong thrown away. `id` is whose it is and `name` what the server calls them. */
-export function cleanReport(v: unknown, id: string, name: string, strong: boolean): Report {
+export function cleanReport(v: unknown, id: string, name: string, strong: boolean, owner = false): Report {
   const o = obj(v), mine = (k: string) => k === id || k.startsWith(id + ':'), cap = strong ? 400 : 1, b: Body[] = [];
   for (const raw of list(o.b, BODIES)) {
     const q = obj(raw), k = word(q.k, 24); if (!mine(k) || b.some((x) => x.k === k) || !ROSTER.includes(q.c as CharId)) continue;
     const w = Array.isArray(q.w) ? q.w : null;
-    b.push({ k, m: k === id ? name : word(q.m, 14) || 'Bot', c: q.c as CharId, l: k === id ? cleanLook(q.l) : null, b: bit(k !== id), p: three(q.p, 200), v: three(q.v, 60), a: num(q.a, -50, 50), g: bit(q.g), s: Math.floor(num(q.s, 0, STATES.length - 1)), n: Math.floor(num(q.n, 0, 1e9)), t: num(q.t, 0, 2000), d: num(q.d, 0, 2000), i: word(q.i, 16), o: Math.floor(num(q.o, 0, 6)), j: Math.floor(num(q.j, 0, 3)), f: q.f === 'upper' || q.f === 'slam' ? q.f : 'kick', x: word(q.x, 24), y: word(q.y, 24), z: word(q.z, 24), h: num(q.h, 0, 400), u: num(q.u, 0, 2000), e: num(q.e, 0, 100), w: w && ROSTER.includes(w[1] as CharId) ? [word(w[0], 16), w[1] as number] : null, q: num(q.q, 0, 400), K: Math.floor(num(q.K, 0, 9999)), D: Math.floor(num(q.D, 0, 9999)), B: word(q.B, 24), R: bit(q.R) });
+    b.push({ k, m: k === id ? name : word(q.m, 14) || 'Bot', c: q.c === OWNER_CHAR && !(owner && k === id) ? 0 : q.c as CharId, l: k === id ? cleanLook(q.l) : null, b: bit(k !== id), p: three(q.p, 200), v: three(q.v, 60), a: num(q.a, -50, 50), g: bit(q.g), s: Math.floor(num(q.s, 0, STATES.length - 1)), n: Math.floor(num(q.n, 0, 1e9)), t: num(q.t, 0, 2000), d: num(q.d, 0, 2000), i: word(q.i, 16), o: Math.floor(num(q.o, 0, 6)), j: Math.floor(num(q.j, 0, 3)), f: q.f === 'upper' || q.f === 'slam' ? q.f : 'kick', x: word(q.x, 24), y: word(q.y, 24), z: word(q.z, 24), h: num(q.h, 0, 400), u: num(q.u, 0, 2000), e: num(q.e, 0, 100), w: w && ROSTER.includes(w[1] as CharId) ? [word(w[0], 16), w[1] as number] : null, q: num(q.q, 0, 400), K: Math.floor(num(q.K, 0, 9999)), D: Math.floor(num(q.D, 0, 9999)), B: word(q.B, 24), R: bit(q.R) });
   }
   const h: Blow[] = [];
   for (const raw of list(o.h, 24)) {

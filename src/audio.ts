@@ -45,7 +45,7 @@ export type SoundEvent =
 export interface PlayOptions {
   power?: number;
   pan?: number;
-  char?: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash';
+  char?: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash' | 'shipking';
 }
 
 type AnyAudioContext = AudioContext;
@@ -871,7 +871,7 @@ export class AudioEngine {
   }
 
   /** Rook hits are darker and tighter; Cable hits are snappier with live sparks. */
-  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
+  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash' | 'shipking' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
     if (char === 'rook') {
       const mul = size === 'light' ? 0.4 : size === 'medium' ? 0.7 : 1;
       this.tone(v, t, 'triangle', 76, 46, 0.24 * mul + 0.08, { gain: 0.2 * amp * mul, attack: 0.01 });
@@ -926,6 +926,12 @@ export class AudioEngine {
       this.tone(v, t, 'triangle', 168, 70, 0.12 + 0.06 * mul, { gain: 0.24 * amp * mul, attack: 0.002 });
       this.noise(v, t + 0.012, 0.16 + 0.24 * mul, { type: 'highpass', f0: 3000, f1: 6800, gain: 0.13 * amp * mul, attack: 0.012 });
       this.noise(v, t, 0.2 * mul + 0.06, { type: 'lowpass', f0: 720, f1: 160, gain: 0.24 * amp * mul, attack: 0.004 });
+    } else if (char === 'shipking') {
+      // Iron on a hull: a low bell with the sea closing over it.
+      const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;
+      this.tone(v, t, 'sine', 82, 34, 0.34 * mul + 0.1, { gain: 0.34 * amp * mul, attack: 0.003 });
+      for (const [f, g] of [[196, 0.1], [311, 0.07], [523, 0.04]]) this.tone(v, t + 0.004, 'sine', f, f * 0.985, 0.5 * mul + 0.16, { gain: g * amp * mul, attack: 0.002 });
+      this.noise(v, t + 0.03, 0.26 + 0.34 * mul, { type: 'bandpass', f0: 1500, f1: 340, q: 0.7, gain: 0.24 * amp * mul, attack: 0.05 });
     } else if (char === 'skullbash') {
       // Bone on bone: a hollow double knock over a floor-heavy thud and a low growl.
       const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;

@@ -2,7 +2,7 @@
 // runs headless in tests. Combat data lives in skills.ts and the level in map.ts.
 import type { CharId } from '../game/moves';
 import { ArenaMap, BALLAST, BRIDGE, CRANE, Link, MapId, MAPS, PROP, PropDef, Solid, STOP, TRAIN } from './map';
-import { Blast, HitDef, KITS, skillsOf, RIPOSTE, Shot, Skill, FIN_AT, FINISH } from './skills';
+import { Blast, HitDef, KITS, skillsOf, RIPOSTE, Shot, Skill, FIN_AT, finishOf } from './skills';
 
 export type St = 'free' | 'm1' | 'skill' | 'grab' | 'block' | 'dash' | 'stun' | 'fly' | 'down' | 'rise' | 'held' | 'dead' | 'spawn' | 'awaken' | 'land';
 export interface Inp { mx: number; mz: number; aim: number; jump: boolean; jumpHeld: boolean; atk: boolean; block: boolean; dash: boolean; skill: 0 | 1 | 2 | 3 | 4 | 5 | 6 | /** finish */ 7; }
@@ -144,7 +144,7 @@ export function finishable(w: World, f: BF, dir = f.yaw): BF | null {
   return best;
 }
 function startFinish(w: World, f: BF, v: BF) {
-  const s = FINISH[f.char]; if (v.net) { v.pred = s.grab!.dur + 20; w.out?.push({ from: f.who ?? '', to: v.who ?? '', dx: 0, dz: 0, h: { dmg: 0, stun: 0, kb: 0, up: 0, w: 1, src: s.id }, sid: s.id, fin: true }); } face(f, v.x, v.z); f.gap = Math.hypot(v.x - f.x, v.z - f.z); f.skill = s; f.slot = 6; f.hitSet.clear(); f.leapTo = null; f.tgt = v.id; f.vx = f.vz = 0; f.grabId = v.id; f.fz = v.fz = 0; set(f, 'grab', s.grab!.dur); f.inv = s.grab!.dur + 12;
+  const s = finishOf(f); if (v.net) { v.pred = s.grab!.dur + 20; w.out?.push({ from: f.who ?? '', to: v.who ?? '', dx: 0, dz: 0, h: { dmg: 0, stun: 0, kb: 0, up: 0, w: 1, src: s.id }, sid: s.id, fin: true }); } face(f, v.x, v.z); f.gap = Math.hypot(v.x - f.x, v.z - f.z); f.skill = s; f.slot = 6; f.hitSet.clear(); f.leapTo = null; f.tgt = v.id; f.vx = f.vz = 0; f.grabId = v.id; f.fz = v.fz = 0; set(f, 'grab', s.grab!.dur); f.inv = s.grab!.dur + 12;
   hurt(v); v.ice = 0; v.heldBy = f.id; set(v, 'held'); w.ev.push({ k: 'finish', a: f.id, v: v.id, s });
 }
 function startSkill(w: World, f: BF, s: Skill, slot: number, i: Inp) {

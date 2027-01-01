@@ -24,7 +24,7 @@ export async function endlessJoin(env: Env, body: Record<string, unknown>, ip: s
   const count = new Map<number, number>(); for (const r of live) count.set(r.room, (count.get(r.room) ?? 0) + 1);
   let room = 0, most = -1; for (const [r, n] of count) if (n < ROOM && n > most) { most = n; room = r; } if (most < 0) { room = 1; while (count.has(room)) room++; }
   const used = new Set(live.filter((r) => r.room === room).map((r) => r.name)), free = NAMES.filter((n) => !used.has(n)), name = free[Math.floor(Math.random() * free.length)] ?? 'Guest' + Math.floor(Math.random() * 900 + 100);
-  const adm = (await whoIs(env, body.admin)) ? 1 : 0, id = 'e' + hex(5), token = hex(16);
+  const who = await whoIs(env, body.admin), adm = who ? (who.role === 'owner' ? 2 : 1) : 0, id = 'e' + hex(5), token = hex(16);
   await env.DB.prepare('INSERT INTO endless (id, token, room, name, ip, adm, s, chk, seen, joined) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, token, room, name, ip, adm, JSON.stringify(blank()), JSON.stringify({ n: 0, purse: 120, ok: [] }), now, now).run();
   return { data: { ok: true, id, token, name, room, admin: !!adm, t: now } };
 }
@@ -33,7 +33,7 @@ export async function endlessSync(env: Env, body: Record<string, unknown>): Prom
   const now = Date.now(), id = String(body.id ?? ''), room = Math.floor(Number(body.room)) || 0;
   const rows = (await env.DB.prepare('SELECT id, token, name, adm, s, chk, seen, joined FROM endless WHERE room = ? AND (seen > ? OR id = ?)').bind(room, now - STALE, id).all<Row>()).results ?? [];
   const me = rows.find((r) => r.id === id); if (!me || me.token !== String(body.token ?? '')) return { data: { ok: false, gone: true, error: 'You dropped out of the fight.' }, status: 403 };
-  const strong = me.adm === 1, s = cleanReport(body.s, id, me.name, strong), others = rows.filter((r) => r.id !== id).map((r) => ({ r, s: JSON.parse(r.s) as Report }));
+  const strong = me.adm > 0, s = cleanReport(body.s, id, me.name, strong, me.adm === 2), others = rows.filter((r) => r.id !== id).map((r) => ({ r, s: JSON.parse(r.s) as Report }));
   const at = new Map<string, [number, number, number]>(); for (const o of [...others.map((q) => q.s), s]) for (const b of o.b) at.set(b.k, b.p);
   const paid = pay(s, JSON.parse(me.chk) as { n: number; purse: number; ok: number[] }, now - me.seen, (a, b) => { const p = at.get(a), q = at.get(b); return p && q ? Math.hypot(p[0] - q[0], p[2] - q[2]) : 1e9; }, strong); s.h = paid.h;
   await env.DB.prepare('UPDATE endless SET s = ?, chk = ?, seen = ? WHERE id = ?').bind(JSON.stringify(s), JSON.stringify({ n: paid.n, purse: Math.round(paid.purse), ok: paid.ok }), now, id).run();

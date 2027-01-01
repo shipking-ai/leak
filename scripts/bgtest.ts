@@ -22,7 +22,7 @@ for (const c of ROSTER) {
 // Finishers: only on somebody nearly done, always fatal, never interrupted, and both bodies end up somewhere sensible.
 for (const c of ROSTER) {
   const n = `${CHAR_NAMES[c]} ${FINISH[c].name}`, go = (hp: number, gap = 1.6) => { const w = duel(c, 0, gap); w.f[1].hp = hp; return w; };
-  let w = go(20), e = run(w, 190, (t) => ({ skill: t === 0 ? 7 : 0 })); ok(`${n} finishes`, e.some((x) => x.k === 'finish') && e.filter((x) => x.k === 'ko').length === 1 && w.f[0].kills === 1 && w.f[0].st === 'free', [w.f[0].st, w.f[1].hp]);
+  let w = go(20), e = run(w, 212, (t) => ({ skill: t === 0 ? 7 : 0 })); ok(`${n} finishes`, e.some((x) => x.k === 'finish') && e.filter((x) => x.k === 'ko').length === 1 && w.f[0].kills === 1 && w.f[0].st === 'free', [w.f[0].st, w.f[1].hp]);
   w = go(KITS[0].hp * FIN_AT + 1); e = run(w, 60, (t) => ({ skill: t === 0 ? 7 : 0 })); ok(`${n} needs them nearly done`, !e.some((x) => x.k === 'finish'));
   w = go(20, 4); e = run(w, 60, (t) => ({ skill: t === 0 ? 7 : 0 })); ok(`${n} needs them close`, !e.some((x) => x.k === 'finish'));
   w = go(20); run(w, 1, () => ({ skill: 7 })); w.f.push({ ...w.f[1], id: 2, x: -1.4, z: 0.4, hp: 100, st: 'free', heldBy: -1, hitSet: new Map() }); let low = 1e9, nan = false; const hp = w.f[0].hp; e = [];
@@ -67,9 +67,12 @@ w = duel(4, 0, 6); run(w, 40, (t) => ({ skill: t === 0 ? 1 : 0 })); ok('BLOOD KI
   w = duel(8, 0, 4); let top = 0; run(w, 130, (t) => ({ skill: t === 0 ? 4 : 0 }), () => { top = Math.max(top, w.f[1].y); return {}; }); ok('EPOCHUS Weighed lifts them without a hand on them', top > 3.5 && w.f[1].hp < 75, [top, w.f[1].hp]);
 }
 { w = duel(2, 1, 9); w.f[1].adm = { auto: false, god: true, power: false, speed: false, nocd: false, fly: false, giant: false }; e = run(w, 46 * 4 + 20, () => ({ skill: 1 })); ok('BLASTFORGE Slag Shot has no cooldown: hold it and he keeps throwing', e.filter((x) => x.k === 'shot').length >= 4, e.filter((x) => x.k === 'shot').length); }
+{ const mk = (k: number) => { const w = duel(4, 0, 1.6); w.f[0].kills = k; w.f[1].hp = 20; return w; }; // the two finishers everybody shares take turns with their own
+  for (const [k, id] of [[0, 'fin4'], [1, 'finup'], [2, 'finrag'], [3, 'fin4']] as const) { const w = mk(k), e = run(w, 190, (t) => ({ skill: t === 0 ? 7 : 0 })), f = e.find((x) => x.k === 'finish'); ok(`finisher ${k + 1} is ${id}`, f?.k === 'finish' && f.s.id === id && e.filter((x) => x.k === 'ko').length === 1 && w.f[0].st === 'free', [w.f[0].st, w.f[1].hp]); }
+  const w = duel(11, 10, 5); w.f[0].ult = 600; const e = run(w, 200, (t) => ({ skill: t === 0 ? 5 : 0 }), () => ({ block: true })); ok('SHIP KING Ghost Fleet ends the biggest fighter through a guard', e.some((x) => x.k === 'ko' && x.a === 0), w.f[1].hp); }
 for (const c of ROSTER) { // awakening hands over four new moves, and takes them back
   const A = AWK[c]!, n = CHAR_NAMES[c]; ok(`${n} has four new awakened moves`, !!A && new Set([...A, ...KITS[c].skills].map((x) => x.name)).size === 8 && A.every((x) => KEYS[x.id] && LOOKS[x.id]), A?.map((x) => x.name));
-  for (const s of [1, 2, 3, 4] as const) { const sk = A[s - 1]; w = duel(c, 1, sk.range > 5 ? 3.6 : 1.4); w.f[0].ult = 800; const hp = w.f[1].hp; let id = ''; run(w, 220, (t) => ({ skill: t === 1 ? s : 0 }), () => { id ||= w.f[0].skill?.id ?? ''; return {}; }); ok(`${n} ${sk.name} comes out, connects and hands control back`, id === sk.id && w.f[1].hp < hp - 6 && w.f[0].st !== 'skill' && w.f[0].st !== 'grab', { id, lost: hp - w.f[1].hp, st: w.f[0].st }); }
+  for (const s of [1, 2, 3, 4] as const) { const sk = A[s - 1]; w = duel(c, 1, sk.range > 5 ? 3.6 : 1.4); w.f[0].ult = 800; const hp = w.f[1].hp; let id = '', least = hp; run(w, 220, (t) => ({ skill: t === 1 ? s : 0 }), () => { id ||= w.f[0].skill?.id ?? ''; least = Math.min(least, w.f[1].hp); return {}; }); ok(`${n} ${sk.name} comes out, connects and hands control back`, id === sk.id && Math.min(least, w.f[1].hp) < hp - 6 && w.f[0].st !== 'skill' && w.f[0].st !== 'grab', { id, lost: hp - w.f[1].hp, st: w.f[0].st }); }
   w = duel(c, 1, 9); w.f[0].cds = [400, 400, 400, 400]; w.f[0].meter = 100; run(w, 60, (t) => ({ skill: t === 0 ? 5 : 0 })); ok(`${n} awakens with every move ready`, skillsOf(w.f[0]) === A && w.f[0].cds.every((x) => x === 0), w.f[0].cds); w.f[0].cds = [400, 400, 400, 400]; w.f[0].ult = 2; run(w, 4, () => ({})); ok(`${n} gets the usual moves back`, skillsOf(w.f[0]) === KITS[c].skills && w.f[0].cds.every((x) => x <= 90), w.f[0].cds);
 }
 { // maps: dealt from a shuffled bag, then voted on

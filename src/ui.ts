@@ -5,7 +5,7 @@ import { BACKS, type Dye, HEADS, LOOK0, OUTFITS, parseLook, POWERS, WINS } from 
 import { MatchState, BREAK_COST, awakenMaxTicks, dashCooldown } from './sim';
 import { icon } from './icons';
 import { admin } from './admin';
-import { CharId, CHAR_DESCS, CHAR_NAMES, CHAR_STATS, CHAR_TAGS, MOVES, moveTotal } from './game/moves';
+import { CharId, CHAR_DESCS, CHAR_NAMES, OWNER_CHAR, CHAR_STATS, CHAR_TAGS, MOVES, moveTotal } from './game/moves';
 import { audio } from './audio';
 import type { BattleOpts } from './bg/hud';
 import { TRACKS } from './music';
@@ -345,7 +345,7 @@ export class UI {
     const c = this.shown, own = unlocks.owns(c), go = this.$('btn-brawl') as HTMLButtonElement;
     this.root.querySelectorAll<HTMLElement>('#mm-pick button, .pick-btn').forEach((b) => { const k = Number(b.dataset.c ?? b.dataset.char ?? b.dataset.ochar) as CharId, rival = b.dataset.side === '1' && this.selectMode === 'ai'; b.classList.toggle('locked', !unlocks.owns(k)); if (b instanceof HTMLButtonElement && b.classList.contains('pick-btn')) b.disabled = !unlocks.owns(k) && !rival; });
     this.$('mm-line').textContent = own ? CHAR_DESCS[c] : unlocks.how(c); this.$('menu').classList.toggle('is-locked', !own);
-    const n = unlocks.needs(c); go.disabled = !own && !unlocks.ready(c); go.textContent = own ? 'Fight' : n.after !== null ? 'Locked' : n.kos ? `${n.kos} knockout${n.kos > 1 ? 's' : ''} to go` : `Fight ${CHAR_NAMES[c]}`;
+    const n = unlocks.needs(c); go.disabled = !own && !unlocks.ready(c); go.textContent = own ? 'Fight' : c === OWNER_CHAR ? 'Owner only' : n.after !== null ? 'Locked' : n.kos ? `${n.kos} knockout${n.kos > 1 ? 's' : ''} to go` : `Fight ${CHAR_NAMES[c]}`;
     if (!own) this.closeStyle();
     if (!unlocks.owns(this.pick)) { this.roomPick = [0, this.roomPick[1]]; this.selectPick = [0, 1]; } if (!unlocks.owns(this.onlinePick as CharId)) { this.onlinePick = 0; this.root.querySelectorAll<HTMLElement>('#online-pick-row .pick-btn').forEach((x, i) => x.classList.toggle('on', i === 0)); }
   }
@@ -713,12 +713,12 @@ export class UI {
     this.last.chars = key;
     this.$('name-p1').textContent = CHAR_NAMES[c1] ?? 'ROOK'; this.$('tag-p1').textContent = CHAR_TAGS[c1] ?? CHAR_TAGS[0];
     this.$('name-p2').textContent = CHAR_NAMES[c2] ?? 'CABLE';
-    this.$('tag-p2').textContent = c2 === 2 ? 'Blue furnace' : c2 === 3 ? 'Magenta glass' : c2 === 4 ? 'Cold blood' : c2 === 5 ? 'Red sprite' : c2 === 6 ? 'Stolen blade' : c2 === 7 ? 'Black ice' : c2 === 8 ? 'The first star' : c2 === 9 ? 'Cold glass' : c2 === 10 ? 'Other skull' : (CHAR_TAGS[c2] ?? CHAR_TAGS[1]);
+    this.$('tag-p2').textContent = c2 === 2 ? 'Blue furnace' : c2 === 3 ? 'Magenta glass' : c2 === 4 ? 'Cold blood' : c2 === 5 ? 'Red sprite' : c2 === 6 ? 'Stolen blade' : c2 === 7 ? 'Black ice' : c2 === 8 ? 'The first star' : c2 === 9 ? 'Cold glass' : c2 === 10 ? 'Other skull' : c2 === 11 ? 'Red tide' : (CHAR_TAGS[c2] ?? CHAR_TAGS[1]);
     const p1 = this.$('hud-p1'), p2 = this.$('hud-p2');
     p1.classList.toggle('char2', c1 === 2);
     p2.classList.toggle('char2', c2 === 2);
     p1.classList.toggle('char4', c1 === 4); p2.classList.toggle('char4', c2 === 4);
-    for (const c of [5, 6, 7, 8, 9, 10]) { p1.classList.toggle('char' + c, c1 === c); p2.classList.toggle('char' + c, c2 === c); }
+    for (const c of [5, 6, 7, 8, 9, 10, 11]) { p1.classList.toggle('char' + c, c1 === c); p2.classList.toggle('char' + c, c2 === c); }
     p1.classList.toggle('char3', c1 === 3);
     p2.classList.toggle('char3', c2 === 3);
     p2.classList.toggle('forge-blue', c2 === 2);
