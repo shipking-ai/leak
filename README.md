@@ -85,6 +85,8 @@ Fighters are built by `scripts/blender/fighters_build.py`. The older per-charact
 
 The same brawl with whoever is online, and it never ends. Up to eight people share a room, bots fill the gaps and leave as people arrive, and everyone moves to the next map together every five minutes. Offline it still runs, with bots.
 
+**Your own rules:** the Endless button opens a screen with nine presets (Chaos, Boss rush, Us against them, Glass, Moonwalk, Fists only, Mirror, Titans and Standard) and twenty rules: sides, bots, their skill and fighters, map, time of day, how often it changes, hazards, pickups, health, damage, knockback, speed, gravity, getting back up, powers, cooldowns, awakening, stealing and finishers. Play them alone, or open a private room and give friends its five-character code.
+
 ## Play
 
 Open the live URL on a laptop or a phone. Click/tap **VS AI**, **ROAM**, **LOCAL 2P** or **ONLINE 1V1**. VS AI, Local 2P and Roam open a character select panel where P1 and P2 pick ROOK, CABLE, BLASTFORGE or CIPHER (Roam shows the next opponent automatically). Online has its own fighter picker before opening or joining a room.

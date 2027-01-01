@@ -4,6 +4,7 @@
 import { cleanLook } from '../game/looks';
 import { type CharId, ownerOnly, ROSTER } from '../game/moves';
 import { MAP_IDS, type MapId } from './map';
+import type { Rules } from './rules';
 
 export const STATES = ['free', 'm1', 'skill', 'grab', 'block', 'dash', 'stun', 'fly', 'down', 'rise', 'held', 'dead', 'spawn', 'awaken', 'land'] as const;
 export interface Body {
@@ -19,7 +20,7 @@ export interface Blow { n: number; from: string; to: string; dx: number; dz: num
 /** Everything one player says at once. `e` is the stretch of time (and so the map) it belongs to. */
 export interface Report { e: number; b: Body[]; h: Blow[]; }
 
-export const ROOM = 8, BODIES = 6, STALE = 6000;
+export const ROOM = 8, BODIES = 8, STALE = 6000;
 const num = (v: unknown, a: number, b: number, d = 0) => { const n = typeof v === 'number' && Number.isFinite(v) ? v : d; return Math.round(Math.min(b, Math.max(a, n)) * 100) / 100; };
 const word = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[^\w:. -]/g, '').slice(0, n) : '');
 const three = (v: unknown, m: number): [number, number, number] => { const q = Array.isArray(v) ? v : []; return [num(q[0], -m, m), num(q[1], -m, m), num(q[2], -m, m)]; };
@@ -58,11 +59,17 @@ export function pay(now: Report, last: { n: number; purse: number; ok: number[] 
 
 /** Everybody is on the same map at the same moment without anybody deciding: it follows from the clock. */
 export const STRETCH = 5 * 60e3;
-export function turnAt(t: number): { e: number; map: MapId; mood: number; left: number } {
-  const e = Math.floor(t / STRETCH), r = (n: number) => { let q = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); q ^= q >>> 13; q = Math.imul(q, 0xc2b2ae35); return ((q ^ (q >>> 16)) >>> 0) / 4294967296; };
+export interface Turn { e: number; map: MapId; mood: number; left: number }
+/** The same, under house rules: another pace, or always the same place. */
+export function turnFor(t: number, r: Rules | null): Turn {
+  if (!r) return turnAt(t); const len = r.stay * 60e3, same = !len || (r.map !== 'shuffle' && r.mood >= 0), q = same ? { e: 0, map: 'roof' as MapId, mood: 0, left: Infinity } : turnAt(t, len);
+  return { ...q, map: r.map === 'shuffle' ? q.map : r.map, mood: r.mood >= 0 ? r.mood : q.mood };
+}
+export function turnAt(t: number, len = STRETCH): Turn {
+  const e = Math.floor(t / len), r = (n: number) => { let q = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); q ^= q >>> 13; q = Math.imul(q, 0xc2b2ae35); return ((q ^ (q >>> 16)) >>> 0) / 4294967296; };
   // each round of three is a shuffle of the three maps, turned so that it never opens with the one that just closed
   const order = (k: number): MapId[] => { const m = [...MAP_IDS]; for (let i = m.length - 1; i > 0; i--) { const j = Math.floor(r(k * 7 + i) * (i + 1)); [m[i], m[j]] = [m[j], m[i]]; } return m; }, k = Math.floor(e / 3);
   const cur = order(k), prev = order(k - 1); // the round before may itself have been turned, so compare against both of its possible ends
   const ends = [prev[2], prev[0]]; if (ends.includes(cur[0])) { const i = cur.findIndex((m) => !ends.includes(m)); [cur[0], cur[i]] = [cur[i], cur[0]]; }
-  return { e, map: cur[e % 3], mood: Math.floor(r(e * 13 + 5) * 3), left: STRETCH - (t % STRETCH) };
+  return { e, map: cur[e % 3], mood: Math.floor(r(e * 13 + 5) * 3), left: len - (t % len) };
 }

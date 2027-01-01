@@ -1,4 +1,5 @@
 // Plain DOM/CSS menus, HUD, announcements and touch controls. No framework.
+import { BOOK as RULEBOOK, cleanRules, PLAIN, type Rules, sameRules, SETS } from './bg/rules';
 import { bag } from './bg/moods';
 import { EARN, unlocks } from './unlocks';
 import { BACKS, type Dye, HEADS, LOOK0, OUTFITS, parseLook, POWERS, WINS } from './game/looks';
@@ -25,7 +26,7 @@ export interface UIActions {
   onToggleArena(): void;
   onStartRoam(p1: number): void;
   onStartBattle(o: BattleOpts): void;
-  /** the fight that never ends, with whoever is online */ onEndless(c: CharId): void;
+  /** the fight that never ends, with whoever is online */ onEndless(c: CharId, how?: { rules?: Rules; make?: boolean; code?: string; solo?: boolean }): Promise<string>;
   onRoamFight(): void;
   onRoamEmote(id: string): void;
   onRoamCam(): void;
@@ -65,6 +66,19 @@ const TEMPLATE = `
   </div>
   <div class="mm-foot"><button id="menu-beat" title="Open the soundtrack"></button><button id="menu-rain"></button><button id="menu-arena"></button><button id="menu-admin">Admin</button><button id="menu-sound">Sound: on</button></div>
 </section>
+
+<!-- ============ ENDLESS ============ -->
+<div class="overlay hidden" id="end-panel">
+  <div class="panel end" role="dialog" aria-modal="true" aria-labelledby="end-title">
+    <div class="panel-head"><h2 id="end-title">Endless</h2><button class="panel-close" id="end-close" aria-label="Close Endless">${CLOSE_ICON}<span class="esc">ESC</span> Close</button></div>
+    <div class="end-top"><div><button class="mm-go" id="end-public" data-sfx="confirm">Jump in</button><p>Fight whoever is online. Normal rules.</p></div><form id="end-join"><label for="end-code">Friend's room code</label><div><input class="code-input" id="end-code" maxlength="5" placeholder="Code" autocapitalize="characters" autocomplete="off" spellcheck="false"><button class="end-btn" data-sfx="confirm">Join</button></div></form></div>
+    <p class="end-err" id="end-err" role="alert"></p>
+    <div class="end-own"><h3>Or make your own</h3><button class="end-plain" id="end-reset">Reset rules</button></div>
+    <div class="end-sets" id="end-sets">${SETS.map((q, i) => `<button data-s="${i}" aria-pressed="false"><b>${q.n}</b><span>${q.t}</span></button>`).join('')}</div>
+    <div class="end-rules" id="end-rules">${[...new Set(RULEBOOK.map((b) => b.g))].map((g) => `<fieldset><legend>${g}</legend>${RULEBOOK.filter((b) => b.g === g).map((b) => `<label>${b.n}<select data-k="${b.k}">${b.o.map(([v, n], i) => `<option value="${i}">${n}</option>`).join('')}</select></label>`).join('')}</fieldset>`).join('')}</div>
+    <div class="end-go"><button class="end-btn is-main" id="end-make" data-sfx="confirm">Open a private room</button><button class="end-btn" id="end-solo" data-sfx="confirm">Play alone</button></div>
+  </div>
+</div>
 
 <!-- ============ SOUNDTRACK ============ -->
 <div class="overlay hidden" id="ost-panel">
@@ -292,7 +306,7 @@ export class UI {
     });
     this.root.querySelectorAll<HTMLElement>('#mm-pick button').forEach((b) => b.addEventListener('click', () => this.setPick(Number(b.dataset.c))));
     const brawl = (training: boolean) => !training && !unlocks.owns(this.shown) ? this.actions.onStartBattle({ char: this.pick, bots: 1, level: 2, minutes: 8, hazards: false, training: false, map: 'roof', boss: this.shown }) : this.actions.onStartBattle({ char: this.roomPick[0] as CharId, bots: training ? 1 : Number((this.$('mm-bots') as HTMLSelectElement).value), level: Number((this.$('mm-level') as HTMLSelectElement).value), minutes: Number((this.$('mm-time') as HTMLSelectElement).value), hazards: (this.$('mm-haz') as HTMLSelectElement).value === '1', training, ...(training ? { map: 'roof' as const } : bag.next()) });
-    this.$('btn-endless').addEventListener('click', () => this.actions.onEndless(this.roomPick[0] as CharId)); this.$('btn-brawl').addEventListener('click', () => brawl(false)); this.$('btn-practice').addEventListener('click', () => brawl(true)); unlocks.changed = () => this.refreshLocks(); this.setPick(0, true);
+    this.$('btn-endless').addEventListener('click', () => this.openEndless()); this.bindEndless(); this.$('btn-brawl').addEventListener('click', () => brawl(false)); this.$('btn-practice').addEventListener('click', () => brawl(true)); unlocks.changed = () => this.refreshLocks(); this.setPick(0, true);
     this.$('btn-cz').addEventListener('click', () => this.openStyle()); this.$('cz').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (b) this.pressStyle(b); });
     this.$('btn-ai').addEventListener('click', () => this.openSelect('ai'));
     this.$('btn-roam').addEventListener('click', () => this.openSelect('roam'));
@@ -377,6 +391,23 @@ export class UI {
   }
   setRain(on: boolean) { this.$('menu-rain').textContent = on ? 'Rain: on' : 'Rain: off'; }
   setBeat(track: number) { this.$('menu-beat').textContent = 'Soundtrack: ' + TRACKS[track].name; for (const b of this.$('ost-list').querySelectorAll<HTMLElement>('[data-t]')) b.setAttribute('aria-pressed', String(+b.dataset.t! === track)); }
+  endOpen = false; private house: Rules = { ...PLAIN };
+  openEndless(err = '') { this.endOpen = true; this.$('end-err').textContent = err; this.$('end-panel').classList.remove('hidden'); this.drawRules(); this.$(err ? 'end-code' : 'end-public').focus(); }
+  closeEndless(back = true) { if (!this.endOpen) return; this.endOpen = false; this.$('end-panel').classList.add('hidden'); if (back) this.$('btn-endless').focus(); }
+  private drawRules() {
+    for (const s of this.$('end-rules').querySelectorAll<HTMLSelectElement>('select')) { const b = RULEBOOK.find((q) => q.k === s.dataset.k)!; s.value = String(b.o.findIndex(([v]) => v === this.house[b.k])); s.classList.toggle('is-set', this.house[b.k] !== PLAIN[b.k]); }
+    this.$('end-sets').querySelectorAll<HTMLElement>('button').forEach((b, i) => b.setAttribute('aria-pressed', String(sameRules({ ...PLAIN, ...SETS[i].r }, this.house))));
+  }
+  private bindEndless() {
+    try { this.house = cleanRules(JSON.parse(localStorage.getItem('leak-endless') ?? 'null')); } catch { /* private window */ }
+    const keep = () => { try { localStorage.setItem('leak-endless', JSON.stringify(this.house)); } catch { /* private window */ } this.drawRules(); };
+    const go = async (how: { rules?: Rules; make?: boolean; code?: string; solo?: boolean }) => { this.closeEndless(false); const err = await this.actions.onEndless(this.roomPick[0] as CharId, how); if (err) this.openEndless(err); };
+    this.$('end-panel').addEventListener('click', (e) => { const el = e.target as HTMLElement, b = el.closest<HTMLElement>('[data-s]'); if (b) { this.house = { ...PLAIN, ...SETS[+b.dataset.s!].r }; keep(); } else if (el.id === 'end-panel') this.closeEndless(); });
+    this.$('end-rules').addEventListener('change', (e) => { const s = e.target as HTMLSelectElement, b = RULEBOOK.find((q) => q.k === s.dataset.k)!; this.house = { ...this.house, [b.k]: b.o[+s.value][0] }; keep(); });
+    this.$('end-close').addEventListener('click', () => this.closeEndless()); this.$('end-reset').addEventListener('click', () => { this.house = { ...PLAIN }; keep(); });
+    this.$('end-public').addEventListener('click', () => void go({})); this.$('end-make').addEventListener('click', () => void go({ rules: this.house, make: true })); this.$('end-solo').addEventListener('click', () => void go({ rules: this.house, solo: true }));
+    this.$('end-join').addEventListener('submit', (e) => { e.preventDefault(); const code = (this.$('end-code') as HTMLInputElement).value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (code.length < 5) { this.$('end-err').textContent = 'Room codes have five letters and numbers.'; return; } void go({ code }); });
+  }
   ostOpen = false;
   openOst() { this.ostOpen = true; this.$('ost-panel').classList.remove('hidden'); this.$('ost-list').querySelector<HTMLElement>('[aria-pressed="true"]')?.focus(); }
   closeOst() { if (!this.ostOpen) return; this.ostOpen = false; this.$('ost-panel').classList.add('hidden'); this.$('menu-beat').focus(); }

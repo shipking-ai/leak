@@ -5,7 +5,10 @@ import { AWK, SECRET } from './awaken';
 import { mapNow } from './sim';
 import { alive, type BF, dismiss, type Ev, fell, floorAt, kit, type NetHit, receive, recruit, rnd, type St, type World, wrapA } from './sim';
 import { FINISH, FORGED, KITS, PAYBACK, RIPOSTE, SHARED, type Skill } from './skills';
-import { type Blow, type Body, type Report, STATES, turnAt } from './wire';
+import { cleanRules, type Rules } from './rules';
+import { type Blow, type Body, type Report, STATES, turnFor } from './wire';
+import { ownerOnly } from '../game/moves';
+import { EARN } from '../unlocks';
 
 const BOOK = (() => { const m = new Map<string, Skill>(), add = (s?: Skill) => { if (!s) return; if (!m.has(s.id)) m.set(s.id, s); add(s.then); }; for (const c of ROSTER) { KITS[c].skills.forEach(add); add(KITS[c].super); AWK[c]?.forEach(add); add(SECRET[c]); FORGED[c]?.forEach(add); add(FINISH[c]); } add(PAYBACK); add(RIPOSTE); SHARED.forEach(add); return m; })();
 interface Peer { joined: number; seen: number; last: number; fresh: boolean }
@@ -20,16 +23,21 @@ export class Endless {
   constructor(private want: number) { document.addEventListener('visibilitychange', () => { if (!this.live) return; if (document.hidden) { this.away = true; void this.drop(); } else if (this.away) { this.away = false; void this.connect(); } }); window.addEventListener('pagehide', () => { if (this.seat) void this.drop(); }); }
   private live = false; private char: CharId = 0; private look: string | null = null; private admin = '';
   get now() { return Date.now() + this.skew; }
-  get turn() { return turnAt(this.now); }
+  get turn() { return turnFor(this.now, this.rules); }
+  /** house rules, and the code of a private room */ rules: Rules | null = null; code = ''; private make = false; private solo = false; get alone() { return this.solo; }
   /** real people here, this one included */ get people() { return 1 + this.peers.size; }
   get online() { return !!this.seat; }
 
-  async open(char: CharId, look: string | null, admin: string) { this.char = char; this.look = look; this.admin = admin; this.live = true; await this.connect(); }
+  /** Resolves to what went wrong, if there is no getting in: only ever for a room with a code. */
+  async open(char: CharId, look: string | null, admin: string, how: { rules?: Rules; make?: boolean; code?: string; solo?: boolean } = {}): Promise<string> {
+    this.char = char; this.look = look; this.admin = admin; this.rules = how.rules ?? null; this.make = !!how.make; this.code = how.code ?? ''; this.solo = !!how.solo; this.live = true; this.no = ''; await this.connect(); if (how.code && !this.seat) { this.live = false; clearTimeout(this.timer); return this.no || 'No connection to the server.'; } return '';
+  }
+  private no = '';
   private async post(act: string, body: unknown, keepalive = false): Promise<Record<string, unknown> | null> { try { const r = await fetch('/api/endless/' + act, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive }); return await r.json() as Record<string, unknown>; } catch { return null; } }
   private async connect() {
-    const g = ++this.gen, t0 = Date.now(), d = await this.post('join', { admin: this.admin }); if (g !== this.gen || !this.live) { if (d?.ok) void this.post('leave', { id: d.id, token: d.token }, true); return; }
-    this.fails = 0; this.sent = []; this.n = 0; if (!d?.ok) { this.seat = null; if (d?.error) this.onPeople(String(d.error)); this.tries++; this.timer = window.setTimeout(() => { if (this.live && !this.away && g === this.gen) void this.connect(); }, Math.min(60e3, 2000 * 2 ** this.tries)); return; } this.tries = 0;
-    this.skew = Number(d.t) - (t0 + Date.now()) / 2; this.joined = Number(d.t); this.seat = { id: String(d.id), token: String(d.token), name: String(d.name), room: Number(d.room), admin: !!d.admin }; this.plan(60);
+    if (this.solo) return; const g = ++this.gen, t0 = Date.now(), d = await this.post('join', { admin: this.admin, ...(this.code ? { code: this.code } : this.make ? { make: this.rules } : {}) }); if (g !== this.gen || !this.live) { if (d?.ok) void this.post('leave', { id: d.id, token: d.token }, true); return; }
+    this.fails = 0; this.sent = []; this.n = 0; if (!d?.ok) { this.seat = null; if (d?.error) { this.no = String(d.error); this.onPeople(this.no); } this.tries++; this.timer = window.setTimeout(() => { if (this.live && !this.away && g === this.gen) void this.connect(); }, Math.min(60e3, 2000 * 2 ** this.tries)); return; } this.tries = 0;
+    this.skew = Number(d.t) - (t0 + Date.now()) / 2; this.joined = Number(d.t); this.seat = { id: String(d.id), token: String(d.token), name: String(d.name), room: Number(d.room), admin: !!d.admin }; if (d.code) { this.code = String(d.code); this.rules = cleanRules(d.rules); if (this.world) this.world.rules = this.rules; } this.plan(60);
   }
   /** Gives up the place in the room. Hidden pages do this too: a body nobody is steering is no fun to hit. */
   private async drop() { const s = this.seat; this.gen++; clearTimeout(this.timer); this.seat = null; this.peers.clear(); this.inbox = []; if (s) await this.post('leave', { id: s.id, token: s.token }, true); }
@@ -37,7 +45,7 @@ export class Endless {
 
   private world: World | null = null; /** the stretch of time this world belongs to */ private e = 0;
   /** A fresh world on the next map: everybody is placed again from their next report. */
-  attach(w: World) { this.world = w; this.e = this.turn.e; this.ghosts.clear(); this.inbox = []; w.endless = true; w.out = []; w.goal = Infinity; w.tick = Math.floor((this.now / 1000) * 60) % 0x3fffffff; this.top(w); }
+  attach(w: World) { this.world = w; this.e = this.turn.e; this.ghosts.clear(); this.inbox = []; w.endless = true; w.rules = this.rules ?? undefined; w.out = []; w.goal = Infinity; w.tick = Math.floor((this.now / 1000) * 60) % 0x3fffffff; this.top(w); }
   private plan(ms: number) { clearTimeout(this.timer); const g = this.gen; this.timer = window.setTimeout(() => void this.beat(g), ms); }
   private async beat(g: number) {
     const s = this.seat, w = this.world; if (!s || g !== this.gen) return; const t0 = Date.now();
@@ -54,7 +62,7 @@ export class Endless {
   // ------------------------------------------------------------------ what we say
   private report(w: World): Report {
     const name = (i: number) => (i >= 0 ? w.f[i]?.who ?? '' : ''), cut = Date.now() - 2500; this.sent = this.sent.filter((h) => h.at > cut).slice(-24);
-    return { e: this.e, h: this.sent.map(({ at: _, ...h }) => h), b: w.f.filter((f) => !f.net && !f.gone).slice(0, 6).map((f): Body => { const t = this.tall.get(f.who ?? ''); return { k: f.who ?? '', m: f.name, c: f.char, l: f.bot ? null : this.look, b: f.bot ? 1 : 0, p: [f.x, f.y, f.z], v: [f.vx, f.vy, f.vz], a: wrapA(f.yaw), g: f.ground ? 1 : 0, s: STATES.indexOf(f.st), n: f.serial, t: f.t, d: f.dur, i: f.skill?.id ?? '', o: f.slot, j: f.m1, f: f.fin, x: name(f.tgt), y: name(f.grabId), z: name(f.heldBy), h: f.hp, u: f.ult, e: f.meter, w: f.leak ? [f.leak.s.id, f.leak.from] : null, q: f.ice, K: f.kills, D: f.deaths, B: t?.by ?? '', R: t?.ring ? 1 : 0 }; }) };
+    return { e: this.e, h: this.sent.map(({ at: _, ...h }) => h), b: w.f.filter((f) => !f.net && !f.gone).slice(0, 8).map((f): Body => { const t = this.tall.get(f.who ?? ''); return { k: f.who ?? '', m: f.name, c: f.char, l: f.bot ? null : this.look, b: f.bot ? 1 : 0, p: [f.x, f.y, f.z], v: [f.vx, f.vy, f.vz], a: wrapA(f.yaw), g: f.ground ? 1 : 0, s: STATES.indexOf(f.st), n: f.serial, t: f.t, d: f.dur, i: f.skill?.id ?? '', o: f.slot, j: f.m1, f: f.fin, x: name(f.tgt), y: name(f.grabId), z: name(f.heldBy), h: f.hp, u: f.ult, e: f.meter, w: f.leak ? [f.leak.s.id, f.leak.from] : null, q: f.ice, K: f.kills, D: f.deaths, B: t?.by ?? '', R: t?.ring ? 1 : 0 }; }) };
   }
 
   // ------------------------------------------------------------------ every tick
@@ -103,12 +111,13 @@ export class Endless {
 
   // ------------------------------------------------------------------ bots
   /** Whoever has been here longest keeps the place busy: bots make up the numbers and bow out as people arrive. */
+  private cast(me: CharId): CharId[] { const q = this.rules?.cast ?? 'mix'; return q === 'same' ? [ownerOnly(me) ? 0 : me] : ROSTER.filter((c) => !ownerOnly(c) && (q === 'all' || (q === 'boss' ? !!EARN[c] : q === 'open' ? !EARN[c] : c < 4 || c === 6 || c === 7 || c === 9))); }
   private top(w: World) {
     const me = this.seat?.id ?? 'me'; if (w.f[0].who !== me) { w.f[0].who = me; for (const f of w.f) if (f.bot && !f.net && f.who) f.who = `${me}:${f.who.split(':')[1]}`; }
-    const host = [...this.peers].every(([id, p]) => p.joined > this.joined || (p.joined === this.joined && id > me)), mine = w.f.filter((f) => f.bot && !f.net && !f.gone), want = host ? Math.max(0, this.want - this.peers.size) : 0;
+    const host = [...this.peers].every(([id, p]) => p.joined > this.joined || (p.joined === this.joined && id > me)), mine = w.f.filter((f) => f.bot && !f.net && !f.gone), want = host ? Math.max(0, (this.rules?.side === 'coop' ? this.rules.bots : (this.rules?.bots ?? this.want) - this.peers.size)) : 0;
     if (mine.length > want) { const f = mine.find((q) => q.st === 'dead') ?? (host ? null : mine[0]); if (f) dismiss(f); } // bots wait for their next fall before they go, unless somebody else now keeps them
     else while (mine.length < want) {
-      const used = new Set(w.f.filter((f) => !f.gone).map((f) => f.name)), names = BOTS.filter((n) => !used.has(n)), open = ROSTER.filter((c) => c < 4 || c === 6 || c === 7 || c === 9), S = mapNow().spawns, f = recruit(w, { char: open[Math.floor(rnd(w) * open.length)], name: names[Math.floor(rnd(w) * names.length)] ?? 'Dex', bot: true, level: 1 }, S[Math.floor(rnd(w) * S.length)]);
+      const used = new Set(w.f.filter((f) => !f.gone).map((f) => f.name)), names = BOTS.filter((n) => !used.has(n)), pool = this.cast(w.f[0].char), rest = pool.filter((c) => !w.f.some((q) => !q.gone && q.char === c)), open = rest.length ? rest : pool, S = mapNow().spawns, f = recruit(w, { char: open[Math.floor(rnd(w) * open.length)], name: names[Math.floor(rnd(w) * names.length)] ?? 'Dex', bot: true, level: this.rules?.skill ?? 1 }, S[Math.floor(rnd(w) * S.length)]);
       f.who = `${me}:${++this.nb}`; f.y = mapNow().drop; f.vy = -9; f.ground = false; f.st = 'spawn'; f.hp = kit(f).hp; mine.push(f);
     }
   }

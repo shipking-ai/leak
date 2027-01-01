@@ -7,6 +7,8 @@ import { bag, type Pick, shuffled, winner } from '../src/bg/moods';
 import { LOOK } from '../src/game/halfBlade';
 import { FIN_AT, FINISH, FORGED, KITS, skillsOf } from '../src/bg/skills';
 import { Careers, EARN } from '../src/unlocks';
+import { BOOK, cleanRules, gist, PLAIN, type Rules, SETS } from '../src/bg/rules';
+import { turnFor } from '../src/bg/wire';
 import { CHAR_NAMES, type CharId, ROSTER } from '../src/game/moves';
 let bad = 0; const ok = (n: string, c: boolean, x: unknown = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${n}${c ? '' : ' ' + JSON.stringify(x)}`); if (!c) bad++; };
 const duel = (a: CharId, b: CharId, gap = 1.3): World => { const w = createWorld([{ char: a, name: 'a', bot: false }, { char: b, name: 'b', bot: false }], 7, { training: true }); Object.assign(w.f[0], { x: 0, z: 0, yaw: 0, inv: 0 }); Object.assign(w.f[1], { x: 0, z: gap, yaw: Math.PI, inv: 0 }); return w; };
@@ -185,5 +187,20 @@ for (const id of ['freight', 'station'] as const) for (const seed of [1, 2]) {
   let early = 0; for (let n = 0; n < 200; n++) early += c.draft(all, ROSTER).filter(locked).length; ok('new bots only bring open fighters', early === 0, early);
   const first = Math.min(...Object.values(EARN).map((x) => x!.kos)); let got: CharId | null = null; for (let n = 0; n < first; n++) got = c.ko('Ash'); ok('a bot earns a fighter with its own knockouts', got !== null && locked(got) && c.has('Ash', got) && !c.has('Brick', got), got);
   let ash = 0, rest = 0; for (let n = 0; n < 200; n++) { const d = c.draft(all, ROSTER); if (locked(d[0])) ash++; rest += d.slice(1).filter(locked).length; } ok('only that bot brings it', ash > 50 && ash < 180 && rest === 0, [ash, rest]);
+}
+// ---- house rules
+{ const H = (r: Partial<Rules>, c: [CharId, CharId] = [0, 1]) => { const q = duel(...c); q.rules = { ...PLAIN, ...r }; return q; }, hit = (r: Partial<Rules>) => { const q = H(r); run(q, 14, (t) => ({ atk: t === 0 })); return KITS[1].hp - q.f[1].hp; };
+  const a = hit({}), b = hit({ dmg: 2 }), c = hit({ hp: 5 }); ok('house rules: damage and health', a > 0 && Math.abs(b - a * 2) < 0.1 && Math.abs(c - a / 5) < 0.1, [a, b, c]);
+  w = H({ cool: 0 }); run(w, 200, (t) => ({ skill: t % 90 === 0 ? 1 : 0 })); ok('house rules: no cooldowns', w.f[0].cds.every((x) => x === 0), w.f[0].cds);
+  w = H({ powers: 0 }); e = run(w, 60, (t) => ({ skill: t === 2 ? 1 : 0 })); ok('house rules: fists only', !e.some((x) => x.k === 'cast') && w.f[0].cds[0] === 0);
+  w = H({ meter: 99 }); run(w, 5); ok('house rules: awakening always ready', w.f[0].meter === 100, w.f[0].meter);
+  w = H({ fin: 0 }); w.f[1].hp = 5; ok('house rules: no finishers', !finishable(w, w.f[0])); w = H({}); w.f[1].hp = 5; ok('and with them', !!finishable(w, w.f[0]));
+  const top = (r: Partial<Rules>) => { const q = H(r); let y = 0; run(q, 90, (t, f) => { y = Math.max(y, f.y); return { jump: t === 2, jumpHeld: true }; }); return y; }; ok('house rules: moon gravity', top({ grav: 0.3 }) > top({}) * 1.6, [top({ grav: 0.3 }), top({})]);
+  const far = (r: Partial<Rules>) => { const q = H(r); Object.assign(q.f[1], { x: -9, z: -9 }); const x = q.f[0].x, z = q.f[0].z; run(q, 40, () => ({ mx: 1 })); return Math.hypot(q.f[0].x - x, q.f[0].z - z); }; ok('house rules: speed', far({ speed: 1.7 }) > far({}) * 1.3, [far({ speed: 1.7 }), far({})]);
+  w = H({ side: 'coop' }); run(w, 30, () => ({ atk: true })); ok('same side: no hurting each other', w.f[1].hp === KITS[1].hp && !finishable(w, w.f[0])); w = H({ side: 'coop' }); w.f[1].bot = true; run(w, 14, (t) => ({ atk: t === 0 }), () => ({})); ok('other side: fair game', w.f[1].hp < KITS[1].hp);
+  const gone = (r: Partial<Rules>) => { const q = H(r); q.training = false; q.goal = 99; q.f[1].hp = 1; let n = 0; run(q, 500, (t) => ({ atk: t === 0 }), (_, f) => { if (f.st === 'dead') n++; return {}; }); return n; }; { const x = gone({ back: 60 }), y = gone({}); ok('house rules: back on your feet sooner', x > 50 && x < 66 && y > 165 && y < 176, [x, y]); }
+  const junk = cleanRules({ bots: 99, hp: 1e9, map: 'moon', dmg: '2', cast: 'boss', x: 1 }); ok('house rules can only ever be one of the choices', junk.bots === PLAIN.bots && junk.hp === 1 && junk.map === 'shuffle' && junk.dmg === 1 && junk.cast === 'boss' && !('x' in junk), junk);
+  ok('every preset is made of real choices', SETS.every((q) => { const r = { ...PLAIN, ...q.r }; return JSON.stringify(cleanRules(r)) === JSON.stringify(r) && gist(r) === q.n; })); ok('every rule has its default on the list', BOOK.every((q) => q.o.some(([v]) => v === PLAIN[q.k])));
+  const t0 = 1.8e12, stay = turnFor(t0, { ...PLAIN, stay: 0, map: 'station', mood: 1 }), two = turnFor(t0 + 1, { ...PLAIN, stay: 2, map: 'freight' }); ok('a fixed map stays put, and a quick one moves', stay.map === 'station' && stay.mood === 1 && stay.left === Infinity && two.map === 'freight' && two.left <= 120e3 && turnFor(t0 + 121e3, { ...PLAIN, stay: 2 }).e === two.e + 1, [stay, two]);
 }
 if (bad) throw new Error(`${bad} failed`);
