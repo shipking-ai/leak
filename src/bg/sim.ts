@@ -27,6 +27,8 @@ export interface BF {
   hx: number; hz: number; hw: number; spin: number; bounced: boolean; serial: number; tgt: number;
   /** ticks left in a fan launch, and of the fury pickup */
   pad: number; fury: number;
+  /** ticks left inside a block of ice */
+  ice: number;
   ai: { goal: number; tgt: number; strafe: number; react: number; plan: number; wait: number };
 }
 export interface Ball { id: number; own: number; x: number; y: number; z: number; vx: number; vz: number; t: number; d: Shot; hit: Set<number>; }
@@ -41,6 +43,7 @@ export type Ev =
   | { k: 'wall'; v: number; x: number; y: number; z: number; w: number } | { k: 'crater'; x: number; y: number; z: number; r: number; char: CharId | -1; w: number } | { k: 'land'; id: number; w: number } | { k: 'jump'; id: number; air: boolean }
   | { k: 'break'; p: PropS; dx: number; dz: number } | { k: 'boom'; x: number; y: number; z: number; r: number; fire: boolean } | { k: 'blast'; x: number; y: number; z: number; b: Blast; id: number }
   | { k: 'shot'; b: Ball } | { k: 'shotend'; b: Ball } | { k: 'arc'; x0: number; y0: number; z0: number; x: number; y: number; z: number } | { k: 'evade'; id: number } | { k: 'awaken'; id: number } | { k: 'super'; id: number } | { k: 'blink'; id: number; x0: number; y0: number; z0: number; how: string } | { k: 'counter'; id: number; a: number }
+  | { k: 'freeze'; v: number } | { k: 'thaw'; v: number; hit: boolean } | { k: 'drink'; id: number; a: number; s: Skill }
   | { k: 'grab'; a: number; v: number } | { k: 'release'; a: number; v: number } | { k: 'ko'; a: number; v: number; ring: boolean; x: number; y: number; z: number; streak: number } | { k: 'spawn'; id: number } | { k: 'leak'; a: number; v: number; s: Skill; from: CharId } | { k: 'over'; id: number };
 
 export interface World { f: BF[]; balls: Ball[]; blasts: { t: number; x: number; y: number; z: number; own: number; b: Blast }[]; props: PropS[]; tick: number; left: number; goal: number; over: number; winner: number; rng: number; ev: Ev[]; nid: number; training: boolean;
@@ -61,7 +64,7 @@ export function createWorld(roster: { char: CharId; name: string; bot: boolean; 
   roster.forEach((r, id) => {
     const s = SPAWNS[id % SPAWNS.length];
     w.f.push({ id, char: r.char, name: r.name, bot: r.bot, level: r.level ?? 1, x: s[0], y: floorAt(s[0], s[1]), z: s[1], vx: 0, vy: 0, vz: 0, yaw: Math.atan2(-s[0], homeZ(s[1]) - s[1]), ground: true, st: 'free', t: 0, dur: 0, fz: 0, hp: KITS[r.char].hp, meter: r.meter ?? 0, ult: 0, superUsed: false, guard: 40, guardLock: 0, m1: 0, m1T: 0, m1Cd: 0, fin: 'kick', buf: 0, bufT: 0,
-      skill: null, slot: 0, hitSet: new Map(), grabId: -1, heldBy: -1, leapTo: null, cds: [0, 0, 0, 0], leak: null, last: 0, dashCd: 0, rushCd: 0, evade: 0, dashDir: [0, 1], rush: false, inv: 60, airJ: 0, sprint: 0, combo: 0, comboT: 0, comboDmg: 0, juggle: 0, lastHit: -1, lastHitT: 0, calm: 0, kills: 0, deaths: 0, streak: 0, dmg: 0, best: 0, hx: 0, hz: 0, hw: 0, spin: 0, bounced: false, serial: 0, tgt: -1, pad: 0, fury: 0,
+      skill: null, slot: 0, hitSet: new Map(), grabId: -1, heldBy: -1, leapTo: null, cds: [0, 0, 0, 0], leak: null, last: 0, dashCd: 0, rushCd: 0, evade: 0, dashDir: [0, 1], rush: false, inv: 60, airJ: 0, sprint: 0, combo: 0, comboT: 0, comboDmg: 0, juggle: 0, lastHit: -1, lastHitT: 0, calm: 0, kills: 0, deaths: 0, streak: 0, dmg: 0, best: 0, hx: 0, hz: 0, hw: 0, spin: 0, bounced: false, serial: 0, tgt: -1, pad: 0, fury: 0, ice: 0,
       ai: { goal: 0, tgt: -1, strafe: 1, react: 0, plan: 0, wait: 0 } });
   });
   return w;
@@ -126,7 +129,10 @@ function startM1(w: World, f: BF, i: Inp) {
   f.hitSet.clear(); set(f, 'm1', d.S + d.A + d.R); w.ev.push({ k: 'swing', id: f.id, i: n });
 }
 
-export interface HitSpec { dmg: number; stun: number; kb: number; up: number; w: number; brk?: boolean; otg?: boolean; pull?: boolean; grab?: boolean; src: string; slam?: boolean; }
+export interface HitSpec { dmg: number; stun: number; kb: number; up: number; w: number; brk?: boolean; otg?: boolean; pull?: boolean; grab?: boolean; src: string; slam?: boolean; ice?: boolean; }
+/** Half Sword carries half a sword. A taken power, or his own awakening, is the other half: longer reach, heavier cuts. */
+export const whole = (f: BF) => f.char === 6 && (!!f.leak || f.ult > 0 || (f.st === 'skill' && f.skill?.id === 'whole'));
+const REACH = 0.45;
 /** One attack meeting one body. Returns true when it connected (guarded or not). */
 export function strike(w: World, a: BF | null, v: BF, dx: number, dz: number, h: HitSpec, px?: number, pz?: number): boolean {
   if (v.hp <= 0) return false; // already knocked out: a body in the air is not worth a second knockout
@@ -136,8 +142,13 @@ export function strike(w: World, a: BF | null, v: BF, dx: number, dz: number, h:
   if (a?.adm?.power) h = { ...h, dmg: h.dmg * 5, kb: h.kb * 1.5, up: h.up * 1.2, brk: true, w: Math.min(1.5, h.w + 0.3) };
   const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const x = px ?? v.x - dx * 0.32, z = pz ?? v.z - dz * 0.32, y = v.y + 1.15;
   if (v.st === 'skill' && v.skill?.counter && a && v.t >= v.skill.counter[0] && v.t <= v.skill.counter[1] && !h.src.startsWith('boom')) { // Still Water
+    const then = v.skill.then ?? RIPOSTE;
+    if (v.skill.drink) { // Half Sword stands his ground and keeps whatever he was hit with
+      const s = a.st === 'skill' && a.slot < 4 ? kit(a).skills[a.slot] : a.leak?.s ?? kit(a).skills[a.last], near = Math.hypot(a.x - v.x, a.z - v.z) < 3.6; if (a.char !== v.char) { v.leak = { s, from: a.st === 'skill' && a.slot < 4 ? a.char : a.leak?.from ?? a.char, cd: 0 }; w.ev.push({ k: 'leak', a: v.id, v: a.id, s, from: v.leak.from }); }
+      w.ev.push({ k: 'drink', id: v.id, a: a.id, s }); v.meter = Math.min(100, v.meter + 12); v.hp = Math.min(kit(v).hp, v.hp + 5); if (near) { a.fz = 10; hurt(a); set(a, 'stun', 36); a.vx = a.vz = 0; } face(v, a.x, a.z); v.skill = then; v.hitSet.clear(); v.tgt = a.id; v.inv = 16; set(v, 'skill', then.dur); return true;
+    }
     const x0 = v.x, y0 = v.y, z0 = v.z; w.ev.push({ k: 'counter', id: v.id, a: a.id }); v.x = a.x - Math.sin(a.yaw) * 1.25; v.z = a.z - Math.cos(a.yaw) * 1.25; v.y = a.y; collide(v, R); face(v, a.x, a.z); w.ev.push({ k: 'blink', id: v.id, x0, y0, z0, how: 'counter' });
-    a.fz = 10; hurt(a); set(a, 'stun', 34); a.vx = a.vz = 0; v.skill = RIPOSTE; v.hitSet.clear(); v.tgt = a.id; v.inv = 18; set(v, 'skill', RIPOSTE.dur); return true;
+    a.fz = 10; hurt(a); set(a, 'stun', 34); a.vx = a.vz = 0; v.skill = then; v.hitSet.clear(); v.tgt = a.id; v.inv = 18; set(v, 'skill', then.dur); return true;
   }
   if (v.st === 'block' && Math.sin(v.yaw) * -dx + Math.cos(v.yaw) * -dz > -0.15) {
     if (v.t < 9 && a) { w.ev.push({ k: 'perfect', a: a.id, v: v.id }); if (a.st !== 'skill' || !a.skill?.armor) { hurt(a); set(a, 'stun', 46); a.hx = -dx; a.hz = -dz; a.hw = 0.6; } a.fz = v.fz = 9; v.guard = Math.min(40, v.guard + 12); v.meter = Math.min(100, v.meter + 8); v.inv = 10; return true; }
@@ -146,16 +157,18 @@ export function strike(w: World, a: BF | null, v: BF, dx: number, dz: number, h:
   }
   // damage
   if (a) { a.combo = a.comboT > 0 ? a.combo + 1 : 1; a.comboDmg = a.combo === 1 ? 0 : a.comboDmg; a.comboT = 100; }
-  const scale = Math.max(0.4, 1 - 0.055 * ((a?.combo ?? 1) - 1)), dmg = h.dmg * (a ? kit(a).might ?? 1 : 1) * scale * (a && a.ult > 0 ? 1.2 : 1) * (a && a.fury > 0 ? 1.35 : 1) * (v.st === 'fly' ? 0.8 : 1);
+  const scale = Math.max(0.4, 1 - 0.055 * ((a?.combo ?? 1) - 1)), dmg = h.dmg * (a ? kit(a).might ?? 1 : 1) * (a && whole(a) ? 1.2 : 1) * scale * (a && a.ult > 0 ? 1.2 : 1) * (a && a.fury > 0 ? 1.35 : 1) * (v.st === 'fly' ? 0.8 : 1);
   v.hp -= dmg; v.calm = 0; if (a && kit(a).leech && h.src !== 'm1' && a.hp > 0) a.hp = Math.min(kit(a).hp, a.hp + dmg * kit(a).leech!); v.meter = Math.min(100, v.meter + dmg * 0.55);
   if (a) { a.dmg += dmg; a.comboDmg += dmg; if (a.ult <= 0) a.meter = Math.min(100, a.meter + dmg * 0.95); v.lastHit = a.id; v.lastHitT = 600; }
   w.ev.push({ k: 'hit', a: a?.id ?? -1, v: v.id, x, y, z, dx, dz, up: h.up, w: h.w, dmg, combo: a?.combo ?? 1, src: h.src });
   const stop = Math.round(3 + h.w * 6); v.fz = Math.max(v.fz, stop); if (a && !h.src.startsWith('shot')) a.fz = Math.max(a.fz, stop);
+  const iced = v.ice > 0; if (iced) { v.ice = 0; w.ev.push({ k: 'thaw', v: v.id, hit: true }); }
   v.hx = dx; v.hz = dz; v.hw = h.w; v.spin = (rnd(w) - 0.5) * 2;
   if (v.hp <= 0) { v.hp = 0; hurt(v); v.vx = dx * Math.max(9, h.kb); v.vz = dz * Math.max(9, h.kb); v.vy = Math.max(6.5, h.up); set(v, 'fly'); v.bounced = false; ko(w, v, a, false); return true; }
   const armored = v.st === 'skill' && v.skill?.armor && v.t >= v.skill.armor[0] && v.t <= v.skill.armor[1]; if (armored || v.st === 'awaken') return true;
   if (h.grab && a) { hurt(v); v.heldBy = a.id; a.grabId = v.id; set(v, 'held'); set(a, 'grab', a.skill!.grab!.dur); a.inv = Math.max(a.inv, 6); w.ev.push({ k: 'grab', a: a.id, v: v.id }); return true; }
   const wt = kit(v).weight; hurt(v);
+  if (h.ice && !iced && v.y - floorAt(v.x, v.z, v.y) < 0.8) { v.ice = h.stun; v.vx = v.vz = 0; set(v, 'stun', h.stun); w.ev.push({ k: 'freeze', v: v.id }); return true; }
   if (h.slam) { v.vx = dx * 2; v.vz = dz * 2; v.vy = -17; set(v, 'fly'); v.bounced = false; }
   else if (h.up > 5 || h.kb > 8 || (v.st as St) === 'fly' || v.y - floorAt(v.x, v.z, v.y) > 0.6) { const lift = h.up > 5 || h.kb > 8 ? h.up : 4.2; v.vx = dx * h.kb / wt; v.vz = dz * h.kb / wt; v.vy = lift / Math.sqrt(wt); set(v, 'fly'); v.bounced = false; v.juggle++; }
   else if (h.pull && a) { v.vx = (a.x + Math.sin(a.yaw) * 1.25 - v.x) * 7.4; v.vz = (a.z + Math.cos(a.yaw) * 1.25 - v.z) * 7.4; set(v, 'stun', h.stun); }
@@ -205,7 +218,7 @@ function volume(w: World, f: BF, h: HitDef, src: string) {
     if (o === f || !alive(o)) continue; const last = f.hitSet.get(o.id); if (last !== undefined && (!h.every || f.t - last < h.every)) continue;
     if (Math.abs(o.y - f.y) > (h.radial ? 1.6 : 1.5) + (h.len ? 0.3 : 0)) continue;
     if (h.grab && f.grabId >= 0) break;
-    if (near(o.x, o.z) > h.r + R + (f.adm?.giant ? 1 : 0)) continue; const ox = o.x - f.x, oz = o.z - f.z, slash = h.fwd < -1;
+    if (near(o.x, o.z) > h.r + R + (f.adm?.giant ? 1 : 0) + (whole(f) ? REACH : 0)) continue; const ox = o.x - f.x, oz = o.z - f.z, slash = h.fwd < -1;
     const kb = h.kb < 0 ? -h.kb : h.kb, sg = h.kb < 0 ? -1 : 1;
     if (strike(w, f, o, h.radial ? ox * sg : slash ? s : s + ox * 0.15, h.radial ? oz * sg : slash ? c : c + oz * 0.15, { ...h, kb, src })) { f.hitSet.set(o.id, f.t); if (h.chain) arcTo(w, f, o, h, src); }
     if (f.st !== st0) return; // caught someone, or got caught
@@ -223,6 +236,7 @@ function stepFighter(w: World, f: BF, i: Inp) {
   if (f.dashCd > 0) f.dashCd--; if (f.rushCd > 0) f.rushCd--; if (f.evade > 0) f.evade--; if (f.inv > 0) f.inv--; if (f.m1Cd > 0) f.m1Cd--; if (f.m1T > 0) f.m1T--; if (f.comboT > 0) f.comboT--; if (f.lastHitT > 0) f.lastHitT--;
   if (f.guardLock > 0) { if (--f.guardLock === 0) f.guard = 40; } else if (f.st !== 'block' && f.guard < 40) f.guard = Math.min(40, f.guard + 0.12);
   if (f.pad > 0) f.pad--; if (f.fury > 0) f.fury--;
+  if (f.ice > 0 && (--f.ice === 0 || f.st !== 'stun')) { f.ice = 0; w.ev.push({ k: 'thaw', v: f.id, hit: false }); }
   if (f.ult > 0) { f.ult--; f.meter = (f.ult / AWAKEN_T) * 100; }
   if (++f.calm > 420 && alive(f) && f.hp > 0 && f.y > -5 && f.hp < K.hp) f.hp = Math.min(K.hp, f.hp + 0.05);
   if (i.atk) { f.buf = 1; f.bufT = 12; } else if (f.bufT > 0 && --f.bufT === 0) f.buf = 0;
@@ -386,11 +400,13 @@ export function stepWorld(w: World, inputs: (Inp | null)[]): Ev[] {
   // bodies do not overlap
   for (let a = 0; a < w.f.length; a++) for (let b = a + 1; b < w.f.length; b++) { const p = w.f[a], q = w.f[b]; if (!alive(p) || !alive(q) || p.st === 'held' || q.st === 'held' || p.st === 'down' || q.st === 'down' || p.st === 'fly' || q.st === 'fly' || p.leapTo || q.leapTo || Math.abs(p.y - q.y) > 1.5) continue; const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 0.01, m = 0.78; if (d < m) { const k = (m - d) / 2 / d; p.x -= dx * k; p.z -= dz * k; q.x += dx * k; q.z += dz * k; collide(p, R); collide(q, R); } }
   for (let n = w.balls.length - 1; n >= 0; n--) {
-    const b = w.balls[n]; b.t++; b.x += b.vx * DT; b.z += b.vz * DT; let end = b.t > b.d.life; const o = w.f[b.own];
+    const b = w.balls[n];
+    if (b.d.draw) for (const f of w.f) { const dx = b.x - f.x, dz = b.z - f.z, l = Math.hypot(dx, dz); if (f.id === b.own || !alive(f) || f.inv > 0 || f.adm?.god || f.st === 'held' || l > b.d.draw || l < 0.35 || Math.abs(f.y - b.y) > 3) continue; const k = (0.062 * (1 - l / (b.d.draw + 1.5))) / Math.sqrt(kit(f).weight); f.x += (dx / l) * Math.min(l, k * 1.7); f.z += (dz / l) * Math.min(l, k * 1.7); if (f.ground) collide(f, R); }
+    b.t++; b.x += b.vx * DT; b.z += b.vz * DT; let end = b.t > b.d.life; const o = w.f[b.own];
     if (!end && live.some((s) => s.h > b.y && (s.b ?? 0) - 0.3 < b.y && solidHit(s, b.x, b.z, b.d.r * 0.5))) end = true;
     for (const p of w.props) if (!end && p.dead <= 0 && b.y < p.y + PROP[p.k].h + 0.3 && b.y > p.y && Math.hypot(p.x - b.x, p.z - b.z) < PROP[p.k].r + b.d.r) { breakProp(w, p, b.d.dmg * 2, b.vx, b.vz, o); if (!b.d.every) end = true; }
     if (b.d.every && b.t % b.d.every === 0) b.hit.clear();
-    for (const f of w.f) if (!end && f !== o && !b.hit.has(f.id) && alive(f) && Math.hypot(f.x - b.x, f.z - b.z) < b.d.r + R && b.y > f.y - 0.1 && b.y < f.y + H + 0.2) { b.hit.add(f.id); if (b.d.boom) end = true; else if (strike(w, o, f, b.vx, b.vz, { ...b.d, w: 0.4, src: 'shot' })) end = !b.d.every; }
+    for (const f of w.f) if (!end && f !== o && !b.hit.has(f.id) && alive(f) && Math.hypot(f.x - b.x, f.z - b.z) < b.d.r + R + (b.d.kind === 'edge' && whole(o) ? REACH : 0) && b.y > f.y - 0.1 && b.y < f.y + H + 0.2) { b.hit.add(f.id); if (b.d.boom) end = true; else if (strike(w, o, f, b.vx, b.vz, { ...b.d, w: b.d.kind === 'edge' ? 0.7 : 0.4, src: 'shot' })) end = !b.d.every; }
     if (end) { w.balls.splice(n, 1); w.ev.push({ k: 'shotend', b }); if (b.d.boom) boom(w, b.x, b.y, b.z, b.d.boom, o, { ...b.d, w: 0.9, src: 'shot' }, false); }
   }
   for (let n = w.blasts.length - 1; n >= 0; n--) { const s = w.blasts[n]; if (s.t-- > 0) continue; w.blasts.splice(n, 1); w.ev.push({ k: 'blast', x: s.x, y: s.y, z: s.z, b: s.b, id: s.own }); const o = w.f[s.own]; for (const f of w.f) if (f !== o && Math.hypot(f.x - s.x, f.z - s.z) < s.b.r + R && Math.abs(f.y - s.y) < 2.6) strike(w, o, f, f.x - o.x, f.z - o.z, { ...s.b, w: 0.85, src: 'blast' }); for (const p of w.props) if (p.dead <= 0 && Math.hypot(p.x - s.x, p.z - s.z) < s.b.r + 0.3 && Math.abs(p.y - s.y) < 1.5) breakProp(w, p, 26, p.x - o.x, p.z - o.z, o); }

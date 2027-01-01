@@ -7,9 +7,9 @@ Snapshot: 2026-12-31. Read [`AGENTS.md`](../AGENTS.md) first for rules, layout a
 Merged from pull request 1. **Where a section below disagrees with this one, this one is right.**
 
 - **On `main`, live only after the next Freebuff deploy.** That deploy must include the Worker as well as the client: the duel rules changed and both sides run `src/sim.ts`.
-- **After the deploy**, `https://leak.freebuff.site/` should serve `assets/index-D38Jkl7E.js` if built from this commit, or whatever hash your own `npm run build` prints.
+- **After the deploy**, `https://leak.freebuff.site/` should serve `assets/index-CU1abXsf.js` if built from this commit, or whatever hash your own `npm run build` prints.
 - **New main mode:** Battlegrounds, a 3D rooftop brawl against bots (`src/bg/`). Offline only.
-- **Six fighters:** BLOOD KING is `CharId` 4 and VOLTSTRIKE is `CharId` 5 (`ROSTER` in `src/game/moves.ts` is the list everything else reads). All six have Blender-built models from `scripts/blender/fighters_build.py`, so the notes about Quaternius bodies and code-built gear are history.
+- **Nine fighters:** BLOOD KING is `CharId` 4, VOLTSTRIKE 5, HALF SWORD 6, COLDFORGE 7 and EPOCHUS 8 (`ROSTER` in `src/game/moves.ts` is the list everything else reads). All nine have Blender-built models from `scripts/blender/fighters_build.py`, so the notes about Quaternius bodies and code-built gear are history. HALF SWORD's missing blade is drawn in code (`src/game/halfBlade.ts`) and `whole()` in `src/bg/sim.ts` decides when he has it. `scripts/anim/build_clips.mjs` needs an unpacked rig GLB, never one from `public/assets/chars`; `scripts/cliptest.mjs` (part of `npm test`) catches broken clips.
 - **Plaza:** a walkable 3D downtown (`src/game/city.ts`, `cityMap.ts`).
 - **First person:** zoom all the way in, or press V, in every mode (`src/game/eye.ts`, `src/orbit.ts`).
 - **Touch:** icons for jump, dash, block and heavy (`src/icons.ts`); specials show their names. Tapping the screen hits, holding keeps swinging, dragging looks around.

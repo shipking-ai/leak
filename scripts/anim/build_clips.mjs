@@ -15,10 +15,12 @@ const CFG = {
   jump_start: { lock: 'xyz' }, jump_air: { lock: 'xyz' }, jump_land: { lock: 'xz' }, land3: { lock: 'xz' }, backflip: { lock: 'xz' }, nin_idle: { lock: 'xyz' },
   walk_back: { lock: 'xz' }, dodge_back: { lock: 'xz' }, hit_head: {}, dizzy: {}, victory: {}, victory2: {}, angry: {}, foldarms: {}, shakeoff: {},
   death_b: { lock: 'none' }, death_c: { lock: 'none' }, dab: {}, dance: {}, dance2: {}, greet: { trim: [0, 3.2] }, clap: {}, sit: { lock: 'none' },
+  sword_idle: { lock: 'drift' }, sword_a: {}, sword_b: {}, sword_c: {}, sword_dash: {}, sword_air: { lock: 'xyz' }, stab: {}, thrust: {}, swing2h: {}, slam2h: {}, sword_guard: {}, spell: {},
 };
 const NC = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
 function glb(file) {
   const b = fs.readFileSync(file), n = b.readUInt32LE(12), json = JSON.parse(b.subarray(20, 20 + n).toString()), bin = b.subarray(28 + n);
+  if (json.extensionsUsed?.includes('EXT_meshopt_compression')) throw new Error(`${file} is compressed: pass the unpacked rig, or every bone is read from garbage`);
   return { json, get(i) {
     const a = json.accessors[i], v = json.bufferViews[a.bufferView], o = (v.byteOffset || 0) + (a.byteOffset || 0), c = a.count * NC[a.type], out = new Float32Array(c);
     if (a.componentType === 5126) for (let k = 0; k < c; k++) out[k] = bin.readFloatLE(o + k * 4);
@@ -37,6 +39,7 @@ skin.joints.forEach((j, i) => {
 rig.json.nodes.forEach((n) => (n.children || []).forEach((c) => { const cn = rig.json.nodes[c].name; if (tgtRest[cn]) parent[cn] = tgtRest[n.name] ? n.name : null; }));
 const order = []; const visit = (n) => { if (order.includes(n)) return; if (parent[n]) visit(parent[n]); order.push(n); }; Object.keys(tgtRest).forEach(visit);
 
+const fresh = new Set(sampleFiles.flatMap((f) => Object.keys(JSON.parse(fs.readFileSync(f, 'utf8'))))); // clips not in the samples are carried over from the base file
 const nodes = base.json.nodes, nodeIdx = Object.fromEntries(nodes.map((n, i) => [n.name, i]));
 const out = { asset: { version: '2.0', generator: 'LEAK clip builder' }, scene: 0, scenes: base.json.scenes, nodes: JSON.parse(JSON.stringify(nodes)), accessors: [], bufferViews: [], buffers: [], animations: [] };
 const chunks = []; let len = 0;
@@ -63,7 +66,7 @@ function addAnim(name, times, rots, pelvis) {
 }
 // ---- original clips, resampled to rotation-only tracks at 30 fps
 for (const a of base.json.animations) {
-  if (CFG[a.name]) continue;
+  if (fresh.has(a.name)) continue;
   const dur = Math.max(...a.samplers.map((s) => base.json.accessors[s.input].max[0])), n = Math.max(2, Math.round(dur * 30) + 1);
   const times = Array.from({ length: n }, (_, i) => (dur * i) / (n - 1)), rots = {}; let pel = null;
   for (const c of a.channels) {
@@ -135,6 +138,8 @@ for (const f of sampleFiles) for (const [name, clip] of Object.entries(JSON.pars
     const fwd = ['hand_l', 'hand_r', 'foot_l', 'foot_r'].map((b) => P(i, b).z - p.z), low = Math.min(P(i, 'hand_l').y, P(i, 'hand_r').y);
     reach.push([...fwd, low]);
   }
+  for (const r of Object.values(rots)) for (let k = 0; k < r.length; k += 4) if (Math.abs(Math.hypot(r[k], r[k + 1], r[k + 2], r[k + 3]) - 1) > 0.01) throw new Error(name + ' has a broken rotation');
+  if (pel.some((v) => !(Math.abs(v) < 8))) throw new Error(name + ' sends the pelvis to ' + pel.find((v) => !(Math.abs(v) < 8)));
   addAnim(name, times, rots, pel);
   const best = [0, 1, 2, 3].map((k) => { let m = 0; reach.forEach((r, i) => { if (r[k] > reach[m][k]) m = i; }); return `${['hL', 'hR', 'fL', 'fR'][k]} ${reach[m][k].toFixed(2)}@${(times[m] / times.at(-1)).toFixed(2)}`; });
   let lo = 0; reach.forEach((r, i) => { if (r[4] < reach[lo][4]) lo = i; });

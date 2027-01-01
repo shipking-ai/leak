@@ -1,7 +1,7 @@
 // Headless smoke test of the pure simulation: AI vs AI match, specials, rounds, match end.
 import { createMatch, stepMatch, IN_LIGHT, IN_BLOCK, IN_AWAKEN, IN_HEAVY, IN_DASH, IN_JUMP, IN_AIR_DASH, FORGE_AWAKEN_TICKS, CIPHER_AWAKEN_TICKS, CIPHER_HP, ARENA_HALF, cloneState, maxHp, awakenMaxTicks } from '../src/sim';
 import type { FighterState, MatchState } from '../src/sim';
-import type { CharId } from '../src/game/moves';
+import { CHAR_NAMES, type CharId } from '../src/game/moves';
 import { AIController } from '../src/game/ai';
 
 function runAiMatch(seed: number, l0 = 2, l1 = 1, c0: CharId = 0, c1: CharId = 1) {
@@ -1203,6 +1203,18 @@ function withSeededRandom<T>(seed: number, fn: () => T): T {
   check('VOLTSTRIKE light and heavy both connect', land[0] > 3 && land[1] > 15, land);
 }
 
+// 36. The story fighters play the 1v1 rules too: whole matches, and each light and heavy lands.
+for (const c of [6, 7, 8] as CharId[]) {
+  const origRandom = Math.random, out: unknown[] = []; let fine = true;
+  for (const [n, foe] of ([0, 3, 5, c] as CharId[]).entries()) {
+    let s = (9400 + c * 10 + n) >>> 0; Math.random = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    const r = runAiMatch(9400 + c * 10 + n, 2, 2, n % 2 ? foe : c, n % 2 ? c : foe); Math.random = origRandom;
+    if ((r.phase as string) !== 'matchOver' || !r.hp.every(Number.isFinite) || r.maxCombo < 2) fine = false; out.push({ foe, winner: r.winner, rounds: r.rounds });
+  }
+  check(`${CHAR_NAMES[c]} finishes 1v1 matches`, fine, out);
+  const land = [IN_LIGHT, IN_HEAVY].map((key) => { const st = beginFightC(c, 0, -0.9, 0.9, 7), hp = st.f[1].hp; for (let t = 0; t < 90; t++) stepMatch(st, [t === 0 ? key : 0, 0]); return hp - st.f[1].hp; });
+  check(`${CHAR_NAMES[c]} light and heavy both connect`, land[0] > 3 && land[1] > 15, land);
+}
+
 console.log(cipherFails === 0 ? 'CIPHER OK' : `CIPHER FAILED (${cipherFails})`);
 if (cipherFails > 0) throw new Error(`CIPHER FAILED (${cipherFails})`);
-

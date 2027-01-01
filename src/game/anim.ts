@@ -226,6 +226,14 @@ export class PoseRig {
     if (b.add && a !== b) this.add(b.add, u);
   }
 
+  /** Keep one hand closed the way it is in `clip`, whatever the rest of the body does: a fist that never lets go of a weapon. */
+  hold(clip: string, side: 'l' | 'r') {
+    let h = this.grips.get(clip + side);
+    if (!h) { const p = this.lib.make(), ids = this.lib.names.flatMap((n, i) => (/^(thumb|index|middle|ring|pinky)_/.test(n) && n.endsWith('_' + side) ? [i] : [])); this.lib.sample(clip, 0, p); this.grips.set(clip + side, (h = { ids, q: p.q })); }
+    for (const i of h.ids) for (let k = i * 4; k < i * 4 + 4; k++) this.tgt.q[k] = h.q[k];
+  }
+  private grips = new Map<string, { ids: number[]; q: Float32Array }>();
+
   /** Layer character-space rotations (degrees) over the pose. */
   add(set: Add, k: number) {
     if (Math.abs(k) < 0.002) return;

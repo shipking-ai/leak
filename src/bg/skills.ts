@@ -24,10 +24,12 @@ export interface HitDef {
   chain?: number;
   /** push outward from the centre, not along the facing */
   radial?: boolean;
+  /** locks whoever it hits in ice until they are struck again or it wears off */
+  ice?: boolean;
   w: number;
 }
-export interface Shot { at: number; speed: number; r: number; life: number; yaw?: number; dmg: number; stun: number; kb: number; up: number; boom?: number; /** passes through people and hits again every n frames */ every?: number; kind: 'slag' | 'shard' | 'orb'; }
-export interface Blast { at: number; fwd: number; side?: number; r: number; dmg: number; stun: number; kb: number; up: number; brk?: boolean; seek?: boolean; kind: 'fire' | 'bolt' | 'glass' | 'shadow' | 'blood'; }
+export interface Shot { at: number; speed: number; r: number; life: number; yaw?: number; dmg: number; stun: number; kb: number; up: number; boom?: number; /** passes through people and hits again every n frames */ every?: number; kind: 'slag' | 'shard' | 'orb' | 'edge' | 'ice' | 'void'; /** drags everybody within this distance toward it */ draw?: number; ice?: boolean; }
+export interface Blast { at: number; fwd: number; side?: number; r: number; dmg: number; stun: number; kb: number; up: number; brk?: boolean; seek?: boolean; kind: 'fire' | 'bolt' | 'glass' | 'shadow' | 'blood' | 'ice' | 'star'; }
 export interface Grab { dur: number; rel: number; dmg: number; kb: number; up: number; back?: boolean; run?: number; /** victim path: frame, ahead, height */ path: [number, number, number][]; tick?: [number, number]; }
 export interface Skill {
   id: string; name: string; dur: number; cd: number; range: number;
@@ -40,6 +42,8 @@ export interface Skill {
   /** vanish at a and appear beside the target at b */
   blink?: { a: number; b: number; how: 'under' | 'through' };
   counter?: [number, number];
+  /** what follows a successful counter, and whether the fighter drinks the power that hit them instead of stepping behind */
+  then?: Skill; drink?: boolean;
 }
 const h = (at: number, fwd: number, r: number, dmg: number, stun: number, kb: number, up: number, w: number, o: Partial<HitDef> = {}): HitDef => ({ at, fwd, r, dmg, stun, kb, up, w, ...o });
 
@@ -102,6 +106,32 @@ export const KITS: Record<CharId, Kit> = {
     ],
     super: { id: 'skybreaker', name: 'Skybreaker', dur: 142, cd: 0, range: 13, inv: [16, 108], armor: [0, 116], leap: { at: 20, air: 88, h: 9 }, land: h(0, 0, 7, 30, 46, 15, 12, 1.6, { radial: true, brk: true, otg: true }),
       blasts: [34, 43, 52, 61, 70, 79].map((at, i) => ({ at, fwd: 2 + i, side: i % 2 ? 2.5 : -2.5, r: 1.8, dmg: 5, stun: 40, kb: 1.5, up: 0, brk: true, seek: true, kind: 'bolt' as const })) } },
+  6: { hp: 106, run: 5.9, sprint: 8.7, weight: 0.98, m1: [m(7, 3, 9, 4, 3.3, 1.15), m(8, 3, 10, 4.5, 3.4, 1.2), m(8, 3, 11, 5, 3.6, 1.2), m(11, 4, 21, 8.5, 4.3, 1.35)],
+    skills: [
+      { id: 'edge', name: 'Loose Cut', dur: 40, cd: 420, range: 8, shots: [{ at: 15, speed: 17, r: 0.9, life: 30, dmg: 9, stun: 28, kb: 5, up: 2, kind: 'edge' }] },
+      { id: 'strikepoint', name: 'Strike Point', dur: 48, cd: 600, range: 6, go: [[17, 23, 17]], hits: [h(19, 1, 0.75, 15, 36, 13, 4, 1.2, { to: 24, len: 2.4, brk: true })] },
+      { id: 'drink', name: 'Drink It In', dur: 52, cd: 720, range: 4, counter: [5, 40], drink: true, then: { id: 'giveback', name: 'Give It Back', dur: 44, cd: 0, range: 4, inv: [0, 15], hits: [h(14, 0.6, 2.5, 13, 38, 12, 6.5, 1.2, { to: 18, brk: true })] } },
+      { id: 'jailbreak', name: 'Jailbreak', dur: 40, cd: 900, range: 4.6, hits: [h(13, 0.9, 0.9, 3, 30, 0, 0, 0.4, { to: 18, len: 2.8, grab: true, brk: true })],
+        grab: { dur: 84, rel: 56, dmg: 12, kb: 12, up: 7, tick: [14, 2], path: [[0, 2.2, 0.2], [10, 1.1, 0.15], [24, 1.05, 0.1], [34, 1.1, 0.9], [56, 1.15, 0.5]] } },
+    ],
+    super: { id: 'whole', name: 'Whole Again', dur: 136, cd: 0, range: 12, armor: [0, 104], go: [[40, 84, 6.5]], hits: [h(42, 0.9, 2.3, 3.5, 24, 1.5, 0, 0.5, { to: 83, every: 8, brk: true }), h(98, 1, 1.9, 29, 44, 17, 10, 1.6, { to: 103, len: 12, brk: true, otg: true })] } },
+  7: { hp: 122, run: 5.0, sprint: 7.4, weight: 1.22, m1: [m(9, 3, 10, 5, 2.9), m(9, 3, 11, 5, 3.0), m(11, 3, 13, 6, 3.2, 1.2), m(14, 4, 24, 10, 4.1, 1.25)],
+    skills: [
+      { id: 'icicles', name: 'Icicle Volley', dur: 46, cd: 480, range: 9, shots: [-0.26, -0.13, 0, 0.13, 0.26].map((yaw, i) => ({ at: 15 + i * 3, yaw, speed: 20, r: 0.62, life: 34, dmg: 5, stun: 22, kb: 2, up: 0, kind: 'ice' as const })) },
+      { id: 'spires', name: 'Frozen Spires', dur: 64, cd: 660, range: 9, blasts: [[2, 0], [3.7, -0.7], [3.7, 0.7], [5.6, -1.5], [5.6, 0], [5.6, 1.5], [7.7, -0.9], [7.7, 0.9]].map(([fwd, side]) => ({ at: 20 + Math.round(fwd * 2.2), fwd, side, r: 1.3, dmg: 10, stun: 32, kb: 2, up: 11.5, brk: true, kind: 'ice' as const })) },
+      { id: 'sculpture', name: 'Ice Sculpture', dur: 54, cd: 720, range: 4, counter: [5, 42], then: { id: 'shatter', name: 'Ice Sculpture', dur: 50, cd: 0, range: 3, inv: [0, 20], hits: [h(17, 0.8, 2.6, 17, 40, 10, 9, 1.3, { to: 21, brk: true })] } },
+      { id: 'freeze', name: 'Flash Freeze', dur: 62, cd: 960, range: 3.4, armor: [6, 32], hits: [h(28, 0, 3.6, 7, 84, 0, 0, 0.9, { to: 32, radial: true, brk: true, ice: true })] },
+    ],
+    super: { id: 'absolute', name: 'Absolute Zero', dur: 168, cd: 0, range: 8, armor: [0, 140], hits: [h(44, 0, 9, 8, 96, 0, 0, 1, { to: 52, radial: true, brk: true, otg: true, ice: true }), h(112, 0, 9.4, 30, 46, 12, 12, 1.6, { to: 117, radial: true, brk: true, otg: true })] } },
+  8: { hp: 172, might: 1.5, run: 5.9, sprint: 8.9, weight: 1.35, m1: [m(8, 3, 9, 5, 3.2, 1.2), m(8, 3, 10, 5, 3.3, 1.2), m(9, 3, 11, 6, 3.5, 1.25), m(12, 4, 21, 10, 4.3, 1.4)],
+    skills: [
+      { id: 'horizon', name: 'Event Horizon', dur: 48, cd: 600, range: 10, shots: [{ at: 24, speed: 3.6, r: 1.15, life: 150, dmg: 3, stun: 22, kb: 0.5, up: 0, every: 16, kind: 'void', draw: 5.2 }] },
+      { id: 'starfall', name: 'Starfall', dur: 74, cd: 720, range: 14, blasts: [0, 1, 2, 3, 4, 5].map((i) => ({ at: 24 + i * 7, fwd: 3 + i * 1.2, side: i % 2 ? 1.6 : -1.6, r: 1.9, dmg: 8, stun: 32, kb: 4, up: 8, brk: true, seek: true, kind: 'star' as const })) },
+      { id: 'fold', name: 'Fold Space', dur: 46, cd: 540, range: 11, inv: [4, 20], blink: { a: 7, b: 14, how: 'through' }, hits: [h(19, 0, 3.2, 14, 36, -7, 7, 1.2, { to: 23, radial: true, brk: true })] },
+      { id: 'weigh', name: 'Weighed', dur: 46, cd: 900, range: 7.5, hits: [h(17, 1, 0.95, 3, 30, 0, 0, 0.4, { to: 22, len: 6.4, grab: true, brk: true })],
+        grab: { dur: 96, rel: 64, dmg: 20, kb: 9, up: 10, tick: [16, 2], path: [[0, 3, 0.6], [14, 2.4, 2.2], [46, 2.2, 4.4], [57, 2.2, 4.6], [64, 2.2, 0.1]] } },
+    ],
+    super: { id: 'collapse', name: 'Last Light', dur: 176, cd: 0, range: 12, inv: [10, 146], armor: [0, 150], hits: [h(40, 0, 11, 2.4, 22, -5, 0, 0.2, { to: 118, every: 12, radial: true, brk: true, otg: true }), h(138, 0, 11, 46, 50, 15, 16, 1.7, { to: 143, radial: true, brk: true, otg: true })] } },
 };
 /** Counter follow-up for Still Water. */
 export const RIPOSTE: Skill = { id: 'riposte', name: 'Still Water', dur: 46, cd: 0, range: 3, inv: [0, 16], hits: [h(13, 1.1, 1.6, 17, 40, 9, 9, 1.2, { to: 17, brk: true })] };

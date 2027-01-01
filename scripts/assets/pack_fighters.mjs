@@ -11,7 +11,7 @@ const [dir, out, ...only] = process.argv.slice(2);
 await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 const tris = (d) => d.getRoot().listMeshes().flatMap((m) => m.listPrimitives()).reduce((n, p) => n + p.getIndices().getCount() / 3, 0);
-for (const name of only.length ? only : ['rook', 'cable', 'blastforge', 'cipher', 'bloodking', 'voltstrike']) {
+for (const name of only.length ? only : ['rook', 'cable', 'blastforge', 'cipher', 'bloodking', 'voltstrike', 'halfsword', 'coldforge', 'epochus']) {
   const src = await io.read(`${dir}/${name}_based.glb`);
   // hands and heads are a little larger than life; the clips only rotate, so a rest scale survives every pose
   const scale = Object.fromEntries(fs.readFileSync(`${dir}/${name}.scale`, 'utf8').trim().split(',').filter(Boolean).map((s) => s.split(':')));

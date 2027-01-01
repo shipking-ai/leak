@@ -64,10 +64,37 @@ export const STRIKES: Record<CharId, Record<MoveId, StrikeDef>> = [
     throw: { clip: 'hook', at: 0.62, limb: 'hand_r', lunge: 0.24 },
     air: { clip: 'kick_side', at: 0.32, limb: 'foot_r', add: { pelvis: [26, 0, 0] } },
   },
+  { // HALF SWORD: fencer's feet, prisoner's temper. The cut is always shorter than it looks, then the other half arrives.
+    light1: { clip: 'sword_a', at: 0.5, limb: 'hand_r', lunge: 0.2 },
+    light2: { clip: 'sword_b', at: 0.44, limb: 'hand_r', lunge: 0.24 },
+    light3: { clip: 'sword_c', at: 0.4, limb: 'hand_r', lunge: 0.32 },
+    heavy: { clip: 'slam2h', at: 0.45, limb: 'hand_r', lunge: 0.35, hop: 0.16 },
+    launcher: { clip: 'swing2h', at: 0.34, limb: 'hand_r', lunge: 0.22, add: { spine_01: [-16, 0, 0], spine_02: [-10, 0, 0] } },
+    throw: { clip: 'hook', at: 0.64, limb: 'hand_l', lunge: 0.24 },
+    air: { clip: 'sword_b', at: 0.44, limb: 'hand_r', add: { pelvis: [24, 0, 0] } },
+  },
+  { // COLDFORGE: no wind-up you can read and no follow-through he needs.
+    light1: { clip: 'cross', at: 0.29, limb: 'hand_r', lunge: 0.14, add: { spine_01: [-4, 8, 0] } },
+    light2: { clip: 'hook', at: 0.64, limb: 'hand_l', lunge: 0.18, add: { spine_01: [0, 12, 0] } },
+    light3: { clip: 'ground_pound', at: 0.27, limb: 'hand_r', lunge: 0.28, hop: 0.12 },
+    heavy: { clip: 'overhead', at: 0.56, limb: 'hand_r', lunge: 0.3, hop: 0.1, add: { spine_01: [14, 0, 0], spine_02: [10, 0, 0] } },
+    launcher: { clip: 'dual_combo', at: 0.6, limb: 'hand_r', lunge: 0.2, add: { spine_01: [-14, 0, 0] } },
+    throw: { clip: 'hook', at: 0.64, limb: 'hand_r', lunge: 0.22 },
+    air: { clip: 'jump_attack', at: 0.54, limb: 'hand_r' },
+  },
+  { // EPOCHUS: he gestures, and it happens to you.
+    light1: { clip: 'dual_combo', at: 0.6, limb: 'hand_r', lunge: 0.14, add: { spine_01: [-4, 0, 0] } },
+    light2: { clip: 'hook', at: 0.64, limb: 'hand_l', lunge: 0.16, add: { spine_01: [-4, 10, 0] } },
+    light3: { clip: 'blast', at: 0.45, limb: 'hand_r', lunge: 0.2, add: { spine_01: [-4, 10, 0] } },
+    heavy: { clip: 'ground_pound', at: 0.27, limb: 'hand_r', hop: 0.7 },
+    launcher: { clip: 'power_burst', at: 0.5, limb: 'hand_r', hop: 0.3, add: { spine_01: [-12, 0, 0] } },
+    throw: { clip: 'blast', at: 0.45, limb: 'hand_l', lunge: 0.2 },
+    air: { clip: 'overhead', at: 0.52, limb: 'hand_r' },
+  },
 ];
-export const WIN_CLIP: Record<CharId, string> = ['foldarms', 'victory2', 'victory', 'greet', 'foldarms', 'victory2'];
-export const INTRO_CLIP: Record<CharId, string> = ['shakeoff', 'angry', 'power_up', 'power_burst', 'foldarms', 'awaken'];
-export const AIR_CLIP: Record<CharId, string> = ['nin_idle', 'jump_air', 'jump_air', 'levitate', 'jump_air', 'nin_idle'];
+export const WIN_CLIP: Record<CharId, string> = ['foldarms', 'victory2', 'victory', 'greet', 'foldarms', 'victory2', 'sword_guard', 'foldarms', 'levitate'];
+export const INTRO_CLIP: Record<CharId, string> = ['shakeoff', 'angry', 'power_up', 'power_burst', 'foldarms', 'awaken', 'sword_idle', 'foldarms', 'power_burst'];
+export const AIR_CLIP: Record<CharId, string> = ['nin_idle', 'jump_air', 'jump_air', 'levitate', 'jump_air', 'nin_idle', 'jump_air', 'jump_air', 'levitate'];
 const EMOTE_CLIP: Record<EmoteId, string> = { wave: 'greet', taunt: 'shakeoff', sit: 'sit', cheer: 'dance2' };
 const HIT_CLIP: Record<MoveId, string> = { light1: 'hit', light2: 'hit_head', light3: 'knockback', heavy: 'knockback', launcher: 'knockback', throw: 'knockback', air: 'hit_head' };
 /** recoil strength and how much of it whips the head */
@@ -165,7 +192,7 @@ export class FighterStage {
     const entered = tr.state !== f.state || f.stateTicks < tr.ticks; if (entered) tr.serial++;
     tr.state = f.state; tr.ticks = f.stateTicks;
     const n = tr.serial, yaw = f.facing * Math.PI * 0.5;
-    rig.power = f.awakenTicks > 0 ? 1 : 0; rig.look = this.v.set(foe.x, foe.y + 1.5, 0).clone();
+    rig.power = f.awakenTicks > 0 ? 1 : 0; rig.blade?.take(f.awakenTicks > 0 ? 6 : null); rig.look = this.v.set(foe.x, foe.y + 1.5, 0).clone();
     if (f.rag) {
       const p = f.rag.joints.pelvis, c = f.rag.joints.chest;
       this.torso.set(c[0] - p[0], c[1] - p[1], c[2] - p[2]); if (this.torso.lengthSq() < 1e-5) this.torso.set(0, 1, 0); this.torso.normalize();
@@ -190,7 +217,7 @@ export class FighterStage {
     else if (f.state === 'ko') rig.once('ko', 'ko', 1.5, { blend: 0.06 });
     else {
       const won = (st.phase === 'roundOver' || st.phase === 'matchOver') && f.hp > 0 && st.winner === side, sp = Math.abs(f.vx);
-      if (won) { const w = rig.win?.clip ?? WIN_CLIP[f.char]; if (rig.win?.loop || w === 'foldarms' || w === 'greet') rig.loop(w, 1, 0.35); else rig.once('win', w, rig.lib.dur(w), { blend: 0.3 }); rig.look = null; }
+      if (won) { const w = rig.win?.clip ?? WIN_CLIP[f.char]; if (rig.win?.loop || w === 'foldarms' || w === 'greet' || w === 'levitate' || w === 'sword_guard') rig.loop(w, 1, 0.35); else rig.once('win', w, rig.lib.dur(w), { blend: 0.3 }); rig.look = null; }
       else if (st.phase === 'intro' && f.stateTicks < 84) rig.once('intro', INTRO_CLIP[f.char], 1.5, { to: 1.6, blend: 0.3 });
       else if (f.y > 0.05) rig.loop(AIR_CLIP[f.char], 1.2, 0.1);
       else if (sp > 0.45) rig.gait(f.vx, 0);
