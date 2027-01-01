@@ -4,12 +4,12 @@ import * as Sim from './sim';
 import { audio } from './audio';
 import { MOVES, CHAR_NAMES, CharId } from './game/moves';
 import { FighterStage, STRIKES } from './game/characters';
-import { K, VFX } from './game/vfx';
+import { INK, K, VFX } from './game/vfx';
 import { clamp } from './game/anim';
 import type { UI } from './ui';
 
 const v = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z), UP = v(0, 1);
-export const audChar = (c: CharId) => (['rook', 'cable', 'blastforge', 'cipher', 'bloodking', 'voltstrike', 'halfsword', 'coldforge', 'epochus', 'lavaeyes', 'skullbash', 'shipking', 'wockee', 'cassian', 'silhouette', 'widow', 'vex', 'gunner'] as const)[c];
+export const audChar = (c: CharId) => (['rook', 'cable', 'blastforge', 'cipher', 'bloodking', 'voltstrike', 'halfsword', 'coldforge', 'epochus', 'lavaeyes', 'skullbash', 'shipking', 'wockee', 'cassian', 'silhouette', 'widow', 'vex', 'gunner', 'echo', 'marcus', 'reflect'] as const)[c];
 /** Hit weight per move: drives effects, camera and sound together. */
 const WEIGHT = { light1: 0.12, light2: 0.35, light3: 0.8, heavy: 1.25, launcher: 1, throw: 0.95, air: 0.55 } as const;
 
@@ -31,7 +31,7 @@ export function duelEvents(evs: Sim.SimEvent[], st: Sim.MatchState, fx: VFX, bod
       case 'jumpslam': fx.slam(v(ev.x, 0), 1.6, 2, 0.8); audio.play('land', { char: 'blastforge', pan, power: 0.9 }); break;
       case 'burn': fx.flame(v(ev.x, 0.3), UP, 1.6, 0.4, 4); bodies.body(ev.target as 0 | 1)?.flash(0.4, new THREE.Color(1.6, 0.6, 0.1)); break;
       case 'dash': { const f = st.f[ev.attacker]; fx.dash(v(f.x, 0), v(Math.sign(f.vx) || f.facing, 0), f.char); audio.play('dash', { char: audChar(f.char), pan }); break; }
-      case 'hit': {
+      case 'hit': { if (ev.payback) { fx.payback(v(ev.x, ev.y, 0.1), v(st.f[ev.attacker].facing, 0), st.f[ev.attacker].char); audio.play('lightning', { power: 1.1 }); audio.play('slam', { power: 1.2 }); ui.toast('Payback', 'parry', 1000); }
         const a = st.f[ev.attacker], w = ev.ko ? 1.6 : WEIGHT[ev.move], p = v(ev.x, ev.y, 0.12);
         const body = bodies.body(ev.attacker as 0 | 1); const limb = STRIKES[a.char][ev.move].limb;
         if (body && limb) { const q = body.joint(limb, v(0, 0)); if (Math.abs(q.x - ev.x) < 1.2) p.set((q.x + ev.x) / 2, clamp(q.y, 0.7, 1.75), 0.15); }
@@ -41,7 +41,7 @@ export function duelEvents(evs: Sim.SimEvent[], st: Sim.MatchState, fx: VFX, bod
         break;
       }
       case 'block': { const a = st.f[ev.attacker]; fx.guard(v(ev.x, ev.y, 0.15), v(a.facing, 0), ev.heavy ? 1 : 0.3); bodies.body((1 - ev.attacker) as 0 | 1)?.flinch(a.facing, 0, ev.heavy ? 0.5 : 0.22, 0.2); audio.play('block', { char: audChar(a.char), pan, power: ev.heavy ? 1 : 0.7 }); break; }
-      case 'parry': { const f = st.f[ev.target]; fx.parry(v(ev.x, ev.y, 0.2), v(-f.facing, 0)); bodies.body(ev.target as 0 | 1)?.flash(0.7); audio.play('parry', { char: f.char === 3 ? 'cipher' : undefined, pan, power: 1 }); ui.toast('Parry', 'parry', 800); break; }
+      case 'parry': { const f = st.f[ev.target]; fx.parry(v(ev.x, ev.y, 0.2), v(-f.facing, 0)); bodies.body(ev.target as 0 | 1)?.flash(0.7); audio.play('parry', { char: f.char === 3 ? 'cipher' : undefined, pan, power: 1 }); ui.toast('Hit them back', 'parry', 1000); fx.neg = 0.09; fx.negC = INK[f.char][1]; break; }
       case 'breaker': { const f = st.f[ev.attacker]; fx.burst(v(ev.x, 1.1), f.char); audio.play('breaker', { char: f.char === 3 ? 'cipher' : undefined, pan, power: 1 }); ui.toast('Breaker', 'breaker', 850); break; }
       case 'awaken': { const f = st.f[ev.fighter]; fx.burst(v(f.x, 1.1), f.char); fx.crater(v(f.x, 0), 1.2); audio.play('awaken', { char: audChar(f.char), pan, power: 1 }); break; }
       case 'getup': audio.play('getup', { pan, power: 0.7 }); break;

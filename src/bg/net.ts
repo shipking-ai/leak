@@ -4,10 +4,10 @@ import { type CharId, ROSTER } from '../game/moves';
 import { AWK, SECRET } from './awaken';
 import { mapNow } from './sim';
 import { alive, type BF, dismiss, type Ev, fell, floorAt, kit, type NetHit, receive, recruit, rnd, type St, type World, wrapA } from './sim';
-import { FINISH, FORGED, KITS, RIPOSTE, SHARED, type Skill } from './skills';
+import { FINISH, FORGED, KITS, PAYBACK, RIPOSTE, SHARED, type Skill } from './skills';
 import { type Blow, type Body, type Report, STATES, turnAt } from './wire';
 
-const BOOK = (() => { const m = new Map<string, Skill>(), add = (s?: Skill) => { if (!s) return; if (!m.has(s.id)) m.set(s.id, s); add(s.then); }; for (const c of ROSTER) { KITS[c].skills.forEach(add); add(KITS[c].super); AWK[c]?.forEach(add); add(SECRET[c]); FORGED[c]?.forEach(add); add(FINISH[c]); } add(RIPOSTE); SHARED.forEach(add); return m; })();
+const BOOK = (() => { const m = new Map<string, Skill>(), add = (s?: Skill) => { if (!s) return; if (!m.has(s.id)) m.set(s.id, s); add(s.then); }; for (const c of ROSTER) { KITS[c].skills.forEach(add); add(KITS[c].super); AWK[c]?.forEach(add); add(SECRET[c]); FORGED[c]?.forEach(add); add(FINISH[c]); } add(PAYBACK); add(RIPOSTE); SHARED.forEach(add); return m; })();
 interface Peer { joined: number; seen: number; last: number; fresh: boolean }
 interface Ghost { n: number; d: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; yaw: number; g: boolean; old: number; row: string; /** ticks left in which their machine may still be catching up with a blow from here */ late: number }
 export interface Seat { id: string; token: string; name: string; room: number; admin: boolean }

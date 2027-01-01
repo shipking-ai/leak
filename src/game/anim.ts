@@ -103,23 +103,32 @@ export class PoseLib {
 
   dur(name: string): number { return this.clips.get(name)?.dur ?? 1; }
 
-  sample(name: string, t: number, out: Pose, loop = false) {
+  /** Bones in the order a body throws them: hips and legs, the trunk, then shoulders, arms, head and hands. */
+  private chains: Int16Array[] | null = null;
+  chain(n: number): Int16Array {
+    if (!this.chains) { const g: number[][] = [[], [], []]; this.names.forEach((b, i) => g[/^(root|pelvis|thigh|calf|foot|ball)/i.test(b) ? 0 : /^spine/i.test(b) ? 1 : 2].push(i)); this.chains = g.map((a) => Int16Array.from(a)); }
+    return this.chains[n];
+  }
+
+  sample(name: string, t: number, out: Pose, loop = false, only: Int16Array | null = null) {
     const c = this.clips.get(name);
-    if (!c) { this.copy(out, this.rest); return; }
+    if (!c) { if (!only) this.copy(out, this.rest); return; }
     if (loop) { t %= c.dur; if (t < 0) t += c.dur; }
     const f = clamp(t, 0, c.dur) * c.fps, a = Math.min(c.n - 1, Math.floor(f)), b = Math.min(c.n - 1, a + 1), u = f - a;
-    for (let i = 0; i < c.rot.length; i++) {
-      const r = c.rot[i], ia = a * 4, ib = b * 4, o = i * 4;
+    for (let n = 0, m = only ? only.length : c.rot.length; n < m; n++) {
+      const i = only ? only[n] : n, r = c.rot[i], ia = a * 4, ib = b * 4, o = i * 4;
       const x = r[ia] + (r[ib] - r[ia]) * u, y = r[ia + 1] + (r[ib + 1] - r[ia + 1]) * u, z = r[ia + 2] + (r[ib + 2] - r[ia + 2]) * u, w = r[ia + 3] + (r[ib + 3] - r[ia + 3]) * u;
       const l = 1 / Math.sqrt(x * x + y * y + z * z + w * w);
       out.q[o] = x * l; out.q[o + 1] = y * l; out.q[o + 2] = z * l; out.q[o + 3] = w * l;
     }
+    if (only && only !== this.chains?.[0]) return;
     if (c.pos) for (let j = 0; j < 3; j++) out.p[j] = c.pos[a * 3 + j] + (c.pos[b * 3 + j] - c.pos[a * 3 + j]) * u;
     else out.p.set(this.rest.p);
   }
 
-  blend(a: Pose, b: Pose, u: number, out: Pose) {
-    for (let o = 0; o < a.q.length; o += 4) slerp(a.q, o, b.q, o, u, out.q, o);
+  blend(a: Pose, b: Pose, u: number, out: Pose, only: Int16Array | null = null) {
+    if (only) { for (const i of only) slerp(a.q, i * 4, b.q, i * 4, u, out.q, i * 4); if (only !== this.chains?.[0]) return; }
+    else for (let o = 0; o < a.q.length; o += 4) slerp(a.q, o, b.q, o, u, out.q, o);
     for (let j = 0; j < 3; j++) out.p[j] = lerp(a.p[j], b.p[j], u);
   }
 }
@@ -168,6 +177,8 @@ export function strikeTime(t: number, S: number, A: number, R: number, c: number
   return lerp(c + 0.035, end, u * u * (2.1 - 1.1 * u));
 }
 
+/** Frames by which hips, trunk and arms run ahead of the clock. The arms are on it: they are what has to land on time. */
+const LEAD = [2.6, 1.3, 0] as const;
 const KEYS_A: Placement = { y: 0, z: 0, x: 0, spin: 0, flip: 0, roll: 0 };
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -204,6 +215,8 @@ export class PoseRig {
   snap() { this.blendT = 1; this.pending = -1; }
 
   clip(name: string, t: number, loop = false) { this.lib.sample(name, t, this.tgt, loop); this.zero(); }
+  /** A strike thrown from the floor up: `at(lead)` is the clip time a few frames further on. */
+  thrown(name: string, at: (lead: number) => number) { for (let n = 0; n < 3; n++) this.lib.sample(name, at(LEAD[n]), this.tgt, false, this.lib.chain(n)); this.zero(); }
   /** Two loops in step with each other (walk into jog into run). */
   pair(a: string, b: string, u: number, phase: number) {
     this.lib.sample(a, phase * this.lib.dur(a), this.tgt, true);
@@ -214,16 +227,19 @@ export class PoseRig {
 
   /** Key-pose sequence. */
   keys(ks: Key[], f: number) {
-    let i = 0;
-    while (i < ks.length - 1 && ks[i + 1].f <= f) i++;
-    const a = ks[i], b = ks[Math.min(ks.length - 1, i + 1)];
-    const u = a === b ? 0 : ease(b.e ?? 'io', (f - a.f) / Math.max(1, b.f - a.f));
-    if (a.c === b.c) this.lib.sample(a.c, lerp(a.t, b.t, u), this.tgt);
-    else { this.lib.sample(a.c, a.t, this.tmp); this.lib.sample(b.c, b.t, this.tmp2); this.lib.blend(this.tmp, this.tmp2, u, this.tgt); }
+    let a = ks[0], b = a, u = 0;
+    // every joint arriving together is what makes key poses look like a puppet: the hips go first, the hands come last
+    for (let n = 0; n < 3; n++) {
+      const g = f + LEAD[n]; let i = 0; while (i < ks.length - 1 && ks[i + 1].f <= g) i++;
+      a = ks[i]; b = ks[Math.min(ks.length - 1, i + 1)]; const only = this.lib.chain(n);
+      u = a === b ? 0 : ease(b.e ?? 'io', (g - a.f) / Math.max(1, b.f - a.f));
+      if (a.c === b.c) this.lib.sample(a.c, lerp(a.t, b.t, u), this.tgt, false, only);
+      else { this.lib.sample(a.c, a.t, this.tmp, false, only); this.lib.sample(b.c, b.t, this.tmp2, false, only); this.lib.blend(this.tmp, this.tmp2, u, this.tgt, only); }
+    }
     const p = this.place;
     for (const k of Object.keys(KEYS_A) as (keyof Placement)[]) p[k] = lerp(a[k] ?? 0, b[k] ?? 0, u);
     if (a.add) this.add(a.add, a === b ? 1 : 1 - u);
-    if (b.add && a !== b) this.add(b.add, u);
+    if (b.add && a !== b) this.add(b.add, b.e === 'snap' ? u * (1 + 0.45 * Math.sin(Math.PI * u) * u) : u); // a snap carries past the pose and settles back into it
   }
 
   /** Keep one hand closed the way it is in `clip`, whatever the rest of the body does: a fist that never lets go of a weapon. */

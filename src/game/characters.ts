@@ -172,10 +172,37 @@ export const STRIKES: Record<CharId, Record<MoveId, StrikeDef>> = [
     throw: { clip: 'hook', at: 0.29, limb: 'hand_l', lunge: 0.22 },
     air: { clip: 'overhead', at: 0.62, limb: 'hand_r', add: { pelvis: [18, 0, 0] } },
   },
+  { // ECHO: long hooks with the blade, and her feet
+    light1: { clip: 'sword_a', at: 0.5, limb: 'hand_r', lunge: 0.26 },
+    light2: { clip: 'sword_b', at: 0.44, limb: 'hand_r', lunge: 0.28 },
+    light3: { clip: 'kick_side', at: 0.32, limb: 'foot_r', lunge: 0.34 },
+    heavy: { clip: 'sword_c', at: 0.68, limb: 'hand_r', lunge: 0.8, spin: 360 },
+    launcher: { clip: 'kick_front', at: 0.42, limb: 'foot_r', lunge: 0.26, hop: 0.3, add: { spine_01: [-16, 0, 0] } },
+    throw: { clip: 'hook', at: 0.29, limb: 'hand_l', lunge: 0.24 },
+    air: { clip: 'sword_a', at: 0.5, limb: 'hand_r', add: { pelvis: [24, 0, 0] } },
+  },
+  { // MARCUS: straight lines, nothing extra
+    light1: { clip: 'jab_l', at: 0.44, limb: 'hand_l', lunge: 0.24 },
+    light2: { clip: 'cross', at: 0.36, limb: 'hand_r', lunge: 0.28 },
+    light3: { clip: 'hook', at: 0.29, limb: 'hand_r', lunge: 0.3, add: { spine_01: [8, 14, 0] } },
+    heavy: { clip: 'cross', at: 0.36, limb: 'hand_r', lunge: 0.95, add: { spine_01: [14, 8, 0] } },
+    launcher: { clip: 'dual_combo', at: 1.35, limb: 'hand_r', lunge: 0.24, hop: 0.16 },
+    throw: { clip: 'hook', at: 0.29, limb: 'hand_l', lunge: 0.24 },
+    air: { clip: 'kick_side', at: 0.32, limb: 'foot_r', add: { pelvis: [20, 0, 0] } },
+  },
+  { // REFLECT: the left hand is polite, the right one is not his
+    light1: { clip: 'jab_l', at: 0.44, limb: 'hand_l', lunge: 0.22 },
+    light2: { clip: 'hook', at: 0.29, limb: 'hand_r', lunge: 0.28 },
+    light3: { clip: 'kick_round', at: 0.44, limb: 'foot_r', lunge: 0.32, spin: 360 },
+    heavy: { clip: 'overhead', at: 0.62, limb: 'hand_r', lunge: 0.6, hop: 0.24 },
+    launcher: { clip: 'hook', at: 0.34, limb: 'hand_r', lunge: 0.24, hop: 0.2, add: { spine_01: [-14, 10, 0] } },
+    throw: { clip: 'hook', at: 0.29, limb: 'hand_r', lunge: 0.24 },
+    air: { clip: 'overhead', at: 0.62, limb: 'hand_r', add: { pelvis: [18, 0, 0] } },
+  },
 ];
-export const WIN_CLIP: Record<CharId, string> = ['foldarms', 'victory2', 'victory', 'greet', 'foldarms', 'victory2', 'sword_guard', 'foldarms', 'levitate', 'victory2', 'victory', 'foldarms', 'foldarms', 'foldarms', 'sword_guard', 'foldarms', 'foldarms', 'foldarms'];
-export const INTRO_CLIP: Record<CharId, string> = ['shakeoff', 'angry', 'power_up', 'power_burst', 'foldarms', 'awaken', 'sword_idle', 'foldarms', 'power_burst', 'nin_idle', 'awaken', 'power_burst', 'sword_idle', 'shakeoff', 'sword_guard', 'foldarms', 'shakeoff', 'power_up'];
-export const AIR_CLIP: Record<CharId, string> = ['nin_idle', 'jump_air', 'jump_air', 'levitate', 'jump_air', 'nin_idle', 'jump_air', 'jump_air', 'levitate', 'nin_idle', 'jump_air', 'levitate', 'levitate', 'jump_air', 'nin_idle', 'levitate', 'nin_idle', 'jump_air'];
+export const WIN_CLIP: Record<CharId, string> = ['foldarms', 'victory2', 'victory', 'greet', 'foldarms', 'victory2', 'sword_guard', 'foldarms', 'levitate', 'victory2', 'victory', 'foldarms', 'foldarms', 'foldarms', 'sword_guard', 'foldarms', 'foldarms', 'foldarms', 'foldarms', 'foldarms', 'foldarms'];
+export const INTRO_CLIP: Record<CharId, string> = ['shakeoff', 'angry', 'power_up', 'power_burst', 'foldarms', 'awaken', 'sword_idle', 'foldarms', 'power_burst', 'nin_idle', 'awaken', 'power_burst', 'sword_idle', 'shakeoff', 'sword_guard', 'foldarms', 'shakeoff', 'power_up', 'shakeoff', 'foldarms', 'power_up'];
+export const AIR_CLIP: Record<CharId, string> = ['nin_idle', 'jump_air', 'jump_air', 'levitate', 'jump_air', 'nin_idle', 'jump_air', 'jump_air', 'levitate', 'nin_idle', 'jump_air', 'levitate', 'levitate', 'jump_air', 'nin_idle', 'levitate', 'nin_idle', 'jump_air', 'nin_idle', 'jump_air', 'jump_air'];
 const EMOTE_CLIP: Record<EmoteId, string> = { wave: 'greet', taunt: 'shakeoff', sit: 'sit', cheer: 'dance2' };
 const HIT_CLIP: Record<MoveId, string> = { light1: 'hit', light2: 'hit_head', light3: 'knockback', heavy: 'knockback', launcher: 'knockback', throw: 'knockback', air: 'hit_head' };
 /** recoil strength and how much of it whips the head */

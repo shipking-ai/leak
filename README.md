@@ -8,7 +8,7 @@ A 3D fighting game with free roaming on a bright city plaza. Round 6 moved the s
 
 ## Battlegrounds
 
-The main mode is a free-for-all on a rooftop: you against up to seven bots, first to 12 knockouts or most when time runs out. Fighters have a four-hit string, a block with a late perfect block, a dash, a combo escape on a cooldown, four specials and an awakening with a finisher. Props break, red drums and gas bottles explode, and people can be thrown off.
+The main mode is a free-for-all on a rooftop: you against up to seven bots, first to 12 knockouts or most when time runs out. Fighters have a four-hit string, a block with a late perfect block that pays out as Payback, a dash, a combo escape on a cooldown, four specials and an awakening with a finisher. Props break, red drums and gas bottles explode, and people can be thrown off.
 
 It rains on the roof, in the plaza and on the outdoor duel stages: streaks, splashes, puddle ripples, wet surfaces and distant lightning (`src/engine/rain.ts`). The title screen has a switch for it.
 
@@ -39,7 +39,7 @@ Level Nine is two rooftops. Roof 14 has the court, the plant deck and the stairh
 | R | Finisher, next to somebody at a quarter health or less (left trigger on a pad, the Finish button on a phone) |
 | Tab | Lock on |
 
-There are eighteen fighters: ROOK, CABLE, BLASTFORGE, CIPHER, BLOOD KING, VOLTSTRIKE, HALF SWORD, COLDFORGE, EPOCHUS, LAVA EYES, SKULL BASH, SHIP KING, WOCKEE, CASSIAN, SILHOUETTE, THE WIDOW, VEX and GUNNER. BLOOD KING drags people in on a chain (Tithe), raises a row of blood lances (Impale), headbutts them off his horns (Gore), leaps with an axe (Verdict) and finishes with Coronation; a quarter of the damage his specials do comes back to him as health. VOLTSTRIKE whips out a bolt that jumps to two more people (Arc Lash), sends out a slow orb that keeps shocking whoever it touches (Ball Lightning), flashes through someone and claps thunder behind them (Thunderstep), throws them up into a lightning strike (Lightning Rod) and finishes with Skybreaker, a storm he calls down from the air.
+There are twenty-one fighters: ROOK, CABLE, BLASTFORGE, CIPHER, BLOOD KING, VOLTSTRIKE, HALF SWORD, COLDFORGE, EPOCHUS, LAVA EYES, SKULL BASH, SHIP KING, WOCKEE, CASSIAN, SILHOUETTE, THE WIDOW, VEX, GUNNER, ECHO, MARCUS and REFLECT. BLOOD KING drags people in on a chain (Tithe), raises a row of blood lances (Impale), headbutts them off his horns (Gore), leaps with an axe (Verdict) and finishes with Coronation; a quarter of the damage his specials do comes back to him as health. VOLTSTRIKE whips out a bolt that jumps to two more people (Arc Lash), sends out a slow orb that keeps shocking whoever it touches (Ball Lightning), flashes through someone and claps thunder behind them (Thunderstep), throws them up into a lightning strike (Lightning Rod) and finishes with Skybreaker, a storm he calls down from the air.
 
 Awakening swaps all four specials for four new ones with no cooldown waiting on them (`src/bg/awaken.ts`), for 15 seconds or until the big move is spent. HALF SWORD keeps the moves of a stolen power if he is holding one.
 
@@ -62,6 +62,10 @@ LAVA EYES is a jewel thief who fights in every style at once. He burns a line ac
 Everyone also shares two finishers, Return to Sender and Rag Doll, which take turns with their own.
 
 **CASSIAN, SILHOUETTE and THE WIDOW** (`CharId` 13 to 15) come from the owner's second story. CASSIAN keeps his distance: three suppressed shots (Three Quiet Ones), a grenade he insists is an avocado (Avocado), an upside-down wire kick (Strategic Swing), a pistol-whip throw (Mind the Shoes) and Loose Ends. SILHOUETTE cuts through people (Hush), works both swords at once (Twofold), answers an attack from behind (Nothing There), sends her shadow along the floor (Long Shadow) and finishes with Nobody Saw. THE WIDOW throws diamonds (Diamonds), reels people in on thread (Come Here), lets the legs do it (Eight Legs), leaves a briefcase (Payment) and finishes with Four Thousand Degrees. She has to be earned.
+
+**ECHO, MARCUS and REFLECT** (`CharId` 18, 19 and 20) are open to everyone. ECHO hunts with wire: she reels people in (Reel In), pins the ground with stakes (Stakes Out), slips away (No Footprints), hangs them (Hang Time) and finishes with Say It in Seven Languages. MARCUS taught Cassian everything: First Lesson, Hand It Over, Too Sentimental, Ten Years Dead and Final Exam. REFLECT is from the Blastforge story, all chrome and mirrors: Look Closer, Step Through, House of Mirrors, Seven Years and Infinite Loop.
+
+**Payback:** block in the last moment before a blow lands and the next punch within two seconds is Payback instead. It appears beside whoever you blocked, hits through a guard and turns the whole picture to a negative in the fighter's colour. It works on every rooftop map, in the plaza, in endless fights and in One on one.
 
 **VEX and GUNNER** (`CharId` 16 and 17) are from the same story and open to everyone. VEX works in close with two butterfly knives (Butterfly), blows a bubble that bursts (Chew on This), makes people recite the Bible backwards (Bible Backwards), flips away throwing knives (Confession) and finishes with Last Rites. GUNNER carries a rifle he built himself: one heavy shot down a red line (One Round), the other end of it (Stock Options), a shot at the floor that throws him across the roof (Recoil), shells lobbed out of the crate on his back (Special Delivery) and The Big One.
 

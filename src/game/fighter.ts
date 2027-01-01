@@ -15,13 +15,13 @@ import { hangGear } from './gearParts';
 const UP = new THREE.Vector3(0, 1, 0);
 const wrap = (d: number) => { while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
 
-export const CHAR_SCALE: Record<CharId, number> = [0.98, 1.09, 1.14, 1.05, 1.13, 1.04, 1.03, 1.11, 1.2, 1.0, 1.19, 1.24, 1.13, 1.07, 0.99, 1.08, 1.0, 1.2];
+export const CHAR_SCALE: Record<CharId, number> = [0.98, 1.09, 1.14, 1.05, 1.13, 1.04, 1.03, 1.11, 1.2, 1.0, 1.19, 1.24, 1.13, 1.07, 0.99, 1.08, 1.0, 1.2, 1.02, 1.08, 1.05];
 /** Ground speed each locomotion clip covers at rate 1, so feet stay planted. */
 const GAIT = { walk: 0.95, jog: 2.49, run: 3.21 };
-const GLOW: Record<CharId, [number, number, number]> = [[0.75, 0.6, 0.85], [0.6, 0.75, 0.9], [0.85, 0.36, 0.1], [0.3, 0.42, 0.34], [0.7, 0.2, 0.12], [0.35, 0.6, 1.1], [0.85, 0.4, 0.5], [0.5, 0.72, 0.95], [0.8, 0.62, 0.4], [0.95, 0.42, 0.12], [0.8, 0.26, 0.16], [0.28, 0.85, 1], [0.62, 0.36, 1.1], [0.5, 0.56, 0.72], [0.42, 0.4, 0.95], [0.85, 0.3, 0.4], [0.95, 0.3, 0.6], [0.8, 0.45, 0.2]];
+const GLOW: Record<CharId, [number, number, number]> = [[0.75, 0.6, 0.85], [0.6, 0.75, 0.9], [0.85, 0.36, 0.1], [0.3, 0.42, 0.34], [0.7, 0.2, 0.12], [0.35, 0.6, 1.1], [0.85, 0.4, 0.5], [0.5, 0.72, 0.95], [0.8, 0.62, 0.4], [0.95, 0.42, 0.12], [0.8, 0.26, 0.16], [0.28, 0.85, 1], [0.62, 0.36, 1.1], [0.5, 0.56, 0.72], [0.42, 0.4, 0.95], [0.85, 0.3, 0.4], [0.95, 0.3, 0.6], [0.8, 0.45, 0.2], [0.15, 0.85, 0.68], [0.6, 0.12, 0.12], [0.55, 0.28, 1.0]];
 /** How strong a warm colour can be and still count as skin, bone or gold that dye and mirror colours leave alone. */
-const KEEP: Record<CharId, number> = [0.66, 0.66, 0, 0, 1.2, 1.2, 0.66, 1.2, 1.2, 0.72, 0.9, 1.2, 0.9, 0.66, 0.9, 0.9, 0.8, 0.8];
-const MIRROR_HUE: Record<CharId, number> = [2.35, -0.75, -2.55, 1.9, -2.3, 2.2, 2.6, -1.4, 1.2, 2.5, 2.2, 2.6, -1.5, 2.4, -1.6, 1.7, 2.6, 2.2];
+const KEEP: Record<CharId, number> = [0.66, 0.66, 0, 0, 1.2, 1.2, 0.66, 1.2, 1.2, 0.72, 0.9, 1.2, 0.9, 0.66, 0.9, 0.9, 0.8, 0.8, 0.85, 0.8, 0.9];
+const MIRROR_HUE: Record<CharId, number> = [2.35, -0.75, -2.55, 1.9, -2.3, 2.2, 2.6, -1.4, 1.2, 2.5, 2.2, 2.6, -1.5, 2.4, -1.6, 1.7, 2.6, 2.2, 2.4, 2.8, 2.2];
 
 /** How each fighter carries themselves, layered over every relaxed or guarding pose. */
 interface Stance { idle: string; rate: number; bounce: number; bounceHz: number; sink: number; breath: number; breathHz: number; sway: number; add: Add; }
@@ -76,6 +76,15 @@ export const STANCE: Record<CharId, Stance> = [
   // GUNNER: planted, rifle across him, in no hurry
   { idle: 'fight_idle', rate: 0.55, bounce: 0.008, bounceHz: 0.4, sink: 0.03, breath: 3, breathHz: 0.22, sway: 1.6,
     add: { spine_01: [-3, 0, 0], spine_02: [-3, 0, 0], Head: [3, 0, 0], upperarm_r: [16, 0, 10] } },
+  // ECHO: low, listening
+  { idle: 'fight_idle', rate: 0.7, bounce: 0.008, bounceHz: 0.5, sink: 0.07, breath: 1.8, breathHz: 0.22, sway: 1.4,
+    add: { spine_01: [14, 0, 0], spine_02: [6, 0, 0], Head: [-16, 0, 6] } },
+  // MARCUS: stands there
+  { idle: 'fight_idle', rate: 0.5, bounce: 0.004, bounceHz: 0.3, sink: 0.01, breath: 2.4, breathHz: 0.2, sway: 0.8,
+    add: { spine_01: [-3, 0, 0], spine_02: [-2, 0, 0], Head: [6, 0, 0] } },
+  // REFLECT: the right arm hangs heavier than the left
+  { idle: 'fight_idle', rate: 0.8, bounce: 0.014, bounceHz: 0.8, sink: 0.02, breath: 2, breathHz: 0.28, sway: 2,
+    add: { spine_01: [2, 0, -3], spine_02: [0, 6, -2], Head: [0, -6, 4], upperarm_r: [0, 0, -8] } },
 ];
 /** Fighters whose feet never touch the floor. */
 const floats = (c: CharId) => c === 3 || c === 8;
@@ -253,7 +262,7 @@ export class Fighter {
     else if (s.k === 'gait') this.gaitPose(dt, sy, cy);
     else if (s.k === 'strike') {
       this.t += dt * 60; const T = s.S + s.A + s.R, dur = this.lib.dur(s.clip);
-      P.clip(s.clip, strikeTime(this.t, s.S, s.A, s.R, s.at * dur, dur));
+      P.thrown(s.clip, (lead) => strikeTime(this.t + (this.t < s.S + s.A ? lead : lead * 0.4), s.S, s.A, s.R, s.at * dur, dur));
       const o = s.o, w = clamp((this.t - s.S * 0.45) / (s.S * 0.55 + s.A), 0, 1), out = 1 - ease('io', clamp((this.t - s.S - s.A) / s.R, 0, 1)), k = this.t / T;
       const pl = P.place;
       if (o.hop) pl.y = o.hop * Math.sin(Math.PI * clamp((this.t - s.S * 0.35) / (s.S * 0.65 + s.A + s.R * 0.45), 0, 1));
@@ -372,7 +381,7 @@ export class Fighter {
 
 // -------------------------------------------------------------------- loading
 const BASE = import.meta.env.BASE_URL;
-export const CHAR_FILES = ['rook', 'cable', 'blastforge', 'cipher', 'bloodking', 'voltstrike', 'halfsword', 'coldforge', 'epochus', 'lavaeyes', 'skullbash', 'shipking', 'wockee', 'cassian', 'silhouette', 'widow', 'vex', 'gunner'];
+export const CHAR_FILES = ['rook', 'cable', 'blastforge', 'cipher', 'bloodking', 'voltstrike', 'halfsword', 'coldforge', 'epochus', 'lavaeyes', 'skullbash', 'shipking', 'wockee', 'cassian', 'silhouette', 'widow', 'vex', 'gunner', 'echo', 'marcus', 'reflect'];
 
 export class FighterAssets {
   lib!: PoseLib;

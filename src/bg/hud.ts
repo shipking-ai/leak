@@ -111,7 +111,7 @@ export class BattleHud {
       if (e.k === 'item' && e.i.k === 'fury') { const li = document.createElement('li'), f = this.c.get('feed')!; li.innerHTML = '<b>Heavy gloves</b> on the way down'; f.prepend(li); setTimeout(() => li.remove(), 5000); }
       if (e.k === 'hit' && e.a === 0 && e.combo > 1) { const c = this.c.get('combo')!; c.classList.add('on'); this.set('cn', String(e.combo)); this.set('cd', `${Math.round(me.comboDmg)} damage`); c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); this.comboT = 1.5; }
       if (e.k === 'hit' && e.v === 0) this.hurtT = Math.min(1, this.hurtT + 0.25 + e.w * 0.4);
-      if (e.k === 'cast' && e.id === 0 && e.s === SECRET[w.f[0].char]) this.call(e.s.name, 1.6); if (e.k === 'perfect' && e.v === 0) this.call('Perfect block', 0.9); if (e.k === 'guardbreak' && e.v === 0) this.call('Guard broken', 1, 'bad'); if (e.k === 'counter' && e.id === 0) this.call('Countered', 0.9); if (e.k === 'super' && e.id === 0) this.call(kit(me).super.name, 1.3, 'ko');
+      if (e.k === 'cast' && e.id === 0 && e.s === SECRET[w.f[0].char]) this.call(e.s.name, 1.6); if (e.k === 'perfect' && e.v === 0) this.call('Hit them back', 0.8); if (e.k === 'hit' && e.src === 'payback' && e.a === 0) this.call('Payback', 1.2, 'ko'); if (e.k === 'guardbreak' && e.v === 0) this.call('Guard broken', 1, 'bad'); if (e.k === 'counter' && e.id === 0) this.call('Countered', 0.9); if (e.k === 'super' && e.id === 0) this.call(kit(me).super.name, 1.3, 'ko');
       if (e.k === 'over') this.end(w, e.id);
     }
   }

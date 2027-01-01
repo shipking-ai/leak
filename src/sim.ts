@@ -47,12 +47,14 @@ const CIPHER_DIVE_BOUNCE_VY = 8.4;
 const CIPHER_ECHO_DELAY = 20; // echo shard delay in fight ticks
 const CIPHER_ECHO_FACTOR = 0.3; // echo damage = 30% of the landed hit
 const CIPHER_ECHO_MAX = 3; // queued echoes per fighter
-const DASH_INVULN: Record<CharId, number> = [7, 5, 5, 9, 5, 7, 7, 5, 8, 8, 5, 10, 11, 7, 9, 6, 9, 6];
-const DASH_CD: Record<CharId, number> = [18, 24, 40, 16, 24, 17, 18, 26, 18, 16, 26, 14, 12, 19, 15, 22, 15, 25];
-const DASH_DUR: Record<CharId, number> = [14, 16, 24, 12, 16, 13, 14, 16, 13, 13, 16, 13, 13, 14, 12, 15, 12, 17];
-const DASH_MOVE: Record<CharId, number> = [14, 16, 15, 12, 16, 13, 14, 16, 13, 13, 16, 13, 13, 14, 12, 15, 12, 17];
-const DASH_SPEED: Record<CharId, number> = [25, 20, 26, 30, 22, 28, 26, 20, 28, 28, 21, 30, 32, 25, 30, 23, 29, 21];
-const RUN_SPEED: Record<CharId, number> = [6.3, 4.7, 5.2, 6.8, 5.2, 6.5, 6.2, 4.9, 5.9, 6.6, 4.8, 6.8, 7.2, 6.1, 7, 5.5, 6.9, 4.9];
+/** how long a perfect parry stays good for a Payback */
+const PAY_T = 110;
+const DASH_INVULN: Record<CharId, number> = [7, 5, 5, 9, 5, 7, 7, 5, 8, 8, 5, 10, 11, 7, 9, 6, 9, 6, 9, 8, 9];
+const DASH_CD: Record<CharId, number> = [18, 24, 40, 16, 24, 17, 18, 26, 18, 16, 26, 14, 12, 19, 15, 22, 15, 25, 16, 18, 18];
+const DASH_DUR: Record<CharId, number> = [14, 16, 24, 12, 16, 13, 14, 16, 13, 13, 16, 13, 13, 14, 12, 15, 12, 17, 13, 13, 13];
+const DASH_MOVE: Record<CharId, number> = [14, 16, 15, 12, 16, 13, 14, 16, 13, 13, 16, 13, 13, 14, 12, 15, 12, 17, 13, 13, 13];
+const DASH_SPEED: Record<CharId, number> = [25, 20, 26, 30, 22, 28, 26, 20, 28, 28, 21, 30, 32, 25, 30, 23, 29, 21, 28, 27, 27];
+const RUN_SPEED: Record<CharId, number> = [6.3, 4.7, 5.2, 6.8, 5.2, 6.5, 6.2, 4.9, 5.9, 6.6, 4.8, 6.8, 7.2, 6.1, 7, 5.5, 6.9, 4.9, 6.5, 6.2, 6.1];
 
 export function maxHp(char: CharId): number { return char === 3 ? CIPHER_HP : HP_MAX; }
 export function awakenMaxTicks(char: CharId): number { return char === 2 ? FORGE_AWAKEN_TICKS : char === 3 ? CIPHER_AWAKEN_TICKS : AWAKEN_TICKS; }
@@ -72,7 +74,7 @@ export interface FighterState {
   state: FState; stateTicks: number;
   attack: MoveId | null; attackTicks: number; hitDone: boolean; chainQueued: boolean;
   hitMove: MoveId | null; burstKind: 'awaken' | 'breaker' | null;
-  stun: number; parryTicks: number; dashCd: number; invuln: number; awakenTicks: number;
+  stun: number; /** ticks left to cash a perfect parry in */ pay?: number; parryTicks: number; dashCd: number; invuln: number; awakenTicks: number;
   patchX: number | null; patchTicks: number; patchR: number;
   combo: number; comboDmg: number;
   buf: number; bufTicks: number;
@@ -100,7 +102,7 @@ export type SimEvent =
   | { type: 'dive'; attacker: number; x: number; y: number }
   | { type: 'burn'; attacker: number; target: number; x: number; y: number; dmg: number }
   | { type: 'dash'; attacker: number }
-  | { type: 'hit'; attacker: number; target: number; move: MoveId; dmg: number; x: number; y: number; heavy: boolean; combo: number; ko: boolean; awakened: boolean }
+  | { type: 'hit'; attacker: number; target: number; move: MoveId; dmg: number; x: number; y: number; heavy: boolean; combo: number; ko: boolean; awakened: boolean; payback?: boolean }
   | { type: 'block'; attacker: number; target: number; x: number; y: number; heavy: boolean }
   | { type: 'parry'; attacker: number; target: number; x: number; y: number }
   | { type: 'breaker'; attacker: number; target: number; x: number; y: number }
@@ -293,7 +295,7 @@ function tickFighter(st: MatchState, i: number, mask: number, ev: SimEvent[]) {
   if (f.dashCd > 0) f.dashCd--;
   if (f.rewriteCd > 0) f.rewriteCd--;
   if (f.invuln > 0) f.invuln--;
-  if (f.parryTicks > 0) f.parryTicks--;
+  if (f.parryTicks > 0) f.parryTicks--; if (f.pay) f.pay = f.state === 'hit' ? 0 : f.pay - 1;
   if (f.bufTicks > 0) { f.bufTicks--; if (f.bufTicks === 0) f.buf &= ~PRESS_MASK; }
   if (f.patchTicks > 0) { f.patchTicks--; if (f.patchTicks <= 0) { f.patchX = null; f.patchR = 0; } }
   if (f.awakenTicks > 0) {
@@ -713,7 +715,7 @@ function resolveAttack(st: MatchState, i: number, ev: SimEvent[]) {
   if (blocking && t.parryTicks > 0) {
     if (t.char === 3) {
       // CIPHER's perfect parry is NULL POINTER: swap places, no damage, +18 meter.
-      t.parryTicks = 0; t.meter = Math.min(AWAKEN_COST, t.meter + 18);
+      t.parryTicks = 0; t.pay = PAY_T; t.meter = Math.min(AWAKEN_COST, t.meter + 18);
       const attackerX = f.x;
       f.x = t.x; t.x = attackerX;
       f.facing = (t.x >= f.x ? 1 : -1) as 1 | -1;
@@ -725,7 +727,7 @@ function resolveAttack(st: MatchState, i: number, ev: SimEvent[]) {
     }
     // BLASTFORGE's perfect parry is CORE FLARE: more push, more meter, a brief flame ring.
     const coreFlare = t.char === 2;
-    t.parryTicks = 0; t.meter = Math.min(AWAKEN_COST, t.meter + (coreFlare ? 26 : 18));
+    t.parryTicks = 0; t.pay = PAY_T; t.meter = Math.min(AWAKEN_COST, t.meter + (coreFlare ? 26 : 18));
     startHit(f, coreFlare ? 38 : 36, -dir * (coreFlare ? 7.8 : 4.5), 'light3');
     f.x = clamp(f.x - dir * (coreFlare ? 0.55 : 0.35), -ARENA_HALF, ARENA_HALF);
     ev.push({ type: 'parry', attacker: i, target: 1 - i, x: hx, y: hy });
@@ -758,7 +760,8 @@ function resolveAttack(st: MatchState, i: number, ev: SimEvent[]) {
   // CIPHER's three-hit light chain is tuned to total 17 (4 + 5 + 8) even as a true combo,
   // so its own light hits skip the combo damage decay; everything else scales as before.
   const cipherLight = f.char === 3 && !jumpSlam && (mv.id === 'light1' || mv.id === 'light2' || mv.id === 'light3');
-  const dmg = Math.max(2, Math.round(mv.damage * (awakened ? 1.3 : 1) * (cipherLight ? 1 : scaling) * vulnT));
+  const payback = !!f.pay && f.pay > 0; if (payback) f.pay = 0; // a perfect parry pays out on the next clean hit
+  const dmg = Math.max(2, Math.round(mv.damage * (awakened ? 1.3 : 1) * (cipherLight ? 1 : scaling) * vulnT) + (payback ? 9 : 0));
   t.hp = Math.max(0, t.hp - dmg);
   t.combo = comboBefore + 1; t.comboDmg += dmg;
   const stunAdd = awakened ? 3 : 0;
@@ -767,7 +770,8 @@ function resolveAttack(st: MatchState, i: number, ev: SimEvent[]) {
   if (!isAwakened(t)) t.meter = Math.min(AWAKEN_COST, t.meter + dmg * 0.5);
   const pushVx = dir * mv.push * weight;
   const koNow = t.hp <= 0;
-  ev.push({ type: 'hit', attacker: i, target: 1 - i, move: mv.id, dmg, x: hx, y: hy, heavy: mv.heavy, combo: t.combo, ko: koNow, awakened });
+  ev.push({ type: 'hit', attacker: i, target: 1 - i, move: mv.id, dmg, x: hx, y: hy, heavy: mv.heavy, combo: t.combo, ko: koNow, awakened, ...(payback ? { payback } : {}) });
+  if (payback) st.hitstop = 18;
   st.hitstop = Math.max(st.hitstop, mv.heavy ? 13 : mv.id === 'launcher' || mv.id === 'throw' ? 11 : mv.id === 'light3' ? 9 : mv.id === 'air' ? 7 : mv.id === 'light2' ? 5 : 4 + (comboBefore > 0 ? 1 : 0) + (awakened ? 1 : 0));
 
   // SHATTERED CODE: clean light hits queue an echo shard that repeats the hit at 30% damage.
