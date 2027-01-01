@@ -39,8 +39,9 @@ check('players flagged as duelling', bs.players.find((p) => p.id === a.id)?.duel
 // wait through the intro, then A walks in and throws a light until a hit lands on B
 let since = duelSeenB?.seq ?? 0; const seen = {}; let hit = false; let lastSim = duelSeenB?.sim; let maxLead = 0;
 const t0 = Date.now();
-while (Date.now() - t0 < 6000) {
-  const m = lastSim && lastSim.phase === 'fight' && lastSim.f[0].x < 1.9 ? 8 : (lastSim && lastSim.phase === 'fight' ? 2 : 0);
+while (Date.now() - t0 < 12000) {
+  // hold right while A is still far, then press light once A has walked in
+  const m = lastSim && lastSim.phase === 'fight' && lastSim.f[0].x < 1.9 ? 2 : (lastSim && lastSim.phase === 'fight' ? 8 : 0);
   const r = await state(a, { mask: m, since });
   if (r.duel?.events) for (const e of r.duel.events) if (e.n > since) { since = e.n; seen[e.ev.type] = (seen[e.ev.type] ?? 0) + 1; }
   if (r.duel) lastSim = r.duel.sim;

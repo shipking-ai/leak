@@ -60,6 +60,9 @@ await walk(rB, 0, 2.9);
 await rB.send(0, HEAVY, true);
 let rewrote = false;
 for (let i = 0; i < 30 && !rewrote; i++) { await sleep(70); await rB.syncBoth(); if ((rB.seen.rewrite ?? 0) > 0) rewrote = true; }
+// The teleport event fires on tick 11 of the heavy and the strike lands on tick 12 (about 17 ms later),
+// so the snapshot that first carries "rewrite" still shows full HP. Wait for the hit before checking.
+for (let i = 0; i < 20 && rB.st[0].f[1].hp > 87; i++) { await sleep(70); await rB.syncBoth(); }
 await rB.syncBoth();
 const cdH = rB.st[0].f[0].rewriteCd, cdJ = rB.st[1].f[0].rewriteCd;
 check('Rewrite Step fires on the referee and the cooldown shows on both clients', rewrote && cdH > 0 && cdJ > 0 && Math.abs(cdH - cdJ) <= 2 && rB.st[0].f[1].hp <= 87, `cd host=${cdH} join=${cdJ} hp=${rB.st[0].f.map((f) => f.hp)} seen=${JSON.stringify(rB.seen)}`);
