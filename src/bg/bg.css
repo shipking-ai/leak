@@ -50,7 +50,7 @@
 
 /* the power taken from the last person you put down */
 .bg .bg-leak{grid-column:1/-1;order:-1;position:relative;display:flex;align-items:baseline;gap:10px;height:38px;padding:5px 12px;text-align:left;background:rgb(18 15 13/.8);border-left:5px solid var(--lk);overflow:hidden;opacity:.75}.bg .bg-leak[hidden]{display:none}.bg-leak.ready{opacity:1}.bg-leak>i{position:absolute;inset:0;background:var(--lk);opacity:.28;transform-origin:0 50%}.bg-leak>*{position:relative}.bg-leak>i{position:absolute}.bg-leak kbd{font-size:17px;opacity:.8}.bg-leak span{font-size:17px;color:var(--lk);font-weight:700}.bg-leak b{font-size:21px;line-height:1}.bg-leak em{margin-left:auto;font-style:normal;font-size:23px;font-weight:700;font-variant-numeric:tabular-nums}
-.bg-leak[data-c="0"]{--lk:#b48bff}.bg-leak[data-c="1"]{--lk:#8fd3ff}.bg-leak[data-c="2"]{--lk:#ff8a3c}.bg-leak[data-c="3"]{--lk:#4fe3b4}.bg-leak[data-c="4"]{--lk:#ff5a50}.bg-leak[data-c="5"]{--lk:#7fb6ff}.bg-leak[data-c="6"]{--lk:#ff7a9c}.bg-leak[data-c="7"]{--lk:#bfeaff}.bg-leak[data-c="8"]{--lk:#ffd98a}.bg-leak[data-c="9"]{--lk:#ffa14a}.bg-leak[data-c="10"]{--lk:#ff6a4e}
+.bg-leak[data-c="0"]{--lk:#b48bff}.bg-leak[data-c="1"]{--lk:#8fd3ff}.bg-leak[data-c="2"]{--lk:#ff8a3c}.bg-leak[data-c="3"]{--lk:#4fe3b4}.bg-leak[data-c="4"]{--lk:#ff5a50}.bg-leak[data-c="5"]{--lk:#7fb6ff}.bg-leak[data-c="6"]{--lk:#ff7a9c}.bg-leak[data-c="7"]{--lk:#bfeaff}.bg-leak[data-c="8"]{--lk:#ffd98a}.bg-leak[data-c="9"]{--lk:#ffa14a}.bg-leak[data-c="10"]{--lk:#ff6a4e}.bg-leak[data-c="11"]{--lk:#6fe6ff}
 .bg-leak.pop{animation:lkpop .5s cubic-bezier(.2,1.4,.4,1)}@keyframes lkpop{from{transform:scale(1.18);filter:brightness(2.4)}}@media (prefers-reduced-motion:reduce){.bg-leak.pop{animation:none}}
 .bg.is-touch .bg-leak{height:44px;align-items:center}.bg.is-touch .bg-leak kbd,.bg.is-touch .bg-leak span{display:none}
 .bg.is-touch .bg-sk b{font-size:13.5px}
@@ -105,3 +105,17 @@ body:has(.bg-end:not([hidden])) .adm-fab{display:none}
 .bg.street .bg-top,.bg.street .bg-rank,.bg.street .bg-stick,.bg.street .t-jump,.bg.street .bg-tip{display:none}
 .bg.is-touch.stroll .t-dash,.bg.is-touch.street .t-dash{right:calc(104px + env(safe-area-inset-right));bottom:24px;width:62px;height:62px}.bg.is-touch.street .t-block{right:calc(92px + env(safe-area-inset-right));bottom:98px;width:58px;height:58px}
 .bg.is-touch.street .t-dash{right:calc(20px + env(safe-area-inset-right));width:74px;height:74px}
+
+/* cutscenes */
+.bg.is-film > :not(.bg-film):not(.bg-sheet){opacity:0!important;pointer-events:none!important}
+.bg-film{position:absolute;inset:0;pointer-events:none;z-index:6}
+.bg-film>i{position:absolute;left:0;right:0;height:max(7vh,calc((100vh - 100vw / 2.39) / 2));max-height:13vh;background:#000;top:0;animation:bar-t .35s cubic-bezier(.2,.8,.2,1)}
+.bg-film>i+i{top:auto;bottom:0;animation-name:bar-b}
+.bg-film>div{position:absolute;left:max(6vw,env(safe-area-inset-left));bottom:18vh;color:#f5efe2;opacity:0;transform:translateX(-18px);transition:opacity .4s,transform .7s cubic-bezier(.2,.8,.2,1)}
+.bg-film.titled>div{opacity:1;transform:none}
+.bg-film h3{margin:0;font-size:clamp(44px,8.5vw,128px);line-height:.9;font-weight:800}
+.bg-film p{margin:.5em 0 0;font-size:clamp(16px,1.6vw,24px)}
+.bg-film button{position:absolute;right:max(24px,env(safe-area-inset-right));bottom:max(1.6vh,10px);pointer-events:auto;background:none;border:0;color:#f5efe2;font:inherit;font-size:16px;padding:10px 12px;cursor:pointer;opacity:.8}
+.bg-film button:hover{opacity:1;text-decoration:underline}
+@keyframes bar-t{from{transform:translateY(-100%)}}
+@keyframes bar-b{from{transform:translateY(100%)}}

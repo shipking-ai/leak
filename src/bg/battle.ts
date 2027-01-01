@@ -1,4 +1,5 @@
 // The Battlegrounds mode: owns the world, reads the player's controls, runs the camera and feeds the screen.
+import { Cinema, film, firing, landing, SCENES, type View } from './cinema';
 import * as THREE from 'three';
 import { audio } from '../audio';
 import { eyeFov, FirstPerson } from '../game/eye';
@@ -79,7 +80,7 @@ export class Battle {
     const mine = this.world.f[0]; mine.adm = this.power; this.view.me = 0;
     if (o.endless) { const t = this.net.turn; this.epoch = t.e; if (this.score?.c === o.char) { mine.kills = this.score.k; mine.deaths = this.score.d; } this.net.onPeople = (q) => this.hud.note(q); this.net.attach(this.world); const s = this.world.f[0]; s.name = this.net.seat?.name ?? 'You'; }
     if (o.street) { this.acc = 0; this.paused = false; this.locked = -1; this.slow = 0; this.orbit.setLimits(0.3, 9, -0.25, 1.15, true); this.brawl(o, first); this.arena.group.visible = true; HAZE.value.setRGB(...MOODS.plaza[0].haze); return; }
-    this.view.setup(this.world); this.arena.group.visible = true; audio.setRail(o.map === 'freight' ? 1 : 0); { const m = MOODS[o.map][o.mood ?? 0]; this.arena.mood(m.power ?? 1, m.red ?? 0, o.mood ?? 0); HAZE.value.setRGB(...m.haze); DARK.value = 1 - m.lit; } this.acc = 0; this.paused = false; this.locked = -1; this.slow = 0; this.intro = 1; this.tap = {}; this.keys.clear(); this.stick = { x: 0, y: 0 };
+    this.view.setup(this.world); this.arena.group.visible = true; audio.setRail(o.map === 'freight' ? 1 : 0); { const m = MOODS[o.map][o.mood ?? 0]; this.arena.mood(m.power ?? 1, m.red ?? 0, o.mood ?? 0); HAZE.value.setRGB(...m.haze); DARK.value = 1 - m.lit; } this.acc = 0; this.paused = false; this.locked = -1; this.cine.stop(); this.view.act = null; this.hud.film(false); if (o.char === 11) { void this.view.ship; const me = this.world.f[0]; this.roll11('enter', () => { me.y = Math.max(floorAt(me.x, me.z), -5); me.vx = me.vy = me.vz = 0; me.ground = true; me.st = 'free'; me.t = 0; me.inv = 60; this.orbit.yaw = Math.PI / 2 - me.yaw; }); } this.slow = 0; this.intro = 1; this.tap = {}; this.keys.clear(); this.stick = { x: 0, y: 0 };
     this.orbit.setLimits(0.3, 9, -0.25, 1.15, true); const f = this.world.f[0]; this.orbit.reset(Math.PI / 2 - f.yaw, 0.24, 5); this.camPos = o.map === 'station' ? [f.x * 0.7, 5.2, f.z * 0.6] : [f.x * 2.4, 9, f.z * 2.4]; this.camTar = [0, 1.5, 0];
     this.hud.show(this.world, o); audio.play('round_start', { power: 0.9 });
   }
@@ -94,6 +95,7 @@ export class Battle {
 
   // ------------------------------------------------------------------ controls
   private key(e: KeyboardEvent) {
+    if (this.cine.scene && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); this.cine.skip(); return; }
     const c = e.code; if (c === 'Escape' || c === 'KeyP') { this.pause(!this.paused); return; } if (this.paused) return;
     if (/^(Space|Tab|Arrow|Digit)/.test(c)) e.preventDefault(); this.keys.add(c);
     if (c === 'Space') this.tap.jump = true; else if (c === 'KeyJ') this.tap.atk = true; else if (c === 'KeyQ' || c.startsWith('Shift')) this.tap.dash = true; else if (c === 'Digit5' || c === 'KeyE') this.tap.skill = 6; else if (/^Digit[1-4]$/.test(c)) this.tap.skill = Number(c[5]) as Inp['skill']; else if (c === 'KeyG' || c === 'Digit5') this.tap.skill = 5; else if (c === 'Tab' || c === 'KeyT') this.toggleLock(); else if (c === 'KeyV') this.orbit.toggleFirst(); else if (c === 'KeyR') this.tap.skill = 7; else { const a = ACTS.find((q) => q.key === c); if (a) this.act(a.id); }
@@ -124,13 +126,16 @@ export class Battle {
   update(dt: number) {
     const w = this.world; if (!w) return; const p = this.pad(dt), me = w.f[0]; if (this.opts.endless) { const t = this.net.turn; this.hud.status = { left: t.left, people: this.net.people, online: this.net.online }; this.score = { c: me.char, k: me.kills, d: me.deaths }; if (t.e !== this.epoch) { this.epoch = t.e; this.cb.next({ map: t.map, mood: t.mood }); return; } if (this.net.seat && me.name !== this.net.seat.name) me.name = this.net.seat.name; }
     if (this.halted) { audio.music.duck(true); this.view.update(w, 0, 1); return; }
+    if (this.cine.scene) { // the fight waits for the film
+      const A = this.view.act!, S = this.view.set(me, A.y); A.f = this.cine.f; this.tap = {}; this.view.ear.set(...this.camPos); this.cine.step(dt, S, this.filmT += dt); const q = this.cine.scene; if (q) { A.f = this.cine.f; this.view.update(w, dt, 1); this.camera(dt); const T = q.title; this.hud.film(true, T && this.cine.f > T[2] && this.cine.f < T[3] ? T : null, this.cine.f > 24); audio.music.duck(false); audio.setIntensity(0.9); return; } this.view.act = null; this.hud.film(false); this.acc = 0;
+    }
     this.slow = Math.max(0, this.slow - dt); this.intro = Math.max(0, this.intro - dt * 0.75); const rate = w.over ? (w.over < 80 ? 0.3 : 1) : this.slow > 0 ? 0.28 : 1;
     this.acc = Math.min(this.acc + dt * rate, 0.1); this.view.ear.set(me.x, me.y, me.z);
     while (this.acc >= 1 / 60) {
       this.acc -= 1 / 60; const inp: (Inp | null)[] = w.f.map(() => null); inp[0] = this.debug?.[0] ?? (this.intro > 0.25 || this.paused ? idle(this.aim()) : this.read(p)); if (this.debug) for (let i = 1; i < w.f.length; i++) inp[i] = this.debug[i] ?? idle(w.f[i].yaw); else if (w.training) for (let i = 1; i < w.f.length; i++) inp[i] = this.dummy(i);
       w.f[0].adm = this.power; // signing in or out takes effect mid-fight
       const early = this.opts.endless ? this.net.before(w) : []; if (this.opts.endless) this.view.fit(w); this.view.mark(w); const now = stepWorld(w, inp); if (this.opts.endless) this.net.after(w, now); const ev = early.length ? [...early, ...now] : now; this.view.events(w, ev); this.hud.events(w, ev);
-      for (const e of ev) { if (e.k === 'tag' && this.opts.street) { const id = w.f[e.v].who!; this.cb.tag(id); return; } if (e.k === 'ko' && e.a === 0 && !w.over && !(this.opts.endless && this.net.people > 1)) this.slow = 0.32; if (e.k === 'ko' && e.a === 0 && !w.training) { const c = unlocks.ko(); if (c !== null) this.hud.ready(c); } if (e.k === 'ko' && e.a > 0 && w.f[e.a].bot && !w.training && this.opts.boss === undefined) { const c = careers.ko(w.f[e.a].name); if (c !== null) this.hud.earned(w.f[e.a].name, c); } if (e.k === 'over') { this.slow = 0; if (document.pointerLockElement) { this.wasLocked = false; document.exitPointerLock(); } } if (e.k === 'super' && e.id === 0 && !(this.opts.endless && this.net.people > 1)) this.slow = 0.18; if (e.k === 'spawn' && e.id === 0) this.orbit.yaw = Math.PI / 2 - me.yaw; }
+      for (const e of ev) { if (e.k === 'tag' && this.opts.street) { const id = w.f[e.v].who!; this.cb.tag(id); return; } if (e.k === 'ko' && e.a === 0 && !w.over && !(this.opts.endless && this.net.people > 1)) this.slow = 0.32; if (e.k === 'ko' && e.a === 0 && !w.training) { const c = unlocks.ko(); if (c !== null) this.hud.ready(c); } if (e.k === 'ko' && e.a > 0 && w.f[e.a].bot && !w.training && this.opts.boss === undefined) { const c = careers.ko(w.f[e.a].name); if (c !== null) this.hud.earned(w.f[e.a].name, c); } if (e.k === 'over') { this.slow = 0; if (document.pointerLockElement) { this.wasLocked = false; document.exitPointerLock(); } } if (me.char === 11 && (e.k === 'awaken' || e.k === 'super') && e.id === 0 && this.roll11(e.k === 'awaken' ? 'awaken' : 'fleet')) { this.acc = 0; continue; } if (e.k === 'super' && e.id === 0 && !(this.opts.endless && this.net.people > 1)) this.slow = 0.18; if (e.k === 'spawn' && e.id === 0) this.orbit.yaw = Math.PI / 2 - me.yaw; }
       if (this.opts.street) { this.calmer(1 / 60, ev); if (!this.world) return; }
     }
     this.view.update(w, dt * rate, this.acc * 60); this.camera(dt); this.hud.frame(w, dt, this.locked >= 0 ? w.f[this.locked] : null, (x, y, z) => this.project(x, y, z));
@@ -155,14 +160,23 @@ export class Battle {
     o.yaw += clamp(wrapA(Math.atan2(dz, dx) - o.yaw) * k, -cap, cap);
     const low = scene ? 1.38 : t.st === 'down' || t.st === 'rise' ? 0.35 : 1.25, want = clamp(Math.atan2(M.y + 1.6 * (me.adm?.giant ? 1.6 : 1) - (B.y + low), Math.max(0.9, d)), -0.9, 0.8); o.pitch += clamp((want - o.pitch) * k * 0.7, -cap, cap);
   }
+  private cine = new Cinema(); private filmT = 0;
+  /** Play one of SHIP KING's scenes, unless there are real people in the fight who would have to sit and wait for it. */
+  private roll11(n: keyof typeof SCENES, done?: () => void) { const w = this.world!, me = w.f[0]; if (w.f.some((f) => f.net) || this.opts.endless || matchMedia('(prefers-reduced-motion: reduce)').matches) return false; this.view.act = { id: 0, scene: SCENES[n], f: 0, y: Math.max(floorAt(me.x, me.z, n === 'enter' ? undefined : me.y + 0.5), -5) }; this.hud.skip = () => this.cine.skip(); this.cine.play(SCENES[n], done); return true; }
+  /** A shot somebody planned, if there is one for this moment. */
+  private planned(me: BF): View | null {
+    const w = this.world!, wide = innerWidth < innerHeight * 0.92 ? 14 : 0, A = this.view.act; if (this.cine.scene && A) return film(this.cine.scene.cuts, this.cine.f, this.view.set(me, A.y).P, wide); if (me.char === 11 && me.st === 'skill' && me.skill?.id === 'fleet') return landing(me.t, this.view.set(me).P, wide);
+    const S = me.st === 'grab' ? me : me.st === 'held' ? w.f[me.heldBy] : null; return S?.skill?.id === 'fin11' && !w.over ? firing(S.t, this.view.set(S).P, wide) : null;
+  }
   private camera(dt: number) {
     this.eyeK = 0;
+    const plan = this.planned(this.world!.f[0]); if (!this.cine.scene) this.hud.film(!!plan); this.view.lens = plan ? plan.p : null; if (plan) { this.camPos = [...plan.p]; this.camTar = [...plan.t]; this.view1 = [...plan.p]; this.tar1 = [...plan.t]; this.fov = plan.fov; this.roll = plan.roll; GHOST.value = 1; this.view.aim = null; this.hud.first(false, false); return; }
     const w = this.world!, me = w.f[0], b = this.view.bodies[0], o = this.orbit, portrait = innerWidth < innerHeight * 0.92; if (this.locked >= 0) { const t = w.f[this.locked]; if (!alive(t) || Math.hypot(t.x - me.x, t.z - me.z) > 20) this.locked = -1; else o.yaw += wrapA(Math.atan2(t.z - me.z, t.x - me.x) - o.yaw) * (1 - Math.exp(-dt * 7)); }
     this.follow(dt, me);
     // zoomed all the way in: look out of the fighter's own eyes, and step outside for throws, falls and leaps
     const first = o.first, inside = first && !w.over && this.intro <= 0.25 && me.st !== 'spawn' && !(me.st === 'dead' && me.t > 46);
     GHOST.value = inside ? 0 : 1; o.minPitch = first ? -1.15 : -0.25; o.maxPitch = first ? 1.25 : 1.15; if (!first) o.pitch = clamp(o.pitch, -0.25, 1.15);
-    let fx = Math.cos(o.yaw), fz = Math.sin(o.yaw); const cp = Math.cos(o.pitch), sp = Math.sin(o.pitch); let x = b.x, y = Math.max(-5, b.y), z = b.z, dist = (first ? 4.8 : o.dist) + (portrait ? 1.4 : 0) + (me.skill?.leap && me.st === 'skill' ? 2.2 : 0) + (me.ult > 0 && me.slot === 4 && me.st === 'skill' ? 3 : 0), side = portrait ? 0 : 0.55, up = 1.62 * (me.adm?.giant ? 1.6 : 1); if (me.adm?.giant) dist *= 1.45;
+    let fx = Math.cos(o.yaw), fz = Math.sin(o.yaw); const cp = Math.cos(o.pitch), sp = Math.sin(o.pitch); let x = b.x, y = Math.max(-5, b.y), z = b.z, dist = (first ? 4.8 : o.dist) + (me.char === 11 ? 1.5 : 0) + (portrait ? 1.4 : 0) + (me.skill?.leap && me.st === 'skill' ? 2.2 : 0) + (me.ult > 0 && me.slot === 4 && me.st === 'skill' ? 3 : 0), side = portrait ? 0 : 0.55, up = (me.char === 11 ? 1.95 : 1.62) * (me.adm?.giant ? 1.6 : 1); if (me.adm?.giant) dist *= 1.45;
     if (w.over) { const v = this.view.bodies[w.winner] ?? b; x = v.x; y = v.y; z = v.z; const a = w.over * 0.004 + 0.4; fx = Math.cos(a); fz = Math.sin(a); dist = 4.2; side = 0; } else if (me.st === 'dead') { const k = me.lastHit >= 0 ? this.view.bodies[me.lastHit] : null; if (k) { x = k.x; y = k.y; z = k.z; } dist = 7; }
     const run = clamp(Math.hypot(me.vx, me.vz) / 9, 0, 1.6); this.lead = lerp(this.lead, run, 1 - Math.exp(-dt * 4));
     const tx = x - fz * side, tz = z + fx * side, ty = y + up; let d = dist; const map = MAPS[this.opts.map], body = hazardAt(w.tick, w.hazards).body, shut = body ? [...map.solids, body] : map.solids; // pull the camera in front of walls

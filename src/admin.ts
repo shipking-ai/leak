@@ -23,7 +23,7 @@ class Admin {
 
   init(root: HTMLElement, h: Hooks) {
     this.h = h; if (this.local) for (const [k] of POWERS) this.pow[k] = false; const p = store('leak.powers'); if (p) try { const o = JSON.parse(p); for (const [k] of POWERS) if (typeof o[k] === 'boolean') this.pow[k] = o[k]; } catch { /* keep defaults */ }
-    this.every = store('leak.every') !== '0'; unlocks.pass = () => this.ok && this.every;
+    this.every = store('leak.every') !== '0'; unlocks.pass = () => this.ok && this.every; unlocks.owner = () => this.ok && (this.local || this.role === 'owner'); unlocks.key = () => (this.ok && this.role === 'owner' ? this.token : undefined);
     this.fab = document.createElement('button'); this.fab.className = 'adm-fab'; this.fab.textContent = 'Admin'; this.fab.hidden = true; this.fab.addEventListener('click', () => this.toggle()); root.append(this.fab);
     this.el = document.createElement('aside'); this.el.className = 'adm'; this.el.hidden = true; this.el.setAttribute('role', 'dialog'); this.el.setAttribute('aria-label', 'Admin'); root.append(this.el);
     for (const t of ['keydown', 'keyup', 'pointerdown', 'mousedown'] as const) this.el.addEventListener(t, (e) => { if (e instanceof KeyboardEvent && (e.key === 'Escape' || e.code === 'Backquote') && t === 'keydown') this.toggle(false); e.stopPropagation(); });

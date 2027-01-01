@@ -39,7 +39,7 @@ Level Nine is two rooftops. Roof 14 has the court, the plant deck and the stairh
 | R | Finisher, next to somebody at a quarter health or less (left trigger on a pad, the Finish button on a phone) |
 | Tab | Lock on |
 
-There are eleven fighters: ROOK, CABLE, BLASTFORGE, CIPHER, BLOOD KING, VOLTSTRIKE, HALF SWORD, COLDFORGE, EPOCHUS, LAVA EYES and SKULL BASH. BLOOD KING drags people in on a chain (Tithe), raises a row of blood lances (Impale), headbutts them off his horns (Gore), leaps with an axe (Verdict) and finishes with Coronation; a quarter of the damage his specials do comes back to him as health. VOLTSTRIKE whips out a bolt that jumps to two more people (Arc Lash), sends out a slow orb that keeps shocking whoever it touches (Ball Lightning), flashes through someone and claps thunder behind them (Thunderstep), throws them up into a lightning strike (Lightning Rod) and finishes with Skybreaker, a storm he calls down from the air.
+There are twelve fighters: ROOK, CABLE, BLASTFORGE, CIPHER, BLOOD KING, VOLTSTRIKE, HALF SWORD, COLDFORGE, EPOCHUS, LAVA EYES, SKULL BASH and SHIP KING. BLOOD KING drags people in on a chain (Tithe), raises a row of blood lances (Impale), headbutts them off his horns (Gore), leaps with an axe (Verdict) and finishes with Coronation; a quarter of the damage his specials do comes back to him as health. VOLTSTRIKE whips out a bolt that jumps to two more people (Arc Lash), sends out a slow orb that keeps shocking whoever it touches (Ball Lightning), flashes through someone and claps thunder behind them (Thunderstep), throws them up into a lightning strike (Lightning Rod) and finishes with Skybreaker, a storm he calls down from the air.
 
 Awakening swaps all four specials for four new ones with no cooldown waiting on them (`src/bg/awaken.ts`), for 15 seconds or until the big move is spent. HALF SWORD keeps the moves of a stolen power if he is holding one.
 
@@ -52,6 +52,10 @@ LAVA EYES is a jewel thief who fights in every style at once. He burns a line ac
 **Half Sword's stolen powers.** With someone's power in his blade, his cut, thrust and throw become that element's versions (`FORGED` in `src/bg/skills.ts`).
 
 **Bots earn theirs too.** Bots keep a record per name in the browser (`Careers` in `src/unlocks.ts`) and only bring out an earned fighter once their own knockouts cover it.
+
+**SHIP KING** belongs to the owner of the game and nobody else. The server only accepts him from a signed-in account with the `owner` role; for anyone else he shows as "Owner only". He is overpowered on purpose. He has three filmed scenes (`src/bg/cinema.ts`): his entrance, his awakening and Ghost Fleet, all with a code-built ghost ship (`src/bg/ship.ts`). Space, Enter or the Skip button ends a scene. Scenes stop the fight, so they only play when no other person is in it, and never with reduced motion on.
+
+Everyone also shares two finishers, Return to Sender and Rag Doll, which take turns with their own.
 
 **Earned fighters.** BLOOD KING, VOLTSTRIKE, EPOCHUS and SKULL BASH are stronger than the rest on purpose (`might` and `hp` in `src/bg/skills.ts`, plus heavier duel moves) and start locked. BLOOD KING can be challenged after 20 roof knockouts, SKULL BASH after 30 and VOLTSTRIKE after 40 (both only once BLOOD KING is beaten), and EPOCHUS, the strongest of all, after 70 and only once VOLTSTRIKE is beaten. The challenge is one-on-one, first to 3. Admins have everyone from the start; the panel has a switch to play without that. Progress lives in the player's browser (`src/unlocks.ts`), so it does not follow them to another device and the server does not enforce it.
 

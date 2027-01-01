@@ -1963,10 +1963,79 @@ def widow():
     B.obj.name = 'Body'; B.scale = {}; return B
 
 
+def locs(B, c0, pick, n, flow, length, width, hair, cuff, seed=3, steps=13):
+    """Locs: round, rope-like, each rooted on the scalp and resting on the ones below. Some carry a metal cuff."""
+    import random
+    r = random.Random(seed)
+    for k in range(n):
+        z = 1 - 2 * (k + .5) / n; a = 2.39996 * k; d = V3(math.cos(a) * math.sqrt(1 - z * z), math.sin(a) * math.sqrt(1 - z * z), z)
+        if not pick(d): continue
+        q = B.bvh.ray_cast(c0 + d * .4, -d)
+        if not q[0]: continue
+        p = q[0] - d * .003; L = length(d) * r.uniform(.82, 1.15); dr = (d * .9 + flow(p, 0) * .5).normalized(); pts = []; w = width * r.uniform(.85, 1.2); lay = w * (1.1 + 2.6 * r.random()); ph = r.uniform(0, 6)
+        for i in range(steps):
+            u = i / (steps - 1); pts.append(p.copy()); g = flow(p, u) + V3(math.sin(ph + u * 4), math.cos(ph * 1.7 + u * 3), 0) * .12; dr = (dr + g.normalized() * .8).normalized(); p = p + dr * L / (steps - 1); x = B.bvh.find_nearest(p); gap = (p - x[0]).dot(x[1]); need = lay * min(1, u * 4) + .003
+            if gap < need: p = p + x[1] * (need - gap)
+        rigid(B, tube('Loc', smoothpath(pts, 2), lambda q, w=w, ph=ph: w * (1 + .13 * math.sin(q * 46 + ph)) * (1 if q < .9 else 1 - (q - .9) * 4.5), 7), 'Head', hair)
+        if k % 5 == 0: m = int(steps * r.uniform(.5, .8)); rigid(B, tube('Cuff', [pts[m], pts[m].lerp(pts[m + 1], .55)], w * 1.35, 9), 'Head', cuff)
+
+
+def shipking():
+    """The owner's own fighter: an admiral drowned with his fleet and crowned for it. Navy and gold, a torn cape, an anchor in one fist, and the wheel of his ship turning behind his head."""
+    B = Body('dark', dict(arm=.016, fore=.014, torso=.02, leg=.008)); bone, sh, elbow, wrist, waist, ank, neck, hd = marks(B); X, Y, Z = V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1); c0 = hd + V3(0, -.012, .09); eyes_brows(B, '120d0b', ('7ff0ff', 3.2)); B.obj.data.materials.clear(); B.obj.data.materials.append(mat('Skin', 'b39587', 'skin', .44, var=.05, bump=1.25, tex=img(f'{TEX}/T_Superhero_Male_Dark.png', size=2048), nor=img(f'{TEX}/T_Superhero_Male_Normal.png', True, 2048)))
+    sea = ('46e6ff', 2.4); coat = mat('Coat', '070e20', 'cloth', .62, wear='24365f', dirt=.45, fab='cotton_jersey', bump=1.1); line = mat('Lining', '5a0c18', 'cloth', .5, wear='8f2a36'); gold = mat('Gold', 'c8912f', 'metal', .26, 1., wear='ffe7a4', dirt=.9, bump=1.2); dark = mat('OldGold', '7d5a22', 'metal', .42, .95, wear='e4bd6a', dirt=1.); vest = mat('Vest', 'd8d0bd', 'cloth', .6, wear='ffffff', dirt=.6, fab='rough_linen', bump=1.); hose = mat('Breeches', '17171c', 'cloth', .7, wear='4b4b58', fab='rough_linen', bump=1.3); lea = mat('Boot', '15110f', 'leather', .4, wear='6b5240', dirt=.8, fab='brown_leather', bump=1.3)
+    fur = mat('Ermine', 'dcdcdf', 'cloth', .95, var=.35, wear='ffffff', fab='rough_linen', bump=2.); iron = mat('Anchor', '39434c', 'metal', .5, .85, wear='a5b9c4', dirt=1., bump=1.7); sapph = mat('SeaStone', '1ca9c9', 'glow', .15, emit=sea); hair = mat('Hair', '100c0b', 'cloth', .7, var=.3, wear='3a2c26', dirt=.4, bump=1.6)
+    a = shell(B, 'Shirt', lambda c, i: waist - .05 < c.z < neck + .03 and headw(B, i) < .5 and armw(B, i) < .6, .006, 3, hems=8); finish(B, a, vest, .004, .3, .003, trim=(gold, .003)); b = shell(B, 'Breeches', lambda c, i: ank + .1 < c.z < waist + .03 and armw(B, i) < .2, .009, 3, hems=6); finish(B, b, hose, .004, .3, .003)
+    jk = jacket(B, 'CoatBody', coat, gold, waist, neck, wrist, sh, lambda c: .05 + .06 * max(0, (c.z - waist) / .4), .02, .014); lapels(B, [jk], line, waist + .05, neck - .02, .04, .07, .1, False)
+    for nm, a0, a1 in (('CoatL', -56, 88), ('CoatR', 92, 236)): skirt(B, nm, coat, waist + .05, a0, a1, lambda q: ank + .2 + .05 * math.sin(q * 17) + .05 * math.sin(q * 41), .2, clear=.034, folds=18, wave=.03)
+    cape(B, mat('Cape', '0c1226', 'cloth', .72, wear='47e0ff', dirt=.4, fab='rough_linen', bump=1.4), neck - .01, 8, 172, lambda q: ank + .06, tuple(.05 + .09 * ((k * 37 % 11) / 11) for k in range(16)), grow=.24)
+    for k in range(34): q = math.radians(-22 + 224 * k / 33); d = V3(math.cos(q), math.sin(q) * .86, 0); c = V3(0, hd.y + .03, neck + .012) + d * .155; flat(soft(B, shard('Fur', c - d * .045 + Z * .05, c + d * (.085 + .02 * (k % 3)) - Z * (.035 + .025 * (k % 2)), .062, .046, tuple(d), .45), fur) or o)
+    # epaulettes: a gold shell with a fringe of bullion
+    for s in 'lr':
+        sg = 1 if s == 'l' else -1; p = B.bvh.ray_cast(V3(sg * (sh + .0), 0, 3), -Z)[0] + V3(sg * .012, 0, .035); bn = 'upperarm_' + s
+        sharp(rigid(B, blob('Epaulette', p, (.082, .088, .026), 2.4, seg=24, rows=10), bn, gold), 40); rigid(B, tube('EpRim', [p + V3(math.cos(t) * .084, math.sin(t) * .09, -.006) for t in [2 * math.pi * k / 30 for k in range(30)]], .0085, 7, True), bn, dark); flat(rigid(B, blob('EpStone', p + Z * .026, (.018, .018, .012), 1.3, seg=8, rows=6), bn, sapph))
+        for k in range(22): t = math.radians(-100 + 200 * k / 21) + (0 if s == 'l' else math.pi); q = p + V3(math.cos(t) * .086, math.sin(t) * .092, -.012); rigid(B, tube('Fringe', [q, q + V3(math.cos(t) * .006, math.sin(t) * .006, -.03), q + V3(math.cos(t) * .002, math.sin(t) * .002, -.062)], .0052, 5), bn, gold)
+        for j, (t0, r) in enumerate(((.68, .011), (.8, .0085), (.9, .0085))): rigid(B, tube('Cuff', [q * 1 for q in limb_ring(*bone['lowerarm_' + s], t0, .2)], .001, 4, True), 'lowerarm_' + s, gold) if 0 else None
+        a, b = bone['lowerarm_' + s]; d = (b - a).normalized(); u = d.orthogonal().normalized(); v = d.cross(u)
+        for t0, r in ((.66, .068), (.78, .064), (.92, .06)): rigid(B, tube('Cuff', [a.lerp(b, t0) + (u * math.cos(q) + v * math.sin(q)) * r for q in [2 * math.pi * k / 26 for k in range(26)]], .0085, 7, True), 'lowerarm_' + s, gold)
+        boot(B, s, lea, mat('Sole', '0b0908', 'leather', .7), gold, .3, 1.06, 0, gold)
+    # double row of buttons, sash and a belt with the compass on it
+    for sg in (1, -1):
+        for k in range(5):
+            z = waist + .07 + .062 * k; x = sg * (.085 + .012 * k); h = tree_of(B, [jk])[-1].ray_cast(V3(x, -1, z), Y)[0]
+            if h: rigid(B, blob('Button', h + V3(0, -.004, 0), (.0135, .008, .0135), 2., seg=12, rows=8), 'spine_02' if k > 1 else 'spine_01', gold)
+    belt(B, girdle(B, waist + .03, .046, .012, [a for a in [jk]]), .05, .012, lea); f = B.bvh.ray_cast(V3(0, -1, waist + .03), Y)[0] + V3(0, -.062, 0)
+    rigid(B, tube('Compass', [f + V3(math.cos(t) * .046, 0, math.sin(t) * .046) for t in [2 * math.pi * k / 30 for k in range(30)]], .0085, 8, True), 'pelvis', gold); flat(rigid(B, blob('CompassFace', f, (.04, .012, .04), 2., seg=20, rows=8), 'pelvis', dark))
+    for k in range(4): t = math.pi * k / 2; d = V3(math.cos(t), 0, math.sin(t)); flat(rigid(B, shard('Needle', f - Y * .012, f - Y * .012 + d * .038, .011, .007, (0, 1, 0), .2), 'pelvis', sapph))
+    chain(B, [V3(-sh * .8, -.12, neck - .06), V3(-.06, -.2, neck - .19), V3(.07, -.2, neck - .2), V3(sh * .8, -.12, neck - .07)], .017, gold, [jk], .008, 'spine_03')
+    # the crown: a gold band, eight tines shaped like ships' prows, a stone in each
+    cz = hd.z + .145; R = .104
+    for z, r in ((cz - .012, .0085), (cz + .026, .0075)): rigid(B, tube('Band', [V3(math.cos(t) * R, hd.y + .008 + math.sin(t) * R * 1.12, z + .012 * math.sin(t)) for t in [2 * math.pi * k / 40 for k in range(40)]], r, 8, True), 'Head', gold)
+    V = [V3(math.cos(t) * (R - .001), hd.y + .008 + math.sin(t) * (R - .001) * 1.12, cz - .012 + w * .038 + .012 * math.sin(t)) for t in [2 * math.pi * k / 40 for k in range(40)] for w in (0, 1)]; bd = mesh('BandWall', V, [[2 * k, 2 * ((k + 1) % 40), 2 * ((k + 1) % 40) + 1, 2 * k + 1] for k in range(40)]); apply(bd, 'SOLIDIFY', thickness=.006, offset=0); rigid(B, bd, 'Head', dark)
+    for k in range(8):
+        t = 2 * math.pi * k / 8 - math.pi / 2; d = V3(math.cos(t), math.sin(t) * 1.12, 0); b = V3(0, hd.y + .008, cz + .02 + .012 * math.sin(t)) + d * R; tall = (.17 if k == 0 else .12 if k % 2 == 0 else .075); flat(rigid(B, shard('Prow', b - Z * .02, b + Z * tall + d * .03 * (1 + tall * 3), .034, .014, tuple(Z.cross(d)), .22), 'Head', gold)); flat(rigid(B, blob('CrownStone', b + d * .008 - Z * .002, (.011, .011, .014), 1.3, seg=8, rows=6), 'Head', sapph))
+    # the wheel of his ship, standing behind the head
+    W = V3(0, hd.y + .23, hd.z + .1); rw = .27; on = lambda t, r: W + V3(math.cos(t) * r, 0, math.sin(t) * r)
+    for r, w, m in ((rw, .0155, dark), (rw - .03, .007, gold), (.062, .017, gold), (.03, .012, dark)): rigid(B, tube('Wheel', [on(2 * math.pi * k / 48, r) for k in range(48)], w, 9, True), 'spine_03', m)
+    for k in range(8):
+        t = math.pi * k / 4 + math.pi / 8; rigid(B, tube('Spoke', [on(t, .05 + (rw + .11 - .05) * j / 14) for j in range(15)], lambda q: .0085 + .007 * max(0, math.sin(q * 14)) * (1 if q > .1 else .3), 8), 'spine_03', dark); flat(rigid(B, shard('Peg', on(t, rw + .095), on(t, rw + .15 + .03 * (k % 2)), .03, .016, (0, 1, 0), .4), 'spine_03', gold)); flat(rigid(B, blob('WheelStone', on(t, rw) - Y * .016, (.014, .01, .014), 1.3, seg=8, rows=6), 'spine_03', sapph))
+    flat(rigid(B, blob('Hub', W, (.034, .026, .034), 1.5, seg=12, rows=8), 'spine_03', sapph))
+    # the anchor, held by the shank
+    g, U, L, N = held(B, 'r'); P = lambda x, y, z: g + U * x + L * y + N * z; bn = 'hand_r'
+    rigid(B, tube('Shank', [P(0, -.2 + .9 * k / 12, 0) for k in range(13)], lambda q: .017 + .009 * q, 10), bn, iron); rigid(B, tube('Ring', [P(0, -.25 + .05 * math.cos(t), .05 * math.sin(t)) for t in [2 * math.pi * k / 20 for k in range(20)]], .0095, 7, True), bn, gold); rigid(B, tube('Stock', [P(0, -.13, -.17 + .34 * k / 8) for k in range(9)], lambda q: .016 - .006 * abs(q - .5), 9), bn, iron)
+    rigid(B, tube('Arms', [P(0, .7 - .25 * (1 - math.cos(t)), .29 * math.sin(t)) for t in [math.radians(-78 + 156 * k / 20) for k in range(21)]], lambda q: .03 - .018 * abs(2 * q - 1), 10), bn, iron)
+    for sg in (1, -1): e = P(0, .7 - .25 * (1 - math.cos(math.radians(78))), sg * .284); flat(rigid(B, shard('Fluke', e + L * .05, e - L * .13 + N * sg * .035, .1, .022, tuple(U), .35), bn, iron)); flat(rigid(B, shard('FlukeEdge', e + L * .01, e - L * .15 + N * sg * .04, .05, .03, tuple(U), .35), bn, sapph))
+    flat(rigid(B, shard('Crown', P(0, .66, 0), P(0, .86, 0), .1, .05, tuple(N), .3), bn, iron)); flat(rigid(B, blob('AnchorStone', P(0, .68, 0), (.03, .03, .03), 1.3, seg=10, rows=8), bn, sapph))
+    a, b = bone['lowerarm_r']; d = (b - a).normalized(); u = d.orthogonal().normalized(); v = d.cross(u); chain(B, [a.lerp(b, .1 + .5 * k / 40) + (u * math.cos(k * .62) + v * math.sin(k * .62)) * .075 for k in range(41)], .015, iron, [jk], .004, 'lowerarm_r')
+    # locs, pulled back under the crown and down past the shoulders
+    locs(B, c0, lambda d: d.z > -.42 + .1 * d.y and not (d.y < -.34 and d.z < .6) and not (abs(d.x) > .74 and d.y < .05 and d.z < .28), 250, lambda q, w: V3(q.x * .7, 1.2 * (1 - w) + .12, .3 * (1 - w) - 1.8 * w), lambda d: .34 + .08 * max(0, d.y), .0088, hair, gold)
+    B.obj.name = 'Body'; B.scale = dict(hand_r=1.06, hand_l=1.04); return B
+
+
 # ------------------------------------------------------------------ run
 for name in ONLY:
     bpy.ops.wm.read_factory_settings(use_empty=True); D = bpy.data
-    B = {'rook': rook, 'cable': cable, 'forge': forge, 'cipher': cipher, 'king': king, 'volt': volt, 'halfsword': halfsword, 'coldforge': coldforge, 'epochus': epochus, 'lavaeyes': lavaeyes, 'skullbash': skullbash, 'cassian': cassian, 'silhouette': silhouette, 'widow': widow}[name]()
+    B = {'rook': rook, 'cable': cable, 'forge': forge, 'cipher': cipher, 'king': king, 'volt': volt, 'halfsword': halfsword, 'coldforge': coldforge, 'epochus': epochus, 'lavaeyes': lavaeyes, 'skullbash': skullbash, 'cassian': cassian, 'silhouette': silhouette, 'widow': widow, 'shipking': shipking}[name]()
     strip_covered(B)
     count = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons)
     cloth = [o for o in D.objects if o.type == 'MESH' and count(o) > 2500 and o is not B.obj and o.name not in ('Eyes', 'Brows') and not o.name.startswith('Sigil')]; total = sum(count(o) for o in cloth); rest = 34000 / max(1, total)

@@ -1,3 +1,4 @@
+// @ts-nocheck: runs under Node, whose types this project does not install
 // Endless fights, played by several pages at once against the real server code. The clock, the network delay and the
 // database are stand-ins, so a minute of play takes a second. Exits non-zero on failure.
 import { DatabaseSync } from 'node:sqlite';
@@ -34,6 +35,7 @@ async function meet(a: Page, b: Page, gap = 1.3) { for (const p of [a, b]) { con
 // ---- the clock decides the map
 { let twice = 0; const all = new Map<string, number>(); for (let n = 0, was = ''; n < 3000; n++) { const t = turnAt(n * STRETCH + 1); if (t.map === was) twice++; was = t.map; all.set(t.map, (all.get(t.map) ?? 0) + 1); } ok('the map changes on the clock and never repeats', twice === 0 && [...all.values()].every((v) => v === 1000), { twice, all: [...all] }); }
 // ---- what the server lets through
+{ const as = (owner: boolean) => cleanReport({ e: 1, b: [{ k: 'ea', c: 11 }], h: [] }, 'ea', 'Kid', true, owner).b[0].c; ok('only the owner can turn up as SHIP KING', as(true) === 11 && as(false) === 0, [as(true), as(false)]); }
 { const r = cleanReport({ e: 1, b: [{ k: 'ea', c: 2, m: '<b>x', p: [1, NaN, 9e9], h: 1e9 }, { k: 'eb', c: 1 }, { k: 'ea:1', c: 99 }], h: [{ n: 1, from: 'ea', to: 'eb', h: { dmg: 9999, stun: 9999, kb: 999, src: 'm1' } }, { n: 2, from: 'eb', to: 'ea', h: {} }, { n: 3, from: 'ea', to: 'ea:1', h: {} }] }, 'ea', 'Ash', false); ok('a report only speaks for its own fighters, in sane numbers', r.b.length === 1 && r.b[0].m === 'Ash' && r.b[0].p[1] === 0 && r.b[0].p[2] === 200 && r.h.length === 1 && r.h[0].h.dmg === 48 && r.h[0].h.stun === 130, r);
   const many = { ...r, h: Array.from({ length: 20 }, (_, n) => ({ ...r.h[0], n: n + 1 })) }; ok('nobody can hit for more than a real fighter could', pay(many, { n: 0, purse: PURSE.max, ok: [] }, 100, () => 2, false).h.length <= 6); ok('a blow from across the map does not count', pay(r, { n: 0, purse: 99, ok: [] }, 100, () => 80, false).h.length === 0);
   const once = pay(r, { n: 0, purse: 99, ok: [] }, 0, () => 2, false), again = pay(r, once, 0, () => 2, false); ok('a blow that is still being passed on is paid for once', once.h.length === 1 && again.h.length === 1 && again.purse === once.purse); }
@@ -57,7 +59,7 @@ ok('a throw grabs, carries and lets go', held > 15 && me(b).st !== 'held' && me(
 await meet(a, b, 1.5); const k0 = me(a).kills, d0 = me(b).deaths; me(b).hp = 18; await pass(30); a.t = 0; a.play = (_, t) => ({ skill: t === 0 ? 7 : 0, aim: Math.PI / 2 }); await pass(260);
 ok('a finisher finishes somebody far away', a.ev.some((e) => e.k === 'finish') && b.ev.some((e) => e.k === 'finish') && me(b).deaths === d0 + 1, { a: a.ev.some((e) => e.k === 'finish'), b: b.ev.some((e) => e.k === 'finish'), d: me(b).deaths, hp: me(b).hp });
 ok('the knockout counts once on both sides', me(a).kills === k0 + 1 && seen(b, a)!.kills === k0 + 1 && a.ev.filter((e) => e.k === 'ko').length === 1 && b.ev.filter((e) => e.k === 'ko').length === 1, { k: me(a).kills, far: seen(b, a)!.kills, koA: a.ev.filter((e) => e.k === 'ko'), koB: b.ev.filter((e) => e.k === 'ko'), ids: [a.net.seat!.id, b.net.seat!.id] });
-ok('whoever did it takes a power', me(a).leak?.from === 1); await pass(200); ok('and the other one comes back', alive(me(b)) && !!seen(a, b) && alive(seen(a, b)!) && me(b).hp === KITS[1].hp);
+ok('whoever did it takes a power', me(a).leak?.from === 1); await pass(300); ok('and the other one comes back', alive(me(b)) && !!seen(a, b) && alive(seen(a, b)!) && me(b).hp === KITS[1].hp);
 
 // ---- special moves across the network, every open fighter
 for (const c of [0, 1, 2, 3, 6, 7, 9] as CharId[]) { const p = await enter(c); leave(a.c === c && false ? a : p); void p; }
