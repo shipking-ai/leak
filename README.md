@@ -35,7 +35,8 @@ Level Nine is two rooftops. Roof 14 has the court, the plant deck and the stairh
 | Q or Shift | Dash, or escape while being hit |
 | 1 to 4 | Specials |
 | 5 | The power you took from the last person you knocked out |
-| G | Awaken, then the finisher |
+| G | Awaken, then the big awakened move |
+| R | Finisher, next to somebody at a quarter health or less (left trigger on a pad, the Finish button on a phone) |
 | Tab | Lock on |
 
 There are nine fighters: ROOK, CABLE, BLASTFORGE, CIPHER, BLOOD KING, VOLTSTRIKE, HALF SWORD, COLDFORGE and EPOCHUS. BLOOD KING drags people in on a chain (Tithe), raises a row of blood lances (Impale), headbutts them off his horns (Gore), leaps with an axe (Verdict) and finishes with Coronation; a quarter of the damage his specials do comes back to him as health. VOLTSTRIKE whips out a bolt that jumps to two more people (Arc Lash), sends out a slow orb that keeps shocking whoever it touches (Ball Lightning), flashes through someone and claps thunder behind them (Thunderstep), throws them up into a lightning strike (Lightning Rod) and finishes with Skybreaker, a storm he calls down from the air.
@@ -66,6 +67,8 @@ Open the live URL on a laptop or a phone. Click/tap **VS AI**, **ROAM**, **LOCAL
 - `W` `A` `S` `D` or arrow keys walk, `Shift` sprints.
 - Drag with mouse or finger to orbit the free-look third-person camera; mouse wheel or pinch to zoom.
 - **Walk the plaza** opens a 150 m downtown district: a plaza, streets, alleys and twelve blocks of solid buildings. The layout and collision live in `src/game/cityMap.ts`, the 3D scene in `src/game/city.ts`, and `scripts/citytest.ts` checks that nobody can walk through a wall or off the map.
+- Things to do there (rules in `src/plaza.ts`, drawn by `src/game/plazaKit.ts` and `src/plazaHud.ts`, tested by `scripts/plazatest.ts`): football against a walker, first to three; a punch machine scored out of 999; a courier run through twelve gates against the clock and the ghost of your best run; ten drips hidden around the map, three of them on car roofs; and a duel streak where each opponent is harder. Two of them give gear for Customize: headphones and a boombox. Results are kept in the browser.
+- `Space` jumps and low things can be climbed, cars included.
 - Walk into the glowing ring in the plaza, press `F` / `Enter`, or tap **FIGHT NOW** to start a match against the AI.
 - `Esc` or **MENU** returns to the title screen.
 

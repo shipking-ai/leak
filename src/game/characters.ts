@@ -103,6 +103,7 @@ const HIT_FORCE: Record<MoveId, [number, number]> = { light1: [0.55, 0.9], light
 export interface LobbyCtx {
   playerX: number; playerZ: number; playerYaw: number; playerSpeed: number; playerMoving: boolean;
   playerEmote: EmoteId | null; playerEmoteT: number; /** first person: the way the player looks, which can differ from the way they walk */ playerFace: number | null;
+  /** height off the street, and a move being thrown */ playerY?: number; playerAir?: boolean; playerAct?: { n: number; clip: string; t: number; dur: number } | null;
   actors: LobbyActor[]; duelActive: boolean; hiddenId: string | null;
 }
 export interface StageCtx {
@@ -169,8 +170,10 @@ export class FighterStage {
     a.dress(ctx.looks?.[0]); if (b) { b.dress(ctx.looks?.[1]); b.setAlt(b.char === a.char && a.style === b.style); }
     this.lobbyWalkers(lobby, dt);
     if (roam && lobby) {
-      a.at(lobby.playerX, 0, lobby.playerZ, lobby.playerFace ?? lobby.playerYaw);
-      if (lobby.playerEmote) a.loop(EMOTE_CLIP[lobby.playerEmote], 1, 0.25);
+      a.at(lobby.playerX, lobby.playerY ?? 0, lobby.playerZ, lobby.playerFace ?? lobby.playerYaw);
+      if (lobby.playerAct) a.once('act' + lobby.playerAct.n, lobby.playerAct.clip, lobby.playerAct.dur);
+      else if (lobby.playerAir) a.loop('jump_air', 1, 0.12);
+      else if (lobby.playerEmote) a.loop(EMOTE_CLIP[lobby.playerEmote], 1, 0.25);
       else if (lobby.playerSpeed > 0.45) a.gait(Math.sin(lobby.playerYaw) * lobby.playerSpeed, Math.cos(lobby.playerYaw) * lobby.playerSpeed);
       else a.loop('idle', 1, 0.25);
       a.tick(dt); return;
@@ -236,7 +239,7 @@ export class FighterStage {
         w.f.root.add(w.tag.sprite); w.tag.sprite.position.set(0, 2.25, 0); this.scene!.add(w.f.root); this.walkers.set(key, w);
       }
       w.f.dress(ac.look); w.f.visible = true; w.f.at(ac.dx, 0, ac.dz, ac.dyaw); w.tag.set(ac.name, -1, ac.online ? '#ffd58a' : '#f2efe6');
-      if (ac.emote) w.f.loop(EMOTE_CLIP[ac.emote], 1, 0.25);
+      if (ac.act) w.f.once('act' + ac.act.n, ac.act.clip, 0.55); else if (ac.emote) w.f.loop(EMOTE_CLIP[ac.emote], 1, 0.25);
       else if (ac.dmoving) { const s = Math.max(0.85, ac.dspeed); w.f.gait(Math.sin(ac.dyaw) * s, Math.cos(ac.dyaw) * s); } else w.f.loop('idle', 1, 0.3);
       w.f.setShadows(Math.hypot(ac.dx - lobby.playerX, ac.dz - lobby.playerZ) < 6); w.f.tick(dt);
     }

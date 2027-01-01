@@ -198,10 +198,10 @@ export class BattleView {
         if (t > 34 && t < 90) for (let i = 0; i < 3; i++) { const a = Math.random() * 6.28, q = Math.random() * (own ? 0.8 : 1.15); fx.shade(P(1.55 + Math.cos(a) * q, 0.05, Math.sin(a) * q), UP, t > 78 ? 3 : 0.5, own ? 0.5 : 0.75, 1, 1); }
         if (t === 36 || t === 52) fx.wave(P(1.5, 0), 3.4, 0.5, C, 0.8); if (t === 54) { this.snd('awaken', b.x, b.z, 0.9, s); jolt(0.4); fx.crack(P(1.5, 0), 2.2, 9); } if (t > 58 && t < 78 && t % 5 === 0) jolt(0.2);
         if (t === rel) { const q = P(1.6, 0.2); fx.slam(P(1.6, 0), 2.6, 0, 1.1); for (let i = 0; i < 26; i++) fx.shade(q, v(R(0.7), 1, R(0.7)), 4 + Math.random() * 9, 0.7, 1, 1.2); fx.bolt(q, P(1.6, 5), 0.5, 0.18, C); } break;
-      case 1: // headbutt, overhead, through the floor
+      case 1: // headbutt, up by the collar, through the floor
         if (t === 14) { if (!own) fx.parry(V(1.62, 0, -0.35), fwd); fx.sparks(V(1.6), fwd, 26, 7, [2.6, 2.1, 1.1], 0.9); this.snd('hit_medium', b.x, b.z, 1.2, s); jolt(0.55); boom(0.6); }
         if (t > 24 && t < 66) { if (t % 4 === 0) fx.fork(J('hand_r'), J('hand_l'), 0.07, 0.1, 2, C); if (t % 6 === 0) fx.puff(P(R(0.8), 0, R(0.8)), 1, 0.4, 0.8, 0.3); } if (t === 60) this.snd('whoosh_heavy', b.x, b.z, 1.1, s);
-        if (t === rel) { const q = P(1.25, 0); fx.slam(q, 3, 1, 1.3); fx.crater(q, 2.2); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28; fx.fork(P(1.25, 0.1), P(1.25 + Math.cos(a) * 3, 0.1, Math.sin(a) * 3), 0.1, 0.25, 2, C); } this.snd('slam', b.x, b.z, 1.3); jolt(1); boom(1); } break;
+        if (t === rel) { const q = P(1.4, 0); fx.slam(q, 3, 1, 1.3); fx.crater(q, 2.2); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28; fx.fork(P(1.25, 0.1), P(1.25 + Math.cos(a) * 3, 0.1, Math.sin(a) * 3), 0.1, 0.25, 2, C); } this.snd('slam', b.x, b.z, 1.3); jolt(1); boom(1); } break;
       case 2: // one hand holds, the other opens the furnace
         if (t > 26 && t < 76) { const k = (t - 26) / 50; fx.flame(V(0.7 + Math.random() * 0.9, R(0.35), R(0.3)), UP, 1.2, 0.16 + k * 0.2, 1); if (t % 3 === 0) lit(V(1.2), C, 0.5 + k * 1.3, 0.09, 6); if (t % 4 === 0) fx.smoke(V(1.9), 0.4, [0.13, 0.11, 0.1], 0.3, 1.4); }
         if (t === 34 || t === 54) { fx.hit(V(1.2, 0, -0.2), fwd, 2, 0.6); this.snd('hit_medium', b.x, b.z, 1, s); jolt(0.3); } if (t > 66 && t < 84) { const h = J('hand_r'); fx.infall(h, 1.3, 3, C); lit(h, C, 1.2, 0.07, 6); } if (t === 68) this.snd('awaken', b.x, b.z, 0.8, s);

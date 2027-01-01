@@ -94,6 +94,7 @@ export class InputManager {
       stick.addEventListener('pointerup', endStick);
       stick.addEventListener('pointercancel', endStick);
     }
+    touchLayer.querySelector('#tbtn-jump')?.addEventListener('pointerdown', (e) => { e.preventDefault(); this.onGesture?.(); this.pressedKeys.add('Space'); });
     touchLayer.querySelectorAll<HTMLElement>('.tbtn').forEach((btn) => {
       const name = btn.dataset.t ?? '';
       const bit = name === 'light' ? IN_LIGHT : name === 'heavy' ? IN_HEAVY : name === 'dash' ? IN_DASH : name === 'block' ? IN_BLOCK : name === 'awaken' ? IN_AWAKEN : name === 'break' ? IN_BREAK : 0;

@@ -37,6 +37,8 @@ export interface LobbyActor {
   mode: 'walk' | 'idle' | 'look'; emoteCd: number; curious: boolean; cruise: number; vx: number; vz: number;
   // remote interpolation targets
   rx: number; rz: number; ryaw: number;
+  /** somewhere it has been told to be, such as behind the ball */ job?: { x: number; z: number; v: number } | null;
+  /** a move being played once, newest number wins */ act?: { n: number; clip: string; t: number } | null;
 }
 
 export interface LobbyStepOpts {
@@ -228,8 +230,11 @@ export class Lobby {
         a.vx = 0; a.vz = 0; a.speed = 0; a.dspeed = 0; a.dmoving = false;
         continue;
       }
-      a.emoteCd = Math.max(0, a.emoteCd - step);
-      if (a.emote) {
+      a.emoteCd = Math.max(0, a.emoteCd - step); if (a.act && (a.act.t -= step) <= 0) a.act = null;
+      if (a.job) {
+        const jx = a.job.x - a.x, jz = a.job.z - a.z, jd = Math.hypot(jx, jz), v = a.act ? 0 : Math.min(a.job.v, jd * 6), k = 1 - Math.exp(-step * 8); a.emote = null; a.mode = 'idle'; a.wait = 0.5;
+        a.vx += ((jd > 0.02 ? (jx / jd) * v : 0) - a.vx) * k; a.vz += ((jd > 0.02 ? (jz / jd) * v : 0) - a.vz) * k; [a.x, a.z] = slide(a.x + a.vx * step, a.z + a.vz * step); a.speed = Math.hypot(a.vx, a.vz); if (a.speed > 0.5) a.yawT = Math.atan2(a.vx, a.vz);
+      } else if (a.emote) {
         a.emoteT += step;
         a.vx *= Math.exp(-step * 10); a.vz *= Math.exp(-step * 10);
         [a.x, a.z] = slide(a.x + a.vx * step, a.z + a.vz * step);
