@@ -1,6 +1,6 @@
 // Battlegrounds screen furniture: health, specials, standings, kill feed, pause and results. Plain DOM, updated
 // only when a value changes.
-import { unlocks } from '../unlocks';
+import { EARN, unlocks } from '../unlocks';
 import { audio } from '../audio';
 import { icon } from '../icons';
 import { CHAR_NAMES, CharId } from '../game/moves';
@@ -117,12 +117,12 @@ export class BattleHud {
   }
   private boss: CharId | null = null; private before = false;
   /** Somebody can now be challenged. */
-  ready(c: CharId) { const li = document.createElement('li'), f = this.c.get('feed')!; li.className = 'mine'; li.innerHTML = `<b>${CHAR_NAMES[c]}</b> will fight you now. Find him on the title screen.`; f.prepend(li); setTimeout(() => li.remove(), 9000); }
+  ready(c: CharId) { const li = document.createElement('li'), f = this.c.get('feed')!; li.className = 'mine'; li.innerHTML = `<b>${CHAR_NAMES[c]}</b> will fight you now. Find ${EARN[c]?.her ? 'her' : 'him'} on the title screen.`; f.prepend(li); setTimeout(() => li.remove(), 9000); }
   earned(name: string, c: CharId) { const li = document.createElement('li'), f = this.c.get('feed')!; li.innerHTML = `<b>${esc(name)}</b> has earned <b>${CHAR_NAMES[c]}</b>`; f.prepend(li); setTimeout(() => li.remove(), 9000); }
   private end(w: World, id: number) {
     const r = ranking(w), won = id === 0, pos = r.findIndex((f) => f.id === 0) + 1, B = this.boss, mine = B !== null && won && !this.before; if (B !== null && won) unlocks.win(B); this.call(mine ? `${CHAR_NAMES[B!]} is yours` : won ? this.map.won : `${w.f[id].name} ${this.map.takes}`, 3, won ? 'ko' : 'bad');
     // shown from frame(), on the match's own clock: a wall-clock timer could fire too early on a slow phone and never again
-    this.result = () => { this.set('eh', mine ? `${CHAR_NAMES[B!]} is yours` : won ? this.map.won : `${w.f[id].name} ${this.map.takes}`); this.set('ep', B !== null ? (mine ? 'Pick him on the title screen. He works in every mode.' : won ? 'Beaten again.' : 'He is still standing. Go again.') : `You finished ${['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'][pos - 1]} of ${r.length}. Best streak ${w.f[0].best}.`); this.set('et', `<tr><th>Fighter</th><th>KOs</th><th>Falls</th><th>Damage</th></tr>${r.map((f) => `<tr class="${f.id === 0 ? 'me' : ''}"><td><b>${esc(f.name)}</b>${f.name === CHAR_NAMES[f.char] ? '' : ' ' + CHAR_NAMES[f.char]}</td><td>${f.kills}</td><td>${f.deaths}</td><td>${Math.round(f.dmg)}</td></tr>`).join('')}`, true); this.c.get('end')!.hidden = false; };
+    this.result = () => { this.set('eh', mine ? `${CHAR_NAMES[B!]} is yours` : won ? this.map.won : `${w.f[id].name} ${this.map.takes}`); this.set('ep', B !== null ? (mine ? (EARN[B]?.her ? 'Pick her' : 'Pick him') + ' on the title screen. ' + (EARN[B]?.her ? 'She' : 'He') + ' works in every mode.' : won ? 'Beaten again.' : 'He is still standing. Go again.') : `You finished ${['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'][pos - 1]} of ${r.length}. Best streak ${w.f[0].best}.`); this.set('et', `<tr><th>Fighter</th><th>KOs</th><th>Falls</th><th>Damage</th></tr>${r.map((f) => `<tr class="${f.id === 0 ? 'me' : ''}"><td><b>${esc(f.name)}</b>${f.name === CHAR_NAMES[f.char] ? '' : ' ' + CHAR_NAMES[f.char]}</td><td>${f.kills}</td><td>${f.deaths}</td><td>${Math.round(f.dmg)}</td></tr>`).join('')}`, true); this.c.get('end')!.hidden = false; };
   }
   frame(w: World, dt: number, lock: BF | null, project: (x: number, y: number, z: number) => [number, number, boolean]) {
     if (this.result && w.over > 170) { this.result(); this.result = null; if (this.boss === null && !w.training) this.ballot(w); }

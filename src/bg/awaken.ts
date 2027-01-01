@@ -94,6 +94,24 @@ export const AWK: Partial<Record<CharId, Set4>> = {
     { id: 'aw12c', name: 'Blackout', dur: 92, cd: 480, range: 14, armor: [0, 92], hits: [h(10, 0, 14, 3, 30, -11, 0, 0.3, { to: 58, every: 7, radial: true, brk: true }), h(66, 0, 9, 46, 56, 18, 20, 1.7, { to: 71, radial: true, brk: true, otg: true })] },
     { id: 'aw12d', name: 'Half a Moon', dur: 76, cd: 480, range: 18, armor: [0, 60], shots: [{ at: 26, yaw: 0, speed: 24, r: 3.4, life: 60, every: 6, dmg: 14, stun: 36, kb: 9, up: 8, brk: true, kind: 'moon' }, { at: 38, yaw: 0, speed: 28, r: 3.4, life: 60, every: 6, dmg: 14, stun: 36, kb: 12, up: 10, brk: true, kind: 'moon' }] },
   ],
+  13: [ // CASSIAN: the jacket comes off
+    { id: 'aw13a', name: 'Empty the Magazine', dur: 66, cd: 360, range: 14, shots: fan(10, 12, 4, 0.3, { speed: 46, r: 0.6, life: 26, dmg: 4, stun: 26, kb: 2.5, up: 0, brk: true, kind: 'bullet' }) },
+    { id: 'aw13b', name: 'Power Lines', dur: 68, cd: 480, range: 11, blasts: rain(6, 22, 5, 1.8, 8, 'bolt') },
+    { id: 'aw13c', name: 'Seven-Second Window', dur: 54, cd: 420, range: 11, inv: [4, 28], blink: { a: 8, b: 20, how: 'through' }, hits: [h(23, 0, 2.5, 18, 42, 10, 8, 1.3, { to: 27, radial: true, brk: true })] },
+    { id: 'aw13d', name: 'Autopsy', dur: 88, cd: 540, range: 5, go: [[5, 58, 5]], hits: [h(9, 1.1, 1.4, 2.8, 24, 0.6, 0, 0.35, { to: 54, every: 5, brk: true }), h(64, 1.3, 1.8, 13, 40, 18, 7, 1.5, { to: 67, brk: true })] },
+  ],
+  14: [ // SILHOUETTE: more of her than there should be
+    { id: 'aw14a', name: 'Five of Her', dur: 74, cd: 360, range: 6, inv: [6, 44], hits: [h(12, 0, 3.8, 3.2, 26, -0.5, 0, 0.4, { to: 46, every: 6, radial: true, brk: true }), h(54, 0, 4, 12, 38, 15, 7, 1.4, { to: 57, radial: true, brk: true })] },
+    { id: 'aw14b', name: 'Crossing', dur: 54, cd: 360, range: 14, shots: [-0.16, 0.16, 0].map((yaw, i) => ({ at: 14 + i * 8, yaw, speed: 24, r: 1.1, life: 48, dmg: 8, stun: 30, kb: 6, up: 3, brk: true, kind: 'edge' as const })) },
+    { id: 'aw14c', name: 'Behind You', dur: 54, cd: 360, range: 12, inv: [4, 26], blink: { a: 7, b: 20, how: 'under' }, hits: [h(23, 0.4, 2.3, 18, 44, 5, 12, 1.3, { to: 27, brk: true })] },
+    { id: 'aw14d', name: 'Nightfall', dur: 82, cd: 540, range: 8, armor: [0, 62], hits: [h(18, 0, 7.4, 2, 26, -7, 0, 0.3, { to: 50, every: 8, radial: true, brk: true })], blasts: round(9, 60, 1, 3.6, 2.1, 11, 'shadow', { brk: true, up: 11 }) },
+  ],
+  15: [ // THE WIDOW: everybody in the building is in the web
+    { id: 'aw15a', name: 'The Whole Web', dur: 84, cd: 480, range: 9, armor: [0, 66], hits: [h(16, 0, 9, 2.4, 30, -3.5, 0, 0.3, { to: 50, every: 8, radial: true, brk: true }), h(62, 0, 4.4, 17, 42, 15, 10, 1.5, { to: 66, radial: true, brk: true })] },
+    { id: 'aw15b', name: 'Chandelier', dur: 66, cd: 420, range: 12, blasts: rain(7, 20, 4, 1.8, 7, 'ice') },
+    { id: 'aw15c', name: 'Severance', dur: 54, cd: 540, range: 5, armor: [3, 22], go: [[5, 18, 14]], hits: [h(8, 0.9, 1.3, 3, 30, 0, 0, 0.4, { to: 18, grab: true, brk: true })], grab: { dur: 84, rel: 58, dmg: 22, kb: 14, up: 10, tick: [8, 2], leech: 0.5, path: [[0, 0.95, 0.1], [14, 1, 0.8], [50, 1, 0.95], [58, 1.1, 0.5]] } },
+    { id: 'aw15d', name: 'Purge', dur: 74, cd: 540, range: 8, armor: [0, 56], blasts: [...round(6, 22, 1, 2.4, 1.8, 8, 'lava', { brk: true }), ...round(9, 36, 1, 5, 1.9, 10, 'lava', { brk: true, up: 11 })] },
+  ],
 };
 
 /** One more move each that the game never mentions: hold block and press awaken with a full meter. It spends all of it. */
@@ -113,6 +131,9 @@ export const SECRET: Record<CharId, Skill> = {
   10: sx(10, 'Both of Them', 90, 15, { shots: [18, 30, 42].flatMap((at) => [-0.3, 0.3].map((yaw) => ({ at, yaw, speed: 17, r: 1.3, life: 58, boom: 3, dmg: 13, stun: 44, kb: 13, up: 11, brk: true, kind: 'drake' as const }))), blasts: rings(2, 62, 8, 'drake', 9) }),
   11: sx(11, 'Davy Jones', 96, 14, { hits: [h(10, 0, 14, 2, 30, -7, 0, 0.3, { to: 42, every: 8, radial: true, brk: true }), h(50, 0, 8, 34, 56, 18, 22, 1.7, { to: 55, radial: true, brk: true, otg: true })], blasts: rings(4, 51, 7, 'sea', 11, 2.2) }),
   12: sx(12, 'Last Night on Earth', 100, 14, { inv: [0, 70], hits: [h(10, 0, 14, 2, 70, 0, 0, 0.2, { to: 14, radial: true, brk: true }), h(58, 0, 14, 40, 56, 16, 18, 1.7, { to: 63, radial: true, brk: true, otg: true })], shots: Array.from({ length: 8 }, (_, i) => ({ at: 58, yaw: (i / 8) * 6.283, speed: 20, r: 2, life: 50, every: 8, dmg: 9, stun: 34, kb: 9, up: 8, brk: true, kind: 'moon' as const })), blasts: rings(3, 62, 7, 'moon', 11, 2.1) }),
+  13: sx(13, 'The Whole Crew', 104, 14, { hits: [h(84, 0, 6.4, 26, 50, 18, 13, 1.7, { to: 89, radial: true, brk: true, otg: true })], blasts: [...rain(8, 20, 5, 2, 6, 'bullet'), ...rain(2, 64, 6, 2.4, 12, 'bolt')] }),
+  14: sx(14, 'You Were Never Here', 92, 14, { inv: [4, 74], blink: { a: 7, b: 18, how: 'under' }, hits: [h(21, 0, 5.4, 3.4, 30, -1, 0, 0.35, { to: 60, every: 5, radial: true, brk: true, otg: true }), h(70, 0, 6, 28, 50, 16, 12, 1.7, { to: 75, radial: true, brk: true, otg: true })] }),
+  15: sx(15, 'Sixty Seconds', 108, 12, { hits: [h(18, 0, 8.5, 2.4, 30, -5, 0, 0.3, { to: 64, every: 8, radial: true, brk: true }), h(82, 0, 7.6, 30, 52, 20, 14, 1.8, { to: 88, radial: true, brk: true, otg: true })], blasts: rings(3, 78, 6, 'fire', 7) }),
 };
 
 // ---- animation: each template lines its contact frames up with the hits above
@@ -160,6 +181,12 @@ export const KEYS: Record<string, Key[]> = {
   aw12d: [k(0, 'sword_guard', 0.3), k(20, 'sword_guard', 0.8, 'out', { y: -0.22, z: -0.2, add: coil }), k(26, 'sword_c', 0.68, 'snap', { z: 0.4, add: open }), k(33, 'sword_b', 0.2, 'out', { z: 0.2, add: coil }), k(38, 'sword_b', 0.44, 'snap', { z: 0.4, add: open }), k(56, 'sword_b', 0.5, 'lin', { z: 0.4, add: open }), k(76, 'sword_idle', 0.2)],
   sx0: [...vanish(7, 18, 20, 48).slice(0, -1), ...string(24, 46, 4, 'r l hk kr', 'up', 54, 78).slice(2)], sx1: floor(18, 92), sx2: loom(14, 54, 96), sx3: spin(12, 50, 6, 58, 88, 'dk hk kr', 'dk'), sx4: loom(14, 58, 92), sx5: release(14, 86, 66),
   sx6: [k(0, 'sword_guard', 0.3), ...[14, 24, 38].flatMap((f, i) => { const [c, t, w] = P[['sa', 'sb', 'sc'][i]]; return [k(f - 6, c, w, 'out', { add: coil }), k(f, c, t, 'snap', { z: 0.2, add: open }), k(f + 4, c, t + 0.05, 'out', { z: 0.2, add: open })]; }), k(50, 'sword_guard', 0.8, 'out', { y: -0.2, z: -0.2, add: coil }), k(56, 'sword_dash', 0.2, 'snap', { z: 0.5, add: low }), k(66, 'sword_dash', 0.26, 'lin', { z: 0.5, add: low }), k(84, 'sword_idle', 0.2)],
+  aw13a: [k(0, 'fight_idle', 0.2), k(9, 'cross', 0.3, 'out', { add: open }), ...Array.from({ length: 10 }, (_, i) => i).flatMap((i) => [k(12 + i * 4, 'cross', 0.34, 'snap', { z: -0.05, add: back }), k(14 + i * 4, 'cross', 0.37, 'out', { add: open })]), k(66, 'fight_idle', 0.2)],
+  aw13b: release(21, 68), aw13c: vanish(8, 20, 23, 54, 'kr'), aw13d: string(9, 54, 5, 'l r ks hk kr', 'kr', 64, 88),
+  aw14a: spin(12, 48, 3, 54, 74, 'sa dk sb', 'sc'), aw14b: string(14, 30, 8, 'sa dk sc', 'sc', 31, 54), aw14c: vanish(7, 20, 23, 54, 'up'), aw14d: loom(18, 60, 82),
+  aw15a: loom(16, 62, 84), aw15b: release(19, 66), aw15c: grabK(8, 54), 'aw15c+': holdK(58, 84, 'dk'), aw15d: floor(22, 74),
+  sx13: [k(0, 'fight_idle', 0.2), k(12, 'foldarms', 0.4, 'out', {}), k(18, 'jab_l', 0.44, 'snap', { add: back }), k(30, 'foldarms', 0.4, 'io', {}), k(74, 'foldarms', 0.8, 'lin', { add: { Head: [8, 0, 0] } }), k(84, 'block', 0.4, 'snap', { y: -0.16, add: low }), k(104, 'fight_idle', 0.2)],
+  sx14: spin(21, 62, 4, 70, 92, 'sa dk sb', 'sc'), sx15: loom(16, 82, 108),
   sx7: floor(20, 96), sx8: loom(14, 68, 104), sx9: floor(20, 92), sx10: release(18, 90, 64), sx11: loom(14, 50, 96),
   sx12: [k(0, 'sword_idle', 0.2), k(10, 'foldarms', 0.3, 'out', { add: { Head: [-12, 0, 0] } }), k(44, 'foldarms', 0.5, 'lin', { add: { Head: [-16, 0, 0] } }), k(52, 'sword_guard', 0.8, 'io', { y: -0.1, add: coil }), k(58, 'sword_c', 0.68, 'snap', { spin: 720, z: 0.2, add: open }), k(70, 'sword_c', 0.74, 'lin', { spin: 720, z: 0.2, add: open }), k(100, 'sword_idle', 0.2, 'io', { spin: 720 })],
 };
@@ -182,5 +209,9 @@ export const LOOKS: Record<string, Look> = {
   aw11a: { hand: [0, 50], at: [[12, 'hoop', 12]] }, aw11b: { trail: arms, cone: [10, 40, 2.6], at: [[40, 'gust', 7, 2], [40, 'slam', 3.4, 1.4]] }, aw11c: { pull: [8, 62, 12], at: [[66, 'slam', 7], [66, 'hoop', 18]] }, aw11d: { hand: [0, 20], at: [[20, 'slam', 3.4], [34, 'hoop', 11], [50, 'hoop', 17]] },
   aw12a: { trail: ['hand_r'], cone: [10, 50, 6], at: [[54, 'gust', 6, 3]] }, aw12b: { hand: [0, 12], at: [[11, 'hoop', 10]] }, aw12c: { pull: [8, 62, 12], at: [[66, 'slam', 7], [66, 'hoop', 18]] }, aw12d: { hand: [0, 24], trail: ['hand_r'], at: [[26, 'gust', 5, 2], [38, 'gust', 5, 2]] },
   sx0: { trail: arms, at: [[20, 'hoop', 5], [54, 'slam', 4], [54, 'hoop', 11]] }, sx1: { hand: [0, 17], at: [[18, 'slam', 3], [18, 'hoop', 14], [78, 'hoop', 11]] }, sx2: { pull: [8, 50, 7], at: [[54, 'slam', 6], [54, 'hoop', 14]] }, sx3: { trail: arms, at: [[14, 'hoop', 7], [24, 'hoop', 8], [34, 'hoop', 9], [58, 'burst', 5]] }, sx4: { pull: [8, 54, 11], at: [[58, 'slam', 6], [58, 'hoop', 15]] }, sx5: { hand: [0, 13], at: [[14, 'row', 12], [68, 'slam', 4, 4], [68, 'hoop', 13]] }, sx6: { trail: ['hand_r'], at: [[38, 'gust', 4, 2], [56, 'gust', 6, 3]] },
+  aw13a: { at: [[12, 'gust', 1.6, 1]] }, aw13b: { hand: [0, 20], at: [[22, 'hoop', 8]] }, aw13c: { trail: legs, at: [[23, 'gust', 3, 0], [23, 'slam', 2.2]] }, aw13d: { trail: [...arms, ...legs], cone: [9, 56, 1.4], at: [[64, 'gust', 4, 1]] },
+  aw14a: { trail: arms, at: [[10, 'hoop', 6], [54, 'hoop', 9]] }, aw14b: { trail: arms, at: [[14, 'gust', 2, 1], [30, 'gust', 3, 1]] }, aw14c: { trail: arms, at: [[23, 'slam', 2.4, 0.4]] }, aw14d: { pull: [8, 56, 7], at: [[60, 'slam', 4.6], [60, 'hoop', 12]] },
+  aw15a: { pull: [8, 58, 9], at: [[14, 'slam', 5], [62, 'slam', 4], [62, 'hoop', 11]] }, aw15b: { hand: [0, 18], at: [[20, 'hoop', 9]] }, aw15c: { trail: arms }, 'aw15c+': { hand: [0, 54], at: [[58, 'gust', 4, 1]] }, aw15d: { hand: [0, 20], at: [[22, 'slam', 3], [36, 'hoop', 11]] },
+  sx13: { at: [[18, 'hoop', 12], [84, 'slam', 6], [84, 'hoop', 15]] }, sx14: { trail: arms, at: [[20, 'hoop', 11], [70, 'slam', 5], [70, 'hoop', 14]] }, sx15: { pull: [8, 74, 9], at: [[16, 'slam', 7], [82, 'slam', 7], [82, 'hoop', 18]] },
   sx7: { hand: [0, 18], at: [[20, 'slam', 3.4], [20, 'hoop', 20], [70, 'slam', 6], [70, 'hoop', 18]] }, sx8: { pull: [8, 64, 13], at: [[68, 'slam', 6], [68, 'hoop', 18]] }, sx9: { hand: [0, 18], at: [[20, 'slam', 4], [20, 'hoop', 9]] }, sx10: { hand: [0, 17], at: [[18, 'gust', 5, 2], [30, 'gust', 5, 2], [42, 'gust', 6, 2], [62, 'slam', 4]] }, sx11: { pull: [8, 46, 13], at: [[50, 'slam', 7], [50, 'hoop', 20]] }, sx12: { pull: [12, 54, 13], at: [[10, 'hoop', 22], [58, 'slam', 7], [58, 'hoop', 24]] },
 };
