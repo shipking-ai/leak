@@ -18,7 +18,7 @@ const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = v(0, 1), rad
 const DEBRIS: Record<string, [number, number, number]> = { crate: [0.24, 0.15, 0.08], barrel: [0.09, 0.14, 0.2], drum: [0.3, 0.08, 0.05], gas: [0.35, 0.33, 0.3], ac: [0.38, 0.38, 0.36], barrier: [0.3, 0.29, 0.27], bin: [0.16, 0.16, 0.16], generator: [0.3, 0.07, 0.04], utility: [0.22, 0.26, 0.24], bags: [0.03, 0.03, 0.035] };
 const FLIP: Key[] = [{ f: 0, c: 'jump_air', t: 0.4 }, { f: 5, c: 'jump_land', t: 0.3, e: 'out', flip: 40, y: 0.15 }, { f: 21, c: 'jump_land', t: 0.34, e: 'lin', flip: 330, y: 0.15 }, { f: 28, c: 'jump_air', t: 0.6, e: 'out', flip: 360 }];
 
-interface Body { f: Fighter; key: string; tag: NameTag; px: number; py: number; pz: number; x: number; y: number; z: number; tilt: number; rate: number; yaw: number; hitClip: string; serial: number; flips: number; dash: string; bolts: number; /** last move frame whose effects were drawn, and of which move */ drawn: number; drawnOf: number; }
+interface Body { f: Fighter; key: string; /** which occupant of the place this is */ ver: number; tag: NameTag; px: number; py: number; pz: number; x: number; y: number; z: number; tilt: number; rate: number; yaw: number; hitClip: string; serial: number; flips: number; dash: string; bolts: number; /** last move frame whose effects were drawn, and of which move */ drawn: number; drawnOf: number; }
 
 export class BattleView {
   readonly bodies: Body[] = []; private grow = new Set<number>(); private pool = new Map<string, Fighter>(); private balls = new Map<number, THREE.Object3D>(); private group = new THREE.Group();
@@ -49,12 +49,21 @@ export class BattleView {
   constructor(private stage: FighterStage, private fx: VFX, private scene: THREE.Scene, public arena: Arena, private lite: boolean) { scene.add(this.group); }
 
   setup(w: World) {
-    this.clear(); const seen = new Map<number, number>();
-    w.f.forEach((s) => { const n = seen.get(s.char) ?? 0; seen.set(s.char, n + 1); const lite = this.lite || s.id !== this.me, key = `${s.char}|${n}|${lite}`; let f = this.pool.get(key); if (!f) { f = this.stage.assets.make(s.char, n > 0, lite); this.pool.set(key, f); this.scene.add(f.root); } f.setAlt(n > 0); f.dress(s.id === this.me ? unlocks.look(s.char) : null); f.visible = true; f.turn = 22;
-      const tag = new NameTag(); f.root.add(tag.sprite); tag.sprite.position.set(0, 2.3, 0); tag.sprite.visible = s.id !== this.me;
-      this.bodies.push({ f, key, tag, px: s.x, py: s.y, pz: s.z, x: s.x, y: s.y, z: s.z, tilt: 0, rate: 0, yaw: s.yaw, hitClip: 'hit', serial: -1, flips: 0, dash: 'dash', bolts: 0, drawn: -1, drawnOf: -1 }); f.at(s.x, s.y, s.z, s.yaw, true); });
+    this.clear();
+    w.f.forEach((s) => this.body(s));
     for (let i = 0; i < mapNow().props.length; i++) this.arena.prop(i, 1); this.fx.reset(); this.fx.floorAt = (x, z) => Math.max(-40, floorAt(x, z)); this.fx.dust = [0.4, 0.36, 0.32];
   }
+  /** Give somebody a body: one that is not already on screen, made once and kept for next time. */
+  private body(s: BF) {
+    const lite = this.lite || s.id !== this.me, used = new Set(this.bodies.filter((b, i) => b && i !== s.id).map((b) => b.key)); let n = 0; while (used.has(`${s.char}|${n}|${lite}`)) n++; const key = `${s.char}|${n}|${lite}`;
+    let f = this.pool.get(key); if (!f) { f = this.stage.assets.make(s.char, n > 0, lite); this.pool.set(key, f); this.scene.add(f.root); } f.setAlt(n > 0); f.dress(s.id === this.me ? unlocks.look(s.char) : s.look ?? null); f.visible = true; f.turn = 22;
+      const tag = new NameTag(); f.root.add(tag.sprite); tag.sprite.position.set(0, 2.3, 0); tag.sprite.visible = s.id !== this.me;
+      this.bodies[s.id] = { f, key, ver: s.ver ?? 0, tag, px: s.x, py: s.y, pz: s.z, x: s.x, y: s.y, z: s.z, tilt: 0, rate: 0, yaw: s.yaw, hitClip: 'hit', serial: -1, flips: 0, dash: 'dash', bolts: 0, drawn: -1, drawnOf: -1 }; f.at(s.x, s.y, s.z, s.yaw, true);
+  }
+  /** Bodies for whoever has joined since the last tick, or taken somebody's place. */
+  fit(w: World) { for (const s of w.f) { const b = this.bodies[s.id]; if (b && b.ver === (s.ver ?? 0)) continue; if (b) { b.f.visible = false; b.f.blade?.take(null); b.f.root.remove(b.tag.sprite); b.tag.dispose(); } this.body(s); } }
+  /** Have the bodies ready before they are needed, so that the first punch does not stutter. */
+  warm(chars: CharId[], me: CharId) { const n = new Map<number, number>(); [me, ...chars].forEach((c, i) => { const lite = this.lite || i > 0; const k = `${c}|${n.get(c) ?? 0}|${lite}`; n.set(c, (n.get(c) ?? 0) + 1); if (this.pool.has(k)) return; const f = this.stage.assets.make(c, false, lite); f.visible = false; this.pool.set(k, f); this.scene.add(f.root); }); }
   clear() { this.arena.yard?.clear(); for (const m of [this.axes, this.blocks, this.voids, this.heads]) for (const g of m.values()) g.visible = false; for (const b of this.bodies) { b.f.visible = false; b.f.blade?.take(null); b.f.root.remove(b.tag.sprite); b.tag.dispose(); b.f.reachTo = null; b.f.power = 0; } this.bodies.length = 0; for (const o of this.balls.values()) this.group.remove(o); this.balls.clear(); this.fx.floorAt = () => 0; this.fx.dust = [0.42, 0.39, 0.35]; }
   /** Remember where everyone was, before the simulation moves them. */
   mark(w: World) { w.f.forEach((s, i) => { const b = this.bodies[i]; b.px = s.x; b.py = s.y; b.pz = s.z; }); }
@@ -191,7 +200,7 @@ export class BattleView {
   private slept = 0; private rush = 0;
   /** Crane, fans and supplies, plus the dust and light that belong to them. */
   private site(w: World, dt: number, alpha: number) {
-    const fx = this.fx, y = this.arena.yard, now = performance.now() / 1000; y.update(w, now, alpha); this.arena.hazard(w, now, alpha, null); if (dt <= 0) return; this.slept += dt; if (this.slept < 0.05) return; this.slept = 0; this.arena.hazard(w, now, alpha, fx);
+    const fx = this.fx, y = this.arena.yard, now = performance.now() / 1000; y?.update(w, now, alpha); this.arena.hazard(w, now, alpha, null); if (dt <= 0) return; this.slept += dt; if (this.slept < 0.05) return; this.slept = 0; this.arena.hazard(w, now, alpha, fx);
     for (const q of mapNow().pads) if (Math.hypot(q.x - this.ear.x, q.z - this.ear.z) < 20) fx.add(K.Smoke, { x: q.x + (Math.random() - 0.5) * 1.1, y: q.y + 0.15, z: q.z + (Math.random() - 0.5) * 1.1 }, { x: 0, y: 5 + Math.random() * 3, z: 0 }, 0.55, 0.12, 0.5, [0.75, 0.72, 0.66], 0.13);
     for (const i of w.items) { const c = i.k === 'heal' ? [0.4, 1.6, 0.7] : i.k === 'fury' ? [2.4, 0.5, 0.25] : [2.4, 1.4, 0.35]; if (i.t === DROP || i.t === DROP + 1 || i.t === DROP + 2) { fx.puff(v(i.x, i.y, i.z), 8, 0.5, 2, 0.3); this.snd('land', i.x, i.z, 0.8); } if (Math.random() < 0.6) fx.add(K.Spark, { x: i.x + (Math.random() - 0.5) * 0.8, y: i.y + 0.1 + Math.random() * 0.4, z: i.z + (Math.random() - 0.5) * 0.8 }, { x: 0, y: 1.6, z: 0 }, 0.7, 0.05, 0.02, c, 1); }
     const H = hazardAt(w.tick, w.hazards); if (H.kind !== 'crane') { const d = H.x - this.ear.x; if (H.live && d < 30 && d > -62 && ++this.rush % (H.kind === 'train' ? 5 : 9) === 1) this.snd('whoosh_heavy', H.kind === 'train' ? Math.max(H.x, this.ear.x - 2) : H.x, 0, H.kind === 'train' ? 0.9 : 1.2); }

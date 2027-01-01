@@ -1055,3 +1055,9 @@ kbd {
 .cz-words button.cz-locked { text-decoration: line-through; opacity: .6; }
 @media (max-width: 900px), (max-height: 560px) { .sq-list { top: calc(54px + var(--sat)); right: calc(10px + var(--sar)); width: 214px; font-size: 14px; } .sq-list:not([open]) { width: auto; } .sq-list summary { font-size: 15px; padding: 7px 10px; } .sq-score { font-size: 26px; } .sq-tag b { font-size: 15px; } .sq-tag span { font-size: 12.5px; } }
 @media (prefers-reduced-motion: reduce) { .sq-big.in b { animation: none; } }
+.mm-more .mm-end i{font-style:normal;color:#ff7a5c;margin-left:.3em}.mm-more .mm-end i[hidden]{display:none}
+@media (max-height:600px) and (min-width:700px){.mm{padding-top:18px}.mm-logo{font-size:96px}.mm-go{padding-top:8px;padding-bottom:8px;margin-top:0}.mm-opts,.mm-more{margin-top:8px}}
+/* the square: room for the moves along the bottom */
+.roam-btns{bottom:calc(104px + var(--sab))}.roam-hint{bottom:calc(162px + var(--sab))}.roam-hud:not(.hidden)~.toast{bottom:calc(196px + var(--sab))}
+.touch-layer.roam .roam-emote-btn{right:auto;left:calc(102px + var(--sal));bottom:calc(168px + var(--sab));width:46px;height:46px}
+.touch-layer.roam.brawl .roam-fight,.touch-layer.roam.brawl .roam-emote-btn{display:none}

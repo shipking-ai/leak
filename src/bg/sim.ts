@@ -30,8 +30,14 @@ export interface BF {
   pad: number; fury: number;
   /** ticks left inside a block of ice */
   ice: number;
-  ai: { goal: number; tgt: number; strafe: number; react: number; plan: number; wait: number };
+  ai: { goal: number; tgt: number; strafe: number; react: number; plan: number; wait: number; wx?: number; wz?: number };
+  /** minding their own business: stays out of it until somebody hits them */ peace?: boolean;
+  /** somebody else's fighter, run on their own machine: here it only acts out what that machine reports. `who` names it, `pred` is how long a hit thrown from here is played out before the next report is believed */
+  net?: boolean; who?: string; pred?: number; look?: string | null;
+  /** an empty place, kept because ids are positions in the list */ gone?: boolean; /** goes up when a different fighter takes the place */ ver?: number;
 }
+/** A blow on its way to the machine that runs the body it landed on. */
+export interface NetHit { from: string; to: string; dx: number; dz: number; h: HitSpec; /** the move it came from, for throws and finishers */ sid?: string; fin?: boolean; }
 export interface Ball { id: number; own: number; x: number; y: number; z: number; vx: number; vz: number; t: number; d: Shot; hit: Set<number>; }
 export interface PropS extends PropDef { id: number; y: number; hp: number; dead: number; }
 export type ItemKind = 'heal' | 'charge' | 'fury';
@@ -45,14 +51,15 @@ export type Ev =
   | { k: 'break'; p: PropS; dx: number; dz: number } | { k: 'boom'; x: number; y: number; z: number; r: number; fire: boolean } | { k: 'blast'; x: number; y: number; z: number; b: Blast; id: number }
   | { k: 'shot'; b: Ball } | { k: 'shotend'; b: Ball } | { k: 'arc'; x0: number; y0: number; z0: number; x: number; y: number; z: number } | { k: 'evade'; id: number } | { k: 'awaken'; id: number } | { k: 'super'; id: number } | { k: 'blink'; id: number; x0: number; y0: number; z0: number; how: string } | { k: 'counter'; id: number; a: number }
   | { k: 'freeze'; v: number } | { k: 'thaw'; v: number; hit: boolean } | { k: 'drink'; id: number; a: number; s: Skill }
-  | { k: 'grab'; a: number; v: number } | { k: 'finish'; a: number; v: number; s: Skill } | { k: 'release'; a: number; v: number } | { k: 'ko'; a: number; v: number; ring: boolean; x: number; y: number; z: number; streak: number } | { k: 'spawn'; id: number } | { k: 'leak'; a: number; v: number; s: Skill; from: CharId } | { k: 'over'; id: number };
+  | { k: 'tag'; a: number; v: number } | { k: 'grab'; a: number; v: number } | { k: 'finish'; a: number; v: number; s: Skill } | { k: 'release'; a: number; v: number } | { k: 'ko'; a: number; v: number; ring: boolean; x: number; y: number; z: number; streak: number } | { k: 'spawn'; id: number } | { k: 'leak'; a: number; v: number; s: Skill; from: CharId } | { k: 'over'; id: number };
 
 export interface World { f: BF[]; balls: Ball[]; blasts: { t: number; x: number; y: number; z: number; own: number; b: Blast }[]; props: PropS[]; tick: number; left: number; goal: number; over: number; winner: number; rng: number; ev: Ev[]; nid: number; training: boolean;
   /** standing collision, health of each parapet stretch, supplies on the roof, and whether the crane runs */
   live: Solid[]; walls: number[]; items: Item[]; nextItem: number; hazards: boolean; craneHit: Map<number, number>;
   /** admin: low gravity, and meteors still to fall */
   moon?: boolean; storm?: number;
-  map: MapId; }
+  map: MapId;
+  /** playing with other people: blows for their fighters collect here, and nothing ends the fight */ out?: NetHit[]; endless?: boolean; }
 
 const DT = 1 / 60, G = 30, R = 0.42, H = 1.8;
 export const EVADE_CD = 1500, AWAKEN_T = 900;
@@ -64,14 +71,20 @@ export const kit = (f: BF) => KITS[f.char];
 export function createWorld(roster: { char: CharId; name: string; bot: boolean; level?: number; meter?: number }[], seed: number, o: { minutes?: number; goal?: number; training?: boolean; hazards?: boolean; map?: MapId } = {}): World {
   useMap(o.map ?? 'roof'); const { props: PROPS, solids: SOLIDS, spawns: SPAWNS } = MAP; live = SOLIDS;
   const w: World = { map: MAP.id, f: [], balls: [], blasts: [], props: PROPS.map((d, id) => ({ ...d, id, y: d.y ?? 0, hp: PROP[d.k].hp, dead: 0 })), tick: 0, left: Math.round((o.minutes ?? 5) * 3600), goal: o.goal ?? 12, over: 0, winner: -1, rng: seed | 0, ev: [], nid: 1, training: !!o.training, live: [...SOLIDS], walls: SOLIDS.filter((s) => s.wall !== undefined).map(() => (MAP.tow ? 3 : 2)), items: [], nextItem: 420, hazards: o.hazards ?? !o.training, craneHit: new Map() }; live = w.live;
-  roster.forEach((r, id) => {
-    const s = SPAWNS[id % SPAWNS.length];
-    w.f.push({ id, char: r.char, name: r.name, bot: r.bot, level: r.level ?? 1, x: s[0], y: floorAt(s[0], s[1]), z: s[1], vx: 0, vy: 0, vz: 0, yaw: homeYaw(s[0], s[1]), ground: true, st: 'free', t: 0, dur: 0, fz: 0, hp: KITS[r.char].hp, meter: r.meter ?? 0, ult: 0, superUsed: false, guard: 40, guardLock: 0, m1: 0, m1T: 0, m1Cd: 0, fin: 'kick', buf: 0, bufT: 0,
-      skill: null, slot: 0, hitSet: new Map(), grabId: -1, heldBy: -1, gap: 1, finB: 0, spared: -1, leapTo: null, cds: [0, 0, 0, 0], leak: null, last: 0, dashCd: 0, rushCd: 0, evade: 0, dashDir: [0, 1], rush: false, inv: 60, airJ: 0, sprint: 0, combo: 0, comboT: 0, comboDmg: 0, juggle: 0, lastHit: -1, lastHitT: 0, calm: 0, kills: 0, deaths: 0, streak: 0, dmg: 0, best: 0, hx: 0, hz: 0, hw: 0, spin: 0, bounced: false, serial: 0, tgt: -1, pad: 0, fury: 0, ice: 0,
-      ai: { goal: 0, tgt: -1, strafe: 1, react: 0, plan: 0, wait: 0 } });
-  });
+  roster.forEach((r, id) => recruit(w, r, SPAWNS[id % SPAWNS.length]));
   return w;
 }
+export interface Recruit { char: CharId; name: string; bot: boolean; level?: number; meter?: number }
+/** Somebody joins: into an empty place if there is one, otherwise at the end of the list. */
+export function recruit(w: World, r: Recruit, s: [number, number]): BF {
+  const free = w.f.findIndex((f) => f.gone), id = free >= 0 ? free : w.f.length, ver = free >= 0 ? (w.f[free].ver ?? 0) + 1 : 0;
+  const f: BF = { id, ver, char: r.char, name: r.name, bot: r.bot, level: r.level ?? 1, x: s[0], y: floorAt(s[0], s[1]), z: s[1], vx: 0, vy: 0, vz: 0, yaw: homeYaw(s[0], s[1]), ground: true, st: 'free', t: 0, dur: 0, fz: 0, hp: KITS[r.char].hp, meter: r.meter ?? 0, ult: 0, superUsed: false, guard: 40, guardLock: 0, m1: 0, m1T: 0, m1Cd: 0, fin: 'kick', buf: 0, bufT: 0,
+      skill: null, slot: 0, hitSet: new Map(), grabId: -1, heldBy: -1, gap: 1, finB: 0, spared: -1, leapTo: null, cds: [0, 0, 0, 0], leak: null, last: 0, dashCd: 0, rushCd: 0, evade: 0, dashDir: [0, 1], rush: false, inv: 60, airJ: 0, sprint: 0, combo: 0, comboT: 0, comboDmg: 0, juggle: 0, lastHit: -1, lastHitT: 0, calm: 0, kills: 0, deaths: 0, streak: 0, dmg: 0, best: 0, hx: 0, hz: 0, hw: 0, spin: 0, bounced: false, serial: 0, tgt: -1, pad: 0, fury: 0, ice: 0,
+      ai: { goal: 0, tgt: -1, strafe: 1, react: 0, plan: 0, wait: 0 } };
+  w.f[id] = f; return f;
+}
+/** Somebody leaves. Anyone they were holding is let go. */
+export function dismiss(f: BF) { f.gone = true; f.st = 'dead'; f.hp = 0; f.grabId = -1; f.who = undefined; f.serial++; }
 
 // ------------------------------------------------------------------ level collision
 /** Collision of the world being stepped; stretches of parapet drop out of it as they break. */
@@ -118,7 +131,7 @@ export const alive = (f: BF) => f.st !== 'dead' && f.st !== 'spawn';
 /** Best enemy to aim at: close, and in front of where the player is pushing or looking. */
 export function pick(w: World, f: BF, dir: number, range: number, cone = 1.25): BF | null {
   let best: BF | null = null, bs = 1e9;
-  for (const o of w.f) { if (o === f || !alive(o)) continue; const dx = o.x - f.x, dz = o.z - f.z, d = Math.hypot(dx, dz); if (d > range || Math.abs(o.y - f.y) > 4.5) continue; const a = Math.abs(wrapA(Math.atan2(dx, dz) - dir)); if (a > cone && d > 1.7) continue; const s = d + a * 2.4 + (o.st === 'down' ? 1.5 : 0) + (o.id === f.lastHit ? -0.6 : 0); if (s < bs) { bs = s; best = o; } }
+  for (const o of w.f) { if (o === f || !alive(o) || (o.peace && f.bot)) continue; const dx = o.x - f.x, dz = o.z - f.z, d = Math.hypot(dx, dz); if (d > range || Math.abs(o.y - f.y) > 4.5) continue; const a = Math.abs(wrapA(Math.atan2(dx, dz) - dir)); if (a > cone && d > 1.7) continue; const s = d + a * 2.4 + (o.st === 'down' ? 1.5 : 0) + (o.id === f.lastHit ? -0.6 : 0); if (s < bs) { bs = s; best = o; } }
   return best;
 }
 const aimDir = (f: BF, i: Inp) => (Math.hypot(i.mx, i.mz) > 0.3 ? Math.atan2(i.mx, i.mz) : i.aim);
@@ -131,7 +144,7 @@ export function finishable(w: World, f: BF, dir = f.yaw): BF | null {
   return best;
 }
 function startFinish(w: World, f: BF, v: BF) {
-  const s = FINISH[f.char]; face(f, v.x, v.z); f.gap = Math.hypot(v.x - f.x, v.z - f.z); f.skill = s; f.slot = 6; f.hitSet.clear(); f.leapTo = null; f.tgt = v.id; f.vx = f.vz = 0; f.grabId = v.id; f.fz = v.fz = 0; set(f, 'grab', s.grab!.dur); f.inv = s.grab!.dur + 12;
+  const s = FINISH[f.char]; if (v.net) { v.pred = s.grab!.dur + 20; w.out?.push({ from: f.who ?? '', to: v.who ?? '', dx: 0, dz: 0, h: { dmg: 0, stun: 0, kb: 0, up: 0, w: 1, src: s.id }, sid: s.id, fin: true }); } face(f, v.x, v.z); f.gap = Math.hypot(v.x - f.x, v.z - f.z); f.skill = s; f.slot = 6; f.hitSet.clear(); f.leapTo = null; f.tgt = v.id; f.vx = f.vz = 0; f.grabId = v.id; f.fz = v.fz = 0; set(f, 'grab', s.grab!.dur); f.inv = s.grab!.dur + 12;
   hurt(v); v.ice = 0; v.heldBy = f.id; set(v, 'held'); w.ev.push({ k: 'finish', a: f.id, v: v.id, s });
 }
 function startSkill(w: World, f: BF, s: Skill, slot: number, i: Inp) {
@@ -145,38 +158,43 @@ function startM1(w: World, f: BF, i: Inp) {
   f.hitSet.clear(); set(f, 'm1', d.S + d.A + d.R); w.ev.push({ k: 'swing', id: f.id, i: n });
 }
 
-export interface HitSpec { dmg: number; stun: number; kb: number; up: number; w: number; brk?: boolean; otg?: boolean; pull?: boolean; grab?: boolean; src: string; slam?: boolean; ice?: boolean; leech?: number; }
+export interface HitSpec { dmg: number; stun: number; kb: number; up: number; w: number; brk?: boolean; otg?: boolean; pull?: boolean; grab?: boolean; src: string; slam?: boolean; ice?: boolean; leech?: number; /** it has come from another machine, already worked out */ net?: boolean; }
 /** Half Sword carries half a sword. A taken power, or his own awakening, is the other half: longer reach, heavier cuts. */
 export const whole = (f: BF) => f.char === 6 && (!!f.leak || f.ult > 0 || (f.st === 'skill' && f.skill?.id === 'whole'));
 const REACH = 0.45;
 /** One attack meeting one body. Returns true when it connected (guarded or not). */
 export function strike(w: World, a: BF | null, v: BF, dx: number, dz: number, h: HitSpec, px?: number, pz?: number): boolean {
+  if (a?.net && !h.net) return false; // only the machine that runs them says what they hit
+  if (v.net && (!a || h.net || (!w.out && !v.peace))) { if (a && !a.bot) w.ev.push({ k: 'tag', a: a.id, v: v.id }); return false; }
   if (v.hp <= 0) return false; // already knocked out: a body in the air is not worth a second knockout
   if (!alive(v) || v.inv > 0 || (a && a === v) || (v.st === 'down' && !h.otg) || (v.st === 'held' && v.heldBy !== a?.id)) return false;
   if (h.grab && (v.st === 'fly' || v.st === 'down' || v.y - floorAt(v.x, v.z, v.y) > 0.9)) return false;
   if (v.adm?.god) { if (a) w.ev.push({ k: 'block', a: a.id, v: v.id, x: v.x - dx * 0.3, y: v.y + 1.15, z: v.z - dz * 0.3, dx, dz, w: h.w }); return true; }
   if (a?.adm?.power) h = { ...h, dmg: h.dmg * 5, kb: h.kb * 1.5, up: h.up * 1.2, brk: true, w: Math.min(1.5, h.w + 0.3) };
+  if (v.peace && a) { if (v.net) { w.ev.push({ k: 'tag', a: a.id, v: v.id }); return false; } v.peace = false; v.ai.tgt = a.id; v.ai.goal = 300; }
+  if (v.net && a) { const d = worth(a, v, h, a.comboT > 0 ? a.combo + 1 : 1); w.out!.push({ from: a.who ?? '', to: v.who ?? '', dx, dz, h: { ...h, dmg: Math.round(d * 10) / 10 }, sid: a.skill?.id }); v.pred = h.grab ? (a.skill?.grab?.dur ?? 40) + 20 : 26; }
   const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const x = px ?? v.x - dx * 0.32, z = pz ?? v.z - dz * 0.32, y = v.y + 1.15;
-  if (v.st === 'skill' && v.skill?.counter && a && v.t >= v.skill.counter[0] && v.t <= v.skill.counter[1] && !h.src.startsWith('boom')) { // Still Water
+  if (!v.net && v.st === 'skill' && v.skill?.counter && a && v.t >= v.skill.counter[0] && v.t <= v.skill.counter[1] && !h.src.startsWith('boom')) { // Still Water
     const then = v.skill.then ?? RIPOSTE;
     if (v.skill.drink) { // Half Sword stands his ground and keeps whatever he was hit with
       const s = a.st === 'skill' && a.slot < 4 && a.skill ? a.skill : a.leak?.s ?? kit(a).skills[a.last], near = Math.hypot(a.x - v.x, a.z - v.z) < 3.6; if (a.char !== v.char) { v.leak = { s, from: a.st === 'skill' && a.slot < 4 ? a.char : a.leak?.from ?? a.char, cd: 0 }; w.ev.push({ k: 'leak', a: v.id, v: a.id, s, from: v.leak.from }); }
-      w.ev.push({ k: 'drink', id: v.id, a: a.id, s }); v.meter = Math.min(100, v.meter + 12); v.hp = Math.min(kit(v).hp, v.hp + 5); if (near) { a.fz = 10; hurt(a); set(a, 'stun', 36); a.vx = a.vz = 0; } face(v, a.x, a.z); v.skill = then; v.hitSet.clear(); v.tgt = a.id; v.inv = 16; set(v, 'skill', then.dur); return true;
+      w.ev.push({ k: 'drink', id: v.id, a: a.id, s }); v.meter = Math.min(100, v.meter + 12); v.hp = Math.min(kit(v).hp, v.hp + 5); if (near) { a.fz = 10; hurt(a); set(a, 'stun', 36); a.vx = a.vz = 0; stagger(w, v, a, 36); } face(v, a.x, a.z); v.skill = then; v.hitSet.clear(); v.tgt = a.id; v.inv = 16; set(v, 'skill', then.dur); return true;
     }
     const x0 = v.x, y0 = v.y, z0 = v.z; w.ev.push({ k: 'counter', id: v.id, a: a.id }); v.x = a.x - Math.sin(a.yaw) * 1.25; v.z = a.z - Math.cos(a.yaw) * 1.25; v.y = a.y; collide(v, R); face(v, a.x, a.z); w.ev.push({ k: 'blink', id: v.id, x0, y0, z0, how: 'counter' });
-    a.fz = 10; hurt(a); set(a, 'stun', 34); a.vx = a.vz = 0; v.skill = then; v.hitSet.clear(); v.tgt = a.id; v.inv = 18; set(v, 'skill', then.dur); return true;
+    a.fz = 10; hurt(a); set(a, 'stun', 34); a.vx = a.vz = 0; stagger(w, v, a, 34); v.skill = then; v.hitSet.clear(); v.tgt = a.id; v.inv = 18; set(v, 'skill', then.dur); return true;
   }
   if (v.st === 'block' && Math.sin(v.yaw) * -dx + Math.cos(v.yaw) * -dz > -0.15) {
-    if (v.t < 9 && a) { w.ev.push({ k: 'perfect', a: a.id, v: v.id }); if (a.st !== 'skill' || !a.skill?.armor) { hurt(a); set(a, 'stun', 46); a.hx = -dx; a.hz = -dz; a.hw = 0.6; } a.fz = v.fz = 9; v.guard = Math.min(40, v.guard + 12); v.meter = Math.min(100, v.meter + 8); v.inv = 10; return true; }
+    if (v.t < 9 && a && !v.net) { w.ev.push({ k: 'perfect', a: a.id, v: v.id }); if (a.st !== 'skill' || !a.skill?.armor) { hurt(a); set(a, 'stun', 46); a.hx = -dx; a.hz = -dz; a.hw = 0.6; stagger(w, v, a, 46); } a.fz = v.fz = 9; v.guard = Math.min(40, v.guard + 12); v.meter = Math.min(100, v.meter + 8); v.inv = 10; return true; }
     if (!h.brk) { v.guard -= h.dmg * 1.15; v.vx = dx * 2.4; v.vz = dz * 2.4; if (v.guard > 0) { w.ev.push({ k: 'block', a: a?.id ?? -1, v: v.id, x, y, z, dx, dz, w: h.w }); return true; } }
     v.guard = 0; v.guardLock = 240; w.ev.push({ k: 'guardbreak', v: v.id }); h = { ...h, dmg: h.dmg * 0.6, stun: Math.max(h.stun, 48) };
   }
   // damage
   if (a) { a.combo = a.comboT > 0 ? a.combo + 1 : 1; a.comboDmg = a.combo === 1 ? 0 : a.comboDmg; a.comboT = 100; }
-  let scale = Math.max(0.4, 1 - 0.055 * ((a?.combo ?? 1) - 1)), dmg = h.dmg * (a ? kit(a).might ?? 1 : 1) * (a && whole(a) ? 1.2 : 1) * scale * (a && a.ult > 0 ? 1.2 : 1) * (a && a.fury > 0 ? 1.35 : 1) * (v.st === 'fly' ? 0.8 : 1);
+  let dmg = h.net ? h.dmg : worth(a, v, h, a?.combo ?? 1);
   // auto-fight never just knocks somebody out if it could finish them: the last blow leaves them swaying, once per life
   if (a?.adm?.auto && !h.src.startsWith('fin') && v.hp - dmg <= kit(v).hp * FIN_AT) h = { ...h, kb: Math.min(h.kb, 4), up: Math.min(h.up, 3) };
   if (a?.adm?.auto && dmg >= v.hp && v.spared !== v.deaths && !h.src.startsWith('fin') && v.st !== 'held' && Math.hypot(a.x - v.x, a.z - v.z) < 12) { v.spared = v.deaths; dmg = Math.max(0, v.hp - 1); h = { ...h, kb: Math.min(h.kb, 2), up: 0, stun: 90 }; }
+  if (v.net && dmg >= v.hp) dmg = Math.max(0, v.hp - 1); // whether that was the last of them is for their machine to say
   v.hp -= dmg; v.calm = 0; const back = a ? Math.max(h.leech ?? 0, h.src !== 'm1' ? kit(a).leech ?? 0 : 0) : 0; if (a && back && a.hp > 0) a.hp = Math.min(kit(a).hp, a.hp + dmg * back); v.meter = Math.min(100, v.meter + dmg * 0.55);
   if (a) { a.dmg += dmg; a.comboDmg += dmg; if (a.ult <= 0) a.meter = Math.min(100, a.meter + dmg * 0.95); v.lastHit = a.id; v.lastHitT = 600; }
   w.ev.push({ k: 'hit', a: a?.id ?? -1, v: v.id, x, y, z, dx, dz, up: h.up, w: h.w, dmg, combo: a?.combo ?? 1, src: h.src });
@@ -185,7 +203,7 @@ export function strike(w: World, a: BF | null, v: BF, dx: number, dz: number, h:
   v.hx = dx; v.hz = dz; v.hw = h.w; v.spin = (rnd(w) - 0.5) * 2;
   if (v.hp <= 0) { v.hp = 0; hurt(v); v.vx = dx * Math.max(9, h.kb); v.vz = dz * Math.max(9, h.kb); v.vy = Math.max(6.5, h.up); set(v, 'fly'); v.bounced = false; ko(w, v, a, false); return true; }
   const armored = v.st === 'skill' && v.skill?.armor && v.t >= v.skill.armor[0] && v.t <= v.skill.armor[1]; if (armored || v.st === 'awaken') return true;
-  if (h.grab && a) { hurt(v); v.heldBy = a.id; a.grabId = v.id; set(v, 'held'); set(a, 'grab', a.skill!.grab!.dur); a.inv = Math.max(a.inv, 6); w.ev.push({ k: 'grab', a: a.id, v: v.id }); return true; }
+  if (h.grab && a) { if (!a.skill?.grab) return true; hurt(v); v.heldBy = a.id; a.grabId = v.id; set(v, 'held'); if (a.st !== 'grab') set(a, 'grab', a.skill.grab.dur); a.inv = Math.max(a.inv, 6); w.ev.push({ k: 'grab', a: a.id, v: v.id }); return true; }
   const wt = kit(v).weight; hurt(v);
   if (h.ice && !iced && v.y - floorAt(v.x, v.z, v.y) < 0.8) { v.ice = h.stun; v.vx = v.vz = 0; set(v, 'stun', h.stun); w.ev.push({ k: 'freeze', v: v.id }); return true; }
   if (h.slam) { v.vx = dx * 2; v.vz = dz * 2; v.vy = -17; set(v, 'fly'); v.bounced = false; }
@@ -194,20 +212,33 @@ export function strike(w: World, a: BF | null, v: BF, dx: number, dz: number, h:
   else { v.vx = dx * h.kb; v.vz = dz * h.kb; set(v, 'stun', h.stun); }
   return true;
 }
+/** What a blow is worth after the combo, the awakening, the gloves and the rest. */
+const worth = (a: BF | null, v: BF, h: HitSpec, combo: number) => h.dmg * (a ? kit(a).might ?? 1 : 1) * (a && whole(a) ? 1.2 : 1) * Math.max(0.4, 1 - 0.055 * (combo - 1)) * (a && a.ult > 0 ? 1.2 : 1) * (a && a.fury > 0 ? 1.35 : 1) * (v.st === 'fly' ? 0.8 : 1);
+/** Somebody on another machine has run into a guard or a counter, and has to be told. */
+function stagger(w: World, v: BF, a: BF, stun: number) { if (!a.net) return; a.pred = 26; w.out?.push({ from: v.who ?? '', to: a.who ?? '', dx: a.x - v.x, dz: a.z - v.z, h: { dmg: 0, stun, kb: 1, up: 0, w: 0.5, src: 'parry' } }); }
+/** A blow that has arrived from another machine for one of ours. */
+export function receive(w: World, a: BF, v: BF, n: NetHit, s: Skill | null) {
+  if (!alive(v) || v.net || v.hp <= 0) return;
+  if (n.fin) { if (v.inv > 0 || v.adm?.god || v.st === 'held' || v.hp > kit(v).hp * FIN_AT + 6) return; startFinish(w, a, v); return; }
+  if (s?.grab && (n.h.grab || a.st === 'grab')) a.skill = s;
+  strike(w, a, v, n.dx, n.dz, { ...n.h, net: true });
+}
+/** Report a knockout that happened on another machine. */
+export function fell(w: World, v: BF, a: BF | null, ring: boolean) { v.hp = 0; v.lastHitT = 0; ko(w, v, a, ring); }
 /** Whatever this body was doing stops now; anyone it was holding is dropped. */
 function hurt(v: BF) { v.skill = null; v.m1T = 0; v.m1 = 0; v.leapTo = null; v.sprint = 0; }
 function ko(w: World, v: BF, a: BF | null, ring: boolean) {
   a ??= v.lastHitT > 0 && v.lastHit >= 0 ? w.f[v.lastHit] : null; if (a === v) a = null;
-  if (w.over) return;
+  if (w.over) return; if (v.bot && w.map === 'plaza') v.peace = true;
   v.deaths++; v.streak = 0; v.ult = 0; if (a) { a.kills++; a.streak++; a.best = Math.max(a.best, a.streak); a.meter = Math.min(100, a.meter + 14); if (a.hp > 0) a.hp = Math.min(kit(a).hp, a.hp + 18); }
   w.ev.push({ k: 'ko', a: a?.id ?? -1, v: v.id, ring, x: v.x, y: v.y, z: v.z, streak: a?.streak ?? 0 });
   // The leak: whatever they were carrying, or else the last power they used, pours into whoever put them down.
   const got = v.leak && a && v.leak.from !== a.char ? v.leak : v.char !== a?.char ? { s: kit(v).skills[v.last], from: v.char, cd: 0 } : null; v.leak = null;
   if (a && a.hp > 0 && got) { a.leak = { ...got, cd: 0 }; w.ev.push({ k: 'leak', a: a.id, v: v.id, s: got.s, from: got.from }); }
-  if (!w.training && a && a.kills >= w.goal) finish(w, a.id);
+  if (!w.training && !w.endless && a && a.kills >= w.goal) finish(w, a.id);
 }
 function finish(w: World, id: number) { w.over = 1; w.winner = id; w.ev.push({ k: 'over', id }); }
-export const ranking = (w: World) => [...w.f].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || b.dmg - a.dmg);
+export const ranking = (w: World) => w.f.filter((f) => !f.gone).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || b.dmg - a.dmg);
 
 function breakProp(w: World, p: PropS, dmg: number, dx: number, dz: number, own: BF | null) {
   if (p.dead > 0) return false; p.hp -= dmg; if (p.hp > 0) return false; p.dead = 1800; w.ev.push({ k: 'break', p, dx, dz });
@@ -247,6 +278,7 @@ function volume(w: World, f: BF, h: HitDef, src: string) {
 
 // ------------------------------------------------------------------ one body, one tick
 function stepFighter(w: World, f: BF, i: Inp) {
+  if (f.gone) return;
   const K = kit(f), fast = f.ult > 0 ? 2 : 1, A = f.adm, g1 = w.moon ? G * 0.3 : G;
   if (A?.nocd) { f.cds = [0, 0, 0, 0]; if (f.leak) f.leak.cd = 0; f.dashCd = f.rushCd = f.evade = f.m1Cd = 0; f.meter = 100; f.superUsed = false; if (f.ult > 0) f.ult = Math.max(f.ult, 60); }
   if (A?.god && alive(f)) { f.hp = K.hp; f.guard = 40; if (f.y < (MAP.tow ? BALLAST + 0.2 : -8)) { [f.x, f.z] = MAP.hubs[0]; f.y = MAP.drop; f.vx = f.vz = 0; f.vy = -9; hurt(f); set(f, 'spawn'); } }
@@ -261,7 +293,7 @@ function stepFighter(w: World, f: BF, i: Inp) {
   if (i.skill === 7) f.finB = 34; else if (f.finB > 0) f.finB--;
   if (i.atk) { f.buf = 1; f.bufT = 12; } else if (f.bufT > 0 && --f.bufT === 0) f.buf = 0;
 
-  if (f.st === 'dead') { if (++f.t > (w.training ? 70 : 170) && !w.over) respawn(w, f); return; }
+  if (f.st === 'dead') { if (++f.t > (w.training ? 70 : 170) && !w.over && !f.net) respawn(w, f); return; }
   if (f.st === 'spawn') { f.t++; f.vy -= 34 * DT; f.y += f.vy * DT; const g = floorAt(f.x, f.z); if (f.y <= g) { f.y = g; f.vy = 0; f.ground = true; f.inv = 70; set(f, 'land', 18); w.ev.push({ k: 'land', id: f.id, w: 1 }); } return; }
   if (f.fz > 0) { f.fz--; return; }
   f.t++;
@@ -269,7 +301,7 @@ function stepFighter(w: World, f: BF, i: Inp) {
   const g0 = floorAt(f.x, f.z, f.y); let grav = g1, drag = 0;
 
   // break out of a combo
-  if (i.dash && f.evade <= 0 && (f.st === 'stun' || f.st === 'fly') && f.hp > 0) { f.evade = EVADE_CD; f.inv = 40; f.vx = mx * 9; f.vz = mz * 9; f.vy = 6; hurt(f); f.juggle = 0; set(f, 'free'); f.ground = false; w.ev.push({ k: 'evade', id: f.id }); for (const o of w.f) if (o !== f && alive(o) && Math.hypot(o.x - f.x, o.z - f.z) < 3 && o.st !== 'held' && o.inv <= 0) { const d = Math.hypot(o.x - f.x, o.z - f.z) || 1; hurt(o); set(o, 'stun', 24); o.vx = ((o.x - f.x) / d) * 9; o.vz = ((o.z - f.z) / d) * 9; } return; }
+  if (i.dash && f.evade <= 0 && (f.st === 'stun' || f.st === 'fly') && f.hp > 0) { f.evade = EVADE_CD; f.inv = 40; f.vx = mx * 9; f.vz = mz * 9; f.vy = 6; hurt(f); f.juggle = 0; set(f, 'free'); f.ground = false; w.ev.push({ k: 'evade', id: f.id }); for (const o of w.f) if (o !== f && alive(o) && Math.hypot(o.x - f.x, o.z - f.z) < 3 && o.st !== 'held' && o.inv <= 0) { const d = Math.hypot(o.x - f.x, o.z - f.z) || 1; hurt(o); set(o, 'stun', 24); stagger(w, f, o, 24); o.vx = ((o.x - f.x) / d) * 9; o.vz = ((o.z - f.z) / d) * 9; } return; }
 
   // ---- decisions
   const prey = f.finB > 0 && canAct(f) ? finishable(w, f) ?? finishable(w, f, i.aim) : null;
@@ -354,8 +386,8 @@ function stepFighter(w: World, f: BF, i: Inp) {
     const dy = q.to[2] - q.y, T = (q.vy + Math.sqrt(q.vy * q.vy - 60 * dy)) / 30; f.ground = false; f.y = q.y + 0.05; f.vy = q.vy; f.pad = Math.ceil(T * 60) + 4; w.ev.push({ k: 'launch', id: f.id, x: q.x, y: q.y, z: q.z });
     if (f.st === 'fly' || f.st === 'down' || f.st === 'stun') { if (f.hp > 0) set(f, 'fly'); } else { f.vx = (q.to[0] - f.x) / T; f.vz = (q.to[1] - f.z) / T; f.yaw = Math.atan2(f.vx, f.vz); f.airJ = 1; set(f, 'free'); }
   }
-  if (MAP.tow && f.y < BALLAST + 0.1) { f.y = BALLAST + 0.1; f.vy = 0; f.vx = -MAP.tow * 1.02; f.vz *= 0.94; if (f.hp > 0) { f.hp = 0; hurt(f); set(f, 'fly'); ko(w, f, null, true); } if (f.x < -62) { f.vx = f.vz = 0; set(f, 'dead'); } } // the ground takes them
-  if (f.y < -9 && f.hp > 0) { f.hp = 0; ko(w, f, null, true); }
+  if (MAP.tow && f.y < BALLAST + 0.1) { f.y = BALLAST + 0.1; f.vy = 0; f.vx = -MAP.tow * 1.02; f.vz *= 0.94; if (f.hp > 0 && !f.net) { f.hp = 0; hurt(f); set(f, 'fly'); ko(w, f, null, true); } if (f.x < -62) { f.vx = f.vz = 0; set(f, 'dead'); } } // the ground takes them
+  if (f.y < -9 && f.hp > 0 && !f.net) { f.hp = 0; ko(w, f, null, true); }
   if (f.y < -34) { f.vx = f.vz = 0; set(f, 'dead'); }
 }
 
@@ -419,7 +451,7 @@ function respawn(w: World, f: BF) {
 // ------------------------------------------------------------------ world tick
 export function stepWorld(w: World, inputs: (Inp | null)[]): Ev[] {
   w.ev = []; w.tick++; useMap(w.map); live = w.live; const gate = w.hazards ? hazardAt(w.tick) : null; if (gate?.body) live = [...w.live, gate.body];
-  if (w.over) w.over++; else if (!w.training && --w.left <= 0) finish(w, ranking(w)[0].id);
+  if (w.over) w.over++; else if (!w.training && !w.endless && --w.left <= 0) finish(w, ranking(w)[0].id);
   for (const f of w.f) stepFighter(w, f, w.over > 1 ? idle(f.yaw) : (f.adm?.auto ? autoFight(w, f, inputs[f.id] ?? idle(f.yaw)) : inputs[f.id] ?? (f.bot ? think(w, f) : idle(f.yaw))));
   if (w.storm && w.tick % 7 === 0) { w.storm--; const own = w.f.find((f) => f.adm), T = w.f.filter((o) => o !== own && alive(o) && o.hp > 0); if (own && T.length) { const o = T[Math.floor(rnd(w) * T.length)]; bomb(w, own, o.x + (rnd(w) - 0.5) * 3, o.z + (rnd(w) - 0.5) * 3, 'fire', 24, 2.1, 8); } }
   if (!w.over) { supplies(w); if (w.hazards) { if (MAP.hazard.kind === 'crane') crane(w); else pass(w); } if (!w.training && w.left === 3600) w.ev.push({ k: 'last' }); }
@@ -443,12 +475,12 @@ export function stepWorld(w: World, inputs: (Inp | null)[]): Ev[] {
 /** One supply drop at a time, twice as often in the last minute. */
 function supplies(w: World) {
   if (--w.nextItem <= 0) {
-    w.nextItem = w.left < 3600 && !w.training ? 330 : 660; const SPOTS = MAP.spots, free = SPOTS.map((_, i) => i).filter((i) => !w.items.some((q) => q.spot === i));
+    if (!MAP.spots.length) { w.nextItem = 1e9; return; } w.nextItem = w.left < 3600 && !w.training ? 330 : 660; const SPOTS = MAP.spots, free = SPOTS.map((_, i) => i).filter((i) => !w.items.some((q) => q.spot === i));
     if (w.items.length < 3 && free.length) { const spot = free[Math.floor(rnd(w) * free.length)], s = SPOTS[spot], k: ItemKind = s.centre && rnd(w) < 0.7 ? 'fury' : rnd(w) < 0.5 ? 'heal' : 'charge', i: Item = { id: w.nid++, k, x: s.x, y: floorAt(s.x, s.z), z: s.z, t: 0, spot }; w.items.push(i); w.ev.push({ k: 'item', i }); }
   }
   for (let n = w.items.length - 1; n >= 0; n--) {
     const i = w.items[n]; if (++i.t > 1500) { w.items.splice(n, 1); w.ev.push({ k: 'itemgone', i }); continue; } if (i.t < DROP) continue;
-    const f = w.f.find((o) => alive(o) && o.hp > 0 && o.st !== 'held' && o.st !== 'fly' && o.st !== 'down' && Math.abs(o.y - i.y) < 1.4 && Math.hypot(o.x - i.x, o.z - i.z) < 1); if (!f) continue;
+    const f = w.f.find((o) => alive(o) && o.hp > 0 && !o.net && o.st !== 'held' && o.st !== 'fly' && o.st !== 'down' && Math.abs(o.y - i.y) < 1.4 && Math.hypot(o.x - i.x, o.z - i.z) < 1); if (!f) continue;
     if (i.k === 'heal') f.hp = Math.min(kit(f).hp, f.hp + 40); else if (i.k === 'fury') f.fury = 600; else if (f.ult > 0) f.cds = [0, 0, 0, 0]; else f.meter = Math.min(100, f.meter + 50);
     w.items.splice(n, 1); w.ev.push({ k: 'pickup', i, id: f.id });
   }
@@ -468,7 +500,7 @@ function crane(w: World) {
 
 /** The low bridge and the through train: where the front of it is, and whether to get out of the way. */
 export function hazardAt(tick: number, on = true): { kind: ArenaMap['hazard']['kind']; warn: boolean; live: boolean; x: number; body?: Solid } {
-  const H0 = MAP.hazard; if (H0.kind === 'crane') { const c = craneAt(tick, on); return { kind: 'crane', warn: c.warn, live: c.live, x: c.x }; }
+  const H0 = MAP.hazard; if (H0.kind === 'none') return { kind: 'none', warn: false, live: false, x: 0 }; if (H0.kind === 'crane') { const c = craneAt(tick, on); return { kind: 'crane', warn: c.warn, live: c.live, x: c.x }; }
   const far = H0.kind === 'gantry' ? BRIDGE.from : TRAIN.from, sp = H0.kind === 'gantry' ? BRIDGE.speed : TRAIN.speed, span = H0.kind === 'gantry' ? far * 2 : far * 2 + TRAIN.len, go = Math.ceil((span / sp) * 60), u = (tick % H0.every) - (H0.every - go), live = on && u >= 0, x = far - (Math.max(0, u) / 60) * sp;
   const body: Solid | undefined = H0.kind === 'train' && live && x < STOP.x + 4 && x + TRAIN.len > -STOP.x - 4 ? { x0: x, x1: x + TRAIN.len, z0: -TRAIN.half, z1: TRAIN.half, h: TRAIN.top, b: STOP.bed, mat: 'metal' } : undefined;
   return { kind: H0.kind, warn: on && u < 0 && u >= -H0.warn, live, x, body };
@@ -549,10 +581,14 @@ function think(w: World, f: BF): Inp {
 function plan(w: World, f: BF): Inp {
   const a = f.ai, L = f.level, i = idle(f.yaw), r = () => rnd(w);
   if (!alive(f)) return i;
+  if (f.peace) { // out for a walk, and stopping to watch
+    if (--a.goal <= 0) { a.goal = 160 + r() * 260; const t = r() * 6.28, d = r() < 0.45 ? 0 : 3 + r() * 7; a.wx = f.x + Math.sin(t) * d; a.wz = f.z + Math.cos(t) * d; }
+    const x = (a.wx ?? f.x) - f.x, z = (a.wz ?? f.z) - f.z, d = Math.hypot(x, z); if (d > 0.5 && f.st === 'free') { i.mx = (x / d) * 0.36; i.mz = (z / d) * 0.36; if (live.some((s) => s.h > f.y + 0.4 && solidHit(s, f.x + (x / d) * 0.7, f.z + (z / d) * 0.7, R))) a.wx = f.x, a.wz = f.z; } return i;
+  }
   if (f.st === 'stun' || f.st === 'fly') { if (f.evade <= 0 && f.hp > 0 && f.t > 8 && r() < [0.002, 0.006, 0.012][L] * (f.hp < 45 ? 2 : 1)) { i.dash = true; const b = f.lastHit >= 0 ? w.f[f.lastHit] : null; if (b) { const d = Math.hypot(f.x - b.x, f.z - b.z) || 1; i.mx = (f.x - b.x) / d; i.mz = (f.z - b.z) / d; } } return i; }
-  if (--a.goal <= 0 || a.tgt < 0 || !alive(w.f[a.tgt]) || w.f[a.tgt].y < -5) {
+  if (--a.goal <= 0 || a.tgt < 0 || !alive(w.f[a.tgt]) || (w.f[a.tgt].peace && !f.adm?.auto) || w.f[a.tgt].y < -5) {
     a.goal = 70 + r() * 140; let bs = 1e9; a.tgt = -1;
-    for (const o of w.f) { if (o === f || !alive(o) || o.y < -5) continue; const crowd = w.f.filter((q) => q !== f && q.bot && q.ai.tgt === o.id).length; const s = Math.hypot(o.x - f.x, o.z - f.z) + (o.y - f.y) * 1.5 + o.hp * 0.03 + crowd * 3.2 + (zoneAt(o.x, o.z) !== zoneAt(f.x, f.z) ? 3 : 0) + (o.id === f.lastHit && f.lastHitT > 300 ? -4 : 0) + r() * 5; if (s < bs) { bs = s; a.tgt = o.id; } }
+    for (const o of w.f) { if (o === f || !alive(o) || o.y < -5 || (o.peace && !f.adm?.auto)) continue; const crowd = w.f.filter((q) => q !== f && q.bot && q.ai.tgt === o.id).length; const s = Math.hypot(o.x - f.x, o.z - f.z) + (o.y - f.y) * 1.5 + o.hp * 0.03 + crowd * 3.2 + (zoneAt(o.x, o.z) !== zoneAt(f.x, f.z) ? 3 : 0) + (o.id === f.lastHit && f.lastHitT > 300 ? -4 : 0) + r() * 5; if (s < bs) { bs = s; a.tgt = o.id; } }
     if (r() < 0.4) a.strafe = -a.strafe;
   }
   const o = a.tgt >= 0 ? w.f[a.tgt] : null; if (!o) return i;

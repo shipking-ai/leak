@@ -15,6 +15,7 @@ class Admin {
   /** Signed in. `local` is the private preview build, which has no server to sign in to. */
   ok = false; user = ''; role = ''; readonly local = import.meta.env.VITE_ADMIN === '1';
   readonly pow: Powers = { auto: true, god: true, power: true, speed: true, nocd: true, fly: false, giant: false };
+  /** what the server knows this admin by */ get pass() { return this.token; }
   private token = ''; private setup = false; private server = false; private el!: HTMLElement; private fab!: HTMLButtonElement; private h!: Hooks; private msg = ''; private tab: 'powers' | 'people' | 'admins' = 'powers'; private admins: { user: string; role: string }[] = []; private bans: { ip: string; name: string }[] = []; private rooms: { code: string }[] = []; private linked = ''; private seen = '';
   isOpen = false;
   /** admins start with every fighter; this switch lets them see the game the way a new player does */
