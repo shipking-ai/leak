@@ -555,8 +555,8 @@ kbd {
 .touch-ui .emote-panel { bottom: calc(176px + var(--sab)); }
 .touch-layer .roam-fight, .touch-layer .roam-emote-btn, .touch-layer .roam-cam { display: none; }
 .touch-layer.roam .roam-fight, .touch-layer.roam .roam-emote-btn { position: absolute; right: calc(20px + var(--sar)); }
-.touch-layer.roam .roam-fight { bottom: calc(26px + var(--sab)); width: 92px; height: 92px; background: rgba(232, 72, 44, .88); }
-.touch-layer.roam .roam-emote-btn { right: calc(122px + var(--sar)); bottom: calc(26px + var(--sab)); }
+.touch-layer.roam .roam-fight { bottom: calc(24px + var(--sab)); width: 72px; height: 72px; background: rgba(232, 72, 44, .88); }
+.touch-layer.roam .roam-emote-btn { right: calc(104px + var(--sar)); bottom: calc(24px + var(--sab)); width: 54px; height: 54px; }
 .touch-layer.roam .roam-cam { left: calc(24px + var(--sal)); bottom: calc(172px + var(--sab)); width: 68px; height: 40px; font-size: 14.85px; color: var(--cream); background: var(--ink2); border: 1px solid var(--line2); box-shadow: 3px 3px 0 rgba(15, 13, 11, .6); }
 .touch-layer.roam .roam-fight:active, .touch-layer.roam .roam-emote-btn:active, .touch-layer.roam .roam-cam:active { transform: translateY(2px); filter: brightness(1.1); }
 .touch-layer .roam-fight:focus-visible, .touch-layer .roam-emote-btn:focus-visible, .touch-layer .roam-cam:focus-visible { outline: 2px solid var(--cream); outline-offset: 3px; }

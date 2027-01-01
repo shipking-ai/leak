@@ -56,3 +56,23 @@
 .bg-leak.pop{animation:lkpop .5s cubic-bezier(.2,1.4,.4,1)}@keyframes lkpop{from{transform:scale(1.18);filter:brightness(2.4)}}@media (prefers-reduced-motion:reduce){.bg-leak.pop{animation:none}}
 .bg.is-touch .bg-leak{height:44px;align-items:center}.bg.is-touch .bg-leak kbd,.bg.is-touch .bg-leak span{display:none}
 .bg.is-touch .bg-sk b{font-size:13.5px}
+
+/* phones: keep the middle of the screen for the fight */
+@media (pointer:coarse){.adm-fab{height:36px;min-width:0;padding:0 10px;font-size:14px;top:112px;left:max(14px,env(safe-area-inset-left))}}
+.bg.is-touch{--l:max(14px,env(safe-area-inset-left));--r:max(14px,env(safe-area-inset-right));--t:max(10px,env(safe-area-inset-top));--b:max(10px,env(safe-area-inset-bottom))}
+.bg.is-touch .bg-me{width:min(286px,calc(100vw - 330px));bottom:var(--b)}
+.bg.is-touch .bg-name{font-size:14px;margin-bottom:2px}.bg.is-touch .bg-hp{height:10px}.bg.is-touch .bg-hp>*{inset:1.5px}.bg.is-touch .bg-ult{height:5px;margin-top:2px}.bg.is-touch .bg-ult b{inset:1px}.bg.is-touch .bg-ult span{display:none}
+.bg.is-touch .bg-skills{gap:4px;margin-top:5px}.bg.is-touch .bg-sk{height:36px;padding:2px 1px;overflow:visible;background:rgb(18 15 13/.55)}.bg.is-touch .bg-sk.ready{background:rgb(18 15 13/.72);box-shadow:inset 0 -3px var(--paper)!important}.bg.is-touch .bg-sk b{font-size:11px;line-height:.98;letter-spacing:-.01em}.bg.is-touch .bg-sk em{font-size:18px}
+.bg.is-touch .bg-sk::after{content:"";position:absolute;inset:-5px -2px calc(var(--b)*-1)}
+.bg.is-touch .bg-leak{height:26px;padding:2px 9px;border-left-width:4px;justify-self:start;min-width:46%;overflow:visible}.bg.is-touch .bg-leak b{font-size:14px}.bg.is-touch .bg-leak em{font-size:15px}.bg.is-touch .bg-leak::after{content:"";position:absolute;inset:-12px 0 -2px}
+.bg.is-touch .bg-stick{left:calc(var(--l) + 6px);bottom:22px;width:108px;height:108px}.bg.is-touch .bg-stick i{inset:31px}
+.bg.is-touch .t-jump{right:var(--r);bottom:22px;width:66px;height:66px}.bg.is-touch .t-dash{right:calc(var(--r) + 76px);bottom:16px;width:56px;height:56px}.bg.is-touch .t-block{right:calc(var(--r) + 50px);bottom:82px;width:56px;height:56px}.bg.is-touch .bg-touch button{box-shadow:inset 0 0 0 2px rgb(243 238 227/.42);background:rgb(18 15 13/.42)}.bg.is-touch .bg-touch button.on{background:var(--paper)}
+.bg.is-touch .bg-menu{left:var(--l);top:var(--t);width:38px;height:38px}.bg.is-touch .bg-menu i{width:4px;height:14px}.bg.is-touch .bg-menu::after{content:"";position:absolute;inset:-6px}
+.bg.is-touch .bg-top{top:var(--t)}.bg.is-touch .bg-clock{font-size:23px}.bg.is-touch .bg-goal{font-size:12px}
+.bg.is-touch .bg-rank{top:var(--t);right:var(--r);width:96px;font-size:12.5px;line-height:1.28}.bg.is-touch .bg-rank li{padding:0 6px}.bg.is-touch .bg-rank li:nth-child(n+5):not(.me){display:none}
+.bg.is-touch .bg-feed{left:calc(var(--l) + 48px);top:var(--t);font-size:12.5px;max-width:30vw}.bg.is-touch .bg-feed li:nth-child(n+4){display:none}
+.bg.is-touch .bg-call{top:15%;font-size:38px}.bg.is-touch .bg-call.ko::after{width:130px;height:4px;margin-top:5px}
+.bg.is-touch .bg-combo{left:calc(var(--l) + 4px);top:27%}.bg.is-touch .bg-combo b{font-size:36px}.bg.is-touch .bg-combo span{font-size:15px;margin-left:4px}.bg.is-touch .bg-combo i{font-size:13px;margin-top:3px}
+.bg.is-touch .bg-dead b{font-size:32px}.bg.is-touch .bg-dead span{font-size:17px}.bg.is-touch .bg-tip{font-size:16px;top:30%}.bg.is-touch .bg-warn{top:54px;font-size:18px;padding:3px 12px}.bg.is-touch .bg-buff{top:82px;font-size:15px}.bg.is-touch .bg-item b{font-size:14px;border-bottom-width:2px;bottom:12px}.bg.is-touch .bg-item span{font-size:11.5px}.bg.is-touch .bg-lock::before,.bg.is-touch .bg-lock::after{width:10px;height:42px;top:-21px;border-width:2px;border-right:0;left:-26px}.bg.is-touch .bg-lock::after{left:auto;right:-26px}
+:has(>.bg.is-touch:not([hidden]))>.adm-fab{left:calc(max(14px,env(safe-area-inset-left)) + 46px);top:max(10px,env(safe-area-inset-top));height:38px;min-width:0;padding:0 10px;font-size:14px}:has(>.adm-fab:not([hidden]))>.bg.is-touch .bg-feed{left:calc(var(--l) + 112px)}
+@media (max-width:760px) and (orientation:portrait){.bg.is-touch .bg-me{width:min(330px,calc(100vw - 28px));bottom:calc(var(--b) + 148px)}.bg.is-touch .bg-sk::after{inset:-5px -2px -6px}.bg.is-touch .bg-sk{height:38px}.bg.is-touch .bg-stick{bottom:calc(var(--b) + 14px)}.bg.is-touch .t-jump{bottom:calc(var(--b) + 14px)}.bg.is-touch .t-dash{bottom:calc(var(--b) + 8px)}.bg.is-touch .t-block{bottom:calc(var(--b) + 74px)}.bg.is-touch .bg-feed,:has(>.adm-fab:not([hidden]))>.bg.is-touch .bg-feed{left:var(--l);top:calc(var(--t) + 48px);max-width:52vw}.bg.is-touch .bg-call{top:22%}.bg.is-touch .bg-tip{top:38%}.bg.is-touch .bg-warn{top:112px}.bg.is-touch .bg-buff{top:142px}}

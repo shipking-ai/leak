@@ -14,7 +14,7 @@ import type { OrbitLook } from '../orbit';
 import { BattleHud, BattleOpts } from './hud';
 import { HALF, LOW, PH, SOLIDS, TANK } from './map';
 import { Roof } from './roof';
-import { alive, createWorld, floorAt, idle, Inp, pick, stepWorld, World, wrapA, adminAct, type Act } from './sim';
+import { alive, createWorld, floorAt, idle, Inp, pick, stepWorld, World, wrapA, adminAct, foeOf, type Act, type BF } from './sim';
 import { admin, ACTS } from '../admin';
 import { BattleView } from './view';
 
@@ -35,7 +35,7 @@ export class Battle {
     const c = r.canvas;
     c.addEventListener('mousedown', (e) => { if (!this.world || this.paused || this.world.over || r.lowPower) return; if (document.pointerLockElement !== c) { try { void (c.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* the frame may refuse; dragging still turns the camera */ } } if (e.button === 0) { this.tap.atk = true; this.held.atk = true; } if (e.button === 2) this.held.block = true; });
     window.addEventListener('mouseup', (e) => { if (e.button === 0) this.held.atk = false; if (e.button === 2) this.held.block = false; });
-    window.addEventListener('mousemove', (e) => { if (this.world && document.pointerLockElement === c && !this.paused) { orbit.yaw += clamp(e.movementX, -150, 150) * 0.0024 * this.hud.sens; orbit.pitch = clamp(orbit.pitch + clamp(e.movementY, -150, 150) * 0.0019 * this.hud.sens, orbit.minPitch, orbit.maxPitch); } });
+    window.addEventListener('mousemove', (e) => { if (this.world && document.pointerLockElement === c && !this.paused) { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) orbit.quiet = 0; orbit.yaw += clamp(e.movementX, -150, 150) * 0.0024 * this.hud.sens; orbit.pitch = clamp(orbit.pitch + clamp(e.movementY, -150, 150) * 0.0019 * this.hud.sens, orbit.minPitch, orbit.maxPitch); } });
     document.addEventListener('pointerlockchange', () => { if (this.world && !document.pointerLockElement && this.wasLocked && !this.world.over) this.pause(true); this.wasLocked = !!document.pointerLockElement; });
   }
   private wasLocked = false; private eye = new FirstPerson();
@@ -69,7 +69,7 @@ export class Battle {
   private pad(dt: number): { x: number; y: number; jump: boolean; atk: boolean; block: boolean } | null {
     const g = [...(navigator.getGamepads?.() ?? [])].find((p) => p && p.connected); if (!g) return null; const dz = (n: number) => (Math.abs(n) < 0.16 ? 0 : n), b = (i: number) => !!g.buttons[i]?.pressed; let now = 0; for (let i = 0; i < 16; i++) if (b(i)) now |= 1 << i; const hit = (i: number) => !!(now & ~this.padWas & (1 << i)); this.padWas = now;
     if (hit(9)) this.pause(!this.paused); if (this.paused) return null;
-    this.orbit.yaw += dz(g.axes[2] ?? 0) * dt * 3.4; this.orbit.pitch = clamp(this.orbit.pitch + dz(g.axes[3] ?? 0) * dt * 2, this.orbit.minPitch, this.orbit.maxPitch);
+    if (dz(g.axes[2] ?? 0) || dz(g.axes[3] ?? 0)) this.orbit.quiet = 0; this.orbit.yaw += dz(g.axes[2] ?? 0) * dt * 3.4; this.orbit.pitch = clamp(this.orbit.pitch + dz(g.axes[3] ?? 0) * dt * 2, this.orbit.minPitch, this.orbit.maxPitch);
     if (hit(0)) this.tap.jump = true; if (hit(2)) this.tap.atk = true; if (hit(1)) this.tap.dash = true; const s = hit(12) ? 1 : hit(15) ? 2 : hit(13) ? 3 : hit(14) ? 4 : hit(3) ? 5 : hit(10) ? 6 : 0; if (s) this.tap.skill = s as Inp['skill']; if (hit(11)) this.toggleLock(); if (hit(8)) this.orbit.toggleFirst();
     return { x: dz(g.axes[0] ?? 0), y: -dz(g.axes[1] ?? 0), jump: b(0), atk: b(2), block: b(5) || b(4) || b(7) };
   }
@@ -100,9 +100,19 @@ export class Battle {
   /** What the renderer should use this frame. */
   view1: V3 = [0, 4, 10]; tar1: V3 = [0, 1, 0]; private fov1 = 52; private eyeK = 0;
   get lens() { return this.eyeK > 0 ? this.fov1 : this.fov; }
+  private foe = -1;
+  /** First person: turn the eyes to whoever the fight is with, a moment after the player stops looking around by hand. */
+  private follow(dt: number, me: BF) {
+    const w = this.world!, o = this.orbit; o.quiet += dt; if (!o.first || w.over || me.st === 'dead' || me.st === 'spawn') { this.foe = -1; return; }
+    const t = this.locked >= 0 ? w.f[this.locked] : foeOf(w, me, this.foe); this.foe = t ? t.id : -1; if (!t || (this.locked < 0 && o.quiet < (me.adm?.auto ? 0.5 : 0.8))) return;
+    const B = this.view.bodies[t.id] ?? t, M = this.view.bodies[0], dx = B.x - M.x, dz = B.z - M.z, d = Math.hypot(dx, dz), k = (1 - Math.exp(-dt * 9)) * clamp((d - 0.25) / 0.8, 0, 1), cap = dt * 7; // nose to nose the angle means nothing, so ease off
+    o.yaw += clamp(wrapA(Math.atan2(dz, dx) - o.yaw) * k, -cap, cap);
+    const low = t.st === 'down' || t.st === 'rise' ? 0.35 : 1.25, want = clamp(Math.atan2(M.y + 1.6 * (me.adm?.giant ? 1.6 : 1) - (B.y + low), Math.max(0.9, d)), -0.9, 0.8); o.pitch += clamp((want - o.pitch) * k * 0.7, -cap, cap);
+  }
   private camera(dt: number) {
     this.eyeK = 0;
     const w = this.world!, me = w.f[0], b = this.view.bodies[0], o = this.orbit, portrait = innerWidth < innerHeight * 0.92; if (this.locked >= 0) { const t = w.f[this.locked]; if (!alive(t) || Math.hypot(t.x - me.x, t.z - me.z) > 20) this.locked = -1; else o.yaw += wrapA(Math.atan2(t.z - me.z, t.x - me.x) - o.yaw) * (1 - Math.exp(-dt * 7)); }
+    this.follow(dt, me);
     // zoomed all the way in: look out of the fighter's own eyes, and step outside for throws, falls and leaps
     const first = o.first, inside = first && !w.over && this.intro <= 0.25 && !['fly', 'down', 'held', 'dead', 'spawn', 'rise'].includes(me.st) && !(me.st === 'skill' && (me.skill?.leap || me.slot === 4));
     o.minPitch = first ? -1.15 : -0.25; o.maxPitch = first ? 1.25 : 1.15; if (!first) o.pitch = clamp(o.pitch, -0.25, 1.15);

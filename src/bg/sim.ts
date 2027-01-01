@@ -453,6 +453,15 @@ export function adminAct(w: World, f: BF, a: Act) {
   if (a === 'moon') w.moon = !w.moon;
   if (a === 'bring') foes.forEach((o, n) => { const k = (n / foes.length) * Math.PI * 2, x = f.x + Math.sin(k) * 2, z = f.z + Math.cos(k) * 2; if (floorAt(x, z, f.y + 1) < f.y - 3) return; hurt(o); o.heldBy = -1; o.x = x; o.z = z; o.y = Math.max(f.y, floorAt(x, z)) + 0.1; o.vx = o.vy = o.vz = 0; o.inv = 0; set(o, 'stun', 60); });
 }
+/** Who this fighter is up against right now: whoever they are trading hits with, else the closest. Sticks to `prev` so a camera on it does not flicker. */
+export function foeOf(w: World, f: BF, prev = -1): BF | null {
+  const auto = !!f.adm?.auto; let b: BF | null = null, bs = 1e9, near = 1e9;
+  for (const o of w.f) {
+    if (o === f || !alive(o) || o.y < f.y - 5) continue; const d = Math.hypot(o.x - f.x, o.z - f.z), dy = Math.abs(o.y - f.y); if (!auto && d > 9) continue; near = Math.min(near, d);
+    const s = d + dy * 0.6 - (o.id === prev ? 1.6 : 0) - (o.lastHit === f.id && o.lastHitT > 480 ? 1.6 : 0) - (f.lastHit === o.id && f.lastHitT > 510 ? 1.2 : 0) + (o.st === 'down' && o.id !== prev ? 2 : 0); if (s < bs) { bs = s; b = o; }
+  }
+  const t = f.ai.tgt >= 0 ? w.f[f.ai.tgt] : null; return auto && near > 3.2 && t && t !== f && alive(t) && t.y > -5 ? t : b; // on the way to somebody: look where the walk is going
+}
 /** Fights by itself: hunts when left alone, and swings at whoever is close while the player steers. */
 function autoFight(w: World, f: BF, h: Inp): Inp {
   const busy = Math.hypot(h.mx, h.mz) > 0.15 || h.jump || h.jumpHeld || h.block || h.dash || h.skill > 0, lv = f.level; let i = h; if (!busy) { f.level = 2; i = think(w, f); f.level = lv; i.block = false; }
