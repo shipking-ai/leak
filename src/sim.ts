@@ -47,12 +47,12 @@ const CIPHER_DIVE_BOUNCE_VY = 8.4;
 const CIPHER_ECHO_DELAY = 20; // echo shard delay in fight ticks
 const CIPHER_ECHO_FACTOR = 0.3; // echo damage = 30% of the landed hit
 const CIPHER_ECHO_MAX = 3; // queued echoes per fighter
-const DASH_INVULN: Record<CharId, number> = [7, 5, 5, 9, 5, 7, 7, 5, 8, 8, 5, 10, 11, 7, 9, 6];
-const DASH_CD: Record<CharId, number> = [18, 24, 40, 16, 24, 17, 18, 26, 18, 16, 26, 14, 12, 19, 15, 22];
-const DASH_DUR: Record<CharId, number> = [14, 16, 24, 12, 16, 13, 14, 16, 13, 13, 16, 13, 13, 14, 12, 15];
-const DASH_MOVE: Record<CharId, number> = [14, 16, 15, 12, 16, 13, 14, 16, 13, 13, 16, 13, 13, 14, 12, 15];
-const DASH_SPEED: Record<CharId, number> = [25, 20, 26, 30, 22, 28, 26, 20, 28, 28, 21, 30, 32, 25, 30, 23];
-const RUN_SPEED: Record<CharId, number> = [6.3, 4.7, 5.2, 6.8, 5.2, 6.5, 6.2, 4.9, 5.9, 6.6, 4.8, 6.8, 7.2, 6.1, 7, 5.5];
+const DASH_INVULN: Record<CharId, number> = [7, 5, 5, 9, 5, 7, 7, 5, 8, 8, 5, 10, 11, 7, 9, 6, 9, 6];
+const DASH_CD: Record<CharId, number> = [18, 24, 40, 16, 24, 17, 18, 26, 18, 16, 26, 14, 12, 19, 15, 22, 15, 25];
+const DASH_DUR: Record<CharId, number> = [14, 16, 24, 12, 16, 13, 14, 16, 13, 13, 16, 13, 13, 14, 12, 15, 12, 17];
+const DASH_MOVE: Record<CharId, number> = [14, 16, 15, 12, 16, 13, 14, 16, 13, 13, 16, 13, 13, 14, 12, 15, 12, 17];
+const DASH_SPEED: Record<CharId, number> = [25, 20, 26, 30, 22, 28, 26, 20, 28, 28, 21, 30, 32, 25, 30, 23, 29, 21];
+const RUN_SPEED: Record<CharId, number> = [6.3, 4.7, 5.2, 6.8, 5.2, 6.5, 6.2, 4.9, 5.9, 6.6, 4.8, 6.8, 7.2, 6.1, 7, 5.5, 6.9, 4.9];
 
 export function maxHp(char: CharId): number { return char === 3 ? CIPHER_HP : HP_MAX; }
 export function awakenMaxTicks(char: CharId): number { return char === 2 ? FORGE_AWAKEN_TICKS : char === 3 ? CIPHER_AWAKEN_TICKS : AWAKEN_TICKS; }

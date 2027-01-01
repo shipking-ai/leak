@@ -1,8 +1,8 @@
 // launcher (block + heavy): anti-air riser. throw (block + light, close): beats blocking. air: jump-in strike.
 export type MoveId = 'light1' | 'light2' | 'light3' | 'heavy' | 'launcher' | 'throw' | 'air';
 type CoreMove = 'light1' | 'light2' | 'light3' | 'heavy';
-export type CharId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
-export const ROSTER: readonly CharId[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+export type CharId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17;
+export const ROSTER: readonly CharId[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 /** SHIP KING and WOCKEE belong to whoever owns the game. The server checks who that is. */
 export const ownerOnly = (c: unknown) => c === 11 || c === 12;
 
@@ -135,12 +135,24 @@ const CORE_MOVES: Record<CharId, Record<CoreMove, MoveDef>> = {
     light3: move('light3', 15, 4, 18, 13, 3, 25, 6.8, false, 5.8, 0, false, 1.95, 0.055),
     heavy: move('heavy', 30, 6, 29, 23, 4, 34, 6.6, true, 6.2, 7, true, 3, 0.04),
   },
+  16: {
+    light1: move('light1', 8, 3, 9, 4, 1.9, 13, 0.9, false, 0, 0, false, 1.25, 0.038),
+    light2: move('light2', 8, 3, 10, 5, 2, 15, 1.1, false, 0, 0, false, 1.35, 0.048),
+    light3: move('light3', 13, 4, 17, 10, 2.4, 24, 6, false, 5.6, 0, false, 1.7, 0.066),
+    heavy: move('heavy', 26, 6, 27, 18, 3.3, 32, 5.6, true, 6, 6.6, true, 2.8, 0.054),
+  },
+  17: {
+    light1: move('light1', 10, 3, 10, 7, 2.6, 15, 1.6, false, 0, 0, false, 1.5, 0.026),
+    light2: move('light2', 11, 4, 11, 8, 2.7, 17, 2, false, 0, 0, false, 1.6, 0.034),
+    light3: move('light3', 15, 4, 18, 14, 3.1, 26, 7.6, false, 5.6, 0, false, 2, 0.045),
+    heavy: move('heavy', 33, 6, 32, 25, 4, 35, 7.4, true, 6.4, 6.6, true, 3.2, 0.034),
+  },
 };
 
-// Universal moves, tuned per fighter: [startup, recovery, damage] for ROOK, CABLE, BLASTFORGE, CIPHER, BLOOD KING, VOLTSTRIKE, HALF SWORD, COLDFORGE, EPOCHUS, LAVA EYES, SKULL BASH, SHIP KING, WOCKEE, CASSIAN, SILHOUETTE, THE WIDOW.
-const LAUNCHER: Record<CharId, [number, number, number]> = [[10, 24, 9], [13, 28, 13], [13, 28, 12], [10, 24, 8], [13, 28, 13], [10, 24, 9], [11, 25, 9], [13, 28, 12], [12, 25, 13], [9, 23, 9], [14, 28, 15], [9, 22, 20], [8, 20, 19], [11, 25, 10], [9, 23, 9], [12, 26, 13]];
-const THROW: Record<CharId, [number, number, number]> = [[6, 26, 11], [7, 28, 15], [7, 28, 14], [6, 26, 10], [7, 28, 15], [6, 26, 11], [6, 26, 11], [7, 28, 14], [6, 26, 15], [5, 25, 11], [7, 28, 18], [5, 20, 26], [5, 19, 25], [6, 26, 13], [5, 25, 11], [6, 27, 16]];
-const AIR: Record<CharId, [number, number, number]> = [[6, 10, 7], [8, 12, 10], [8, 12, 9], [6, 10, 6], [8, 12, 10], [6, 10, 7], [7, 10, 7], [8, 12, 9], [7, 11, 10], [6, 10, 7], [9, 12, 12], [7, 9, 18], [6, 8, 17], [7, 11, 8], [6, 9, 7], [7, 11, 10]];
+// Universal moves, tuned per fighter: [startup, recovery, damage] for ROOK, CABLE, BLASTFORGE, CIPHER, BLOOD KING, VOLTSTRIKE, HALF SWORD, COLDFORGE, EPOCHUS, LAVA EYES, SKULL BASH, SHIP KING, WOCKEE, CASSIAN, SILHOUETTE, THE WIDOW, VEX, GUNNER.
+const LAUNCHER: Record<CharId, [number, number, number]> = [[10, 24, 9], [13, 28, 13], [13, 28, 12], [10, 24, 8], [13, 28, 13], [10, 24, 9], [11, 25, 9], [13, 28, 12], [12, 25, 13], [9, 23, 9], [14, 28, 15], [9, 22, 20], [8, 20, 19], [11, 25, 10], [9, 23, 9], [12, 26, 13], [9, 22, 9], [14, 28, 14]];
+const THROW: Record<CharId, [number, number, number]> = [[6, 26, 11], [7, 28, 15], [7, 28, 14], [6, 26, 10], [7, 28, 15], [6, 26, 11], [6, 26, 11], [7, 28, 14], [6, 26, 15], [5, 25, 11], [7, 28, 18], [5, 20, 26], [5, 19, 25], [6, 26, 13], [5, 25, 11], [6, 27, 16], [5, 24, 11], [7, 28, 17]];
+const AIR: Record<CharId, [number, number, number]> = [[6, 10, 7], [8, 12, 10], [8, 12, 9], [6, 10, 6], [8, 12, 10], [6, 10, 7], [7, 10, 7], [8, 12, 9], [7, 11, 10], [6, 10, 7], [9, 12, 12], [7, 9, 18], [6, 8, 17], [7, 11, 8], [6, 9, 7], [7, 11, 10], [6, 9, 7], [9, 13, 12]];
 const universal = (c: CharId): Record<'launcher' | 'throw' | 'air', MoveDef> => ({
   launcher: move('launcher', LAUNCHER[c][0], 4, LAUNCHER[c][1], LAUNCHER[c][2], 1.95, 30, 2.0, true, 2.2, 10.2, false, 1.2, 0.034),
   throw: move('throw', THROW[c][0], 3, THROW[c][1], THROW[c][2], 1.42, 30, 5.0, true, 7.4, 5.2, false, 0.9, 0.03),
@@ -152,13 +164,14 @@ export const MOVES: Record<CharId, Record<MoveId, MoveDef>> = {
   6: { ...CORE_MOVES[6], ...universal(6) }, 7: { ...CORE_MOVES[7], ...universal(7) }, 8: { ...CORE_MOVES[8], ...universal(8) },
   9: { ...CORE_MOVES[9], ...universal(9) }, 10: { ...CORE_MOVES[10], ...universal(10) }, 11: { ...CORE_MOVES[11], ...universal(11) }, 12: { ...CORE_MOVES[12], ...universal(12) },
   13: { ...CORE_MOVES[13], ...universal(13) }, 14: { ...CORE_MOVES[14], ...universal(14) }, 15: { ...CORE_MOVES[15], ...universal(15) },
+  16: { ...CORE_MOVES[16], ...universal(16) }, 17: { ...CORE_MOVES[17], ...universal(17) },
 };
 
 export const CHAIN: Record<MoveId, MoveId | null> = { light1: 'light2', light2: 'light3', light3: null, heavy: null, launcher: null, throw: null, air: null };
 export const THROW_RANGE = 1.6;
 export const moveTotal = (m: MoveDef) => m.startup + m.active + m.recovery;
-export const CHAR_NAMES = ['ROOK', 'CABLE', 'BLASTFORGE', 'CIPHER', 'BLOOD KING', 'VOLTSTRIKE', 'HALF SWORD', 'COLDFORGE', 'EPOCHUS', 'LAVA EYES', 'SKULL BASH', 'SHIP KING', 'WOCKEE', 'CASSIAN', 'SILHOUETTE', 'THE WIDOW'] as const;
-export const CHAR_TAGS = ['Shadow', 'Storm', 'Furnace', 'Broken glass', 'Iron and blood', 'Lightning', 'Broken blade', 'Absolute zero', 'The last star', 'Melted steel', 'Twin dragons', 'The whole ocean', 'The last moon', 'The fixer', 'No footsteps', 'Diamonds and spite'] as const;
+export const CHAR_NAMES = ['ROOK', 'CABLE', 'BLASTFORGE', 'CIPHER', 'BLOOD KING', 'VOLTSTRIKE', 'HALF SWORD', 'COLDFORGE', 'EPOCHUS', 'LAVA EYES', 'SKULL BASH', 'SHIP KING', 'WOCKEE', 'CASSIAN', 'SILHOUETTE', 'THE WIDOW', 'VEX', 'GUNNER'] as const;
+export const CHAR_TAGS = ['Shadow', 'Storm', 'Furnace', 'Broken glass', 'Iron and blood', 'Lightning', 'Broken blade', 'Absolute zero', 'The last star', 'Melted steel', 'Twin dragons', 'The whole ocean', 'The last moon', 'The fixer', 'No footsteps', 'Diamonds and spite', 'Sister act', 'One of one'] as const;
 export const CHAR_STATS: { power: number; speed: number; reach: number; weight: number }[] = [
   { power: 62, speed: 92, reach: 86, weight: 40 },
   { power: 96, speed: 52, reach: 58, weight: 88 },
@@ -176,6 +189,8 @@ export const CHAR_STATS: { power: number; speed: number; reach: number; weight: 
   { power: 72, speed: 78, reach: 96, weight: 52 },
   { power: 68, speed: 99, reach: 78, weight: 36 },
   { power: 92, speed: 66, reach: 90, weight: 74 },
+  { power: 62, speed: 97, reach: 60, weight: 34 },
+  { power: 96, speed: 38, reach: 100, weight: 92 },
 ];
 export const CHAR_DESCS = [
   'Runaway with something living in his shadow. Quick hands, long reach, drags people across the floor.',
@@ -194,4 +209,6 @@ export const CHAR_DESCS = [
   'His card says risk management. He stays polite until somebody gets blood on the shoes.',
   'Two swords and no footsteps. Most people only meet her once, and never from the front.',
   'She always pays. The money in the briefcase is real, and so is what she keeps under it.',
+  'The habit is from her last job. The knives and the gum are her own.',
+  'He built the rifle himself. He names every round, and he only ever packs one of each.',
 ];

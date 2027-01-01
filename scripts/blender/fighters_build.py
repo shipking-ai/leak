@@ -1801,9 +1801,14 @@ def held(B, s):
     b = B.bone; sg = -1 if s == 'r' else 1; g = b['hand_' + s][0].lerp(b['middle_01_' + s][0], .92) + V3(0, 0, -.03); L = V3(.13 * sg, -1, .03).normalized(); N = (V3(0, 0, 1) - L * L.z).normalized(); U = L.cross(N).normalized(); return g, U, L, N
 
 
+def aimed(B, s):
+    """The same frame for something that is pointed rather than swung: along runs out past the knuckles, up is the thumb side."""
+    b = B.bone; a, k = b['hand_' + s][0], b['middle_01_' + s][0]; L = (k - a).normalized(); N = V3(0, -1, 0); N = (N - L * L.dot(N)).normalized(); U = L.cross(N).normalized(); return a.lerp(k, .86) + V3(0, 0, -.03), U, L, N
+
+
 def sidearm(B, s, body, grip, can=.16, bore=.012):
     """A pistol in the fist: slide, frame, guard, sights, and a suppressor if can is not 0."""
-    g, U, L, N = held(B, s); P = lambda x, y, z: g + U * x + L * y + N * z; bn = 'hand_' + s; R = Matrix((U, L, N)).transposed()
+    g, U, L, N = aimed(B, s); P = lambda x, y, z: g + U * x + L * y + N * z; bn = 'hand_' + s; R = Matrix((U, L, N)).transposed()
     bx = lambda n, c, d, m, bv=.003: rigid(B, box(n, P(*c), d, R, bv), bn, m)
     bx('Slide', (0, .075, .072), (.027, .2, .032), body, .005); bx('Frame', (0, .06, .05), (.022, .165, .02), grip, .003); bx('Grip', (0, -.002, .004), (.026, .046, .1), grip, .007)
     for k in range(6): bx('Serration', (0, -.014 + .0085 * k, .073), (.0285, .003, .024), grip, .0008)
@@ -1963,6 +1968,119 @@ def widow():
     B.obj.name = 'Body'; B.scale = {}; return B
 
 
+def furline(B, name, c, dirs, n, L, w, material, bone=None, seed=5):
+    """A strip of fur: many thin pointed tufts, each leaning its own way. c(t) and dirs(t) -> (out, along)."""
+    import random
+    r = random.Random(seed); bm = bmesh.new()
+    for k in range(n):
+        t = (k + r.random()) / n; p = c(t); o, u = dirs(t); d = (u + o * r.uniform(.15, .75) + V3(r.uniform(-.35, .35), r.uniform(-.35, .35), r.uniform(-.25, .25))).normalized(); sd = d.cross(o).normalized(); ln = L * r.uniform(.65, 1.25); ww = w * r.uniform(.7, 1.2); p = p + o * r.uniform(-.01, .012) + sd * r.uniform(-.01, .01)
+        a = p - d * ln * .25; m = p + d * ln * .4 + o * ln * .1; e = p + d * ln; ring0 = [bm.verts.new(a + sd * ww * x + o * ww * .55 * y) for x, y in ((-.7, 0), (0, 1), (.7, 0), (0, -1))]; ring1 = [bm.verts.new(m + sd * ww * x + o * ww * .55 * y) for x, y in ((-1, 0), (0, 1), (1, 0), (0, -1))]; tp = bm.verts.new(e)
+        for j in range(4): bm.faces.new([ring0[j], ring0[(j + 1) % 4], ring1[(j + 1) % 4], ring1[j]]); bm.faces.new([ring1[j], ring1[(j + 1) % 4], tp])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); me = D.meshes.new(name); bm.to_mesh(me); bm.free(); o = D.objects.new(name, me); bpy.context.collection.objects.link(o)
+    if bone: return rigid(B, o, bone, material)
+    return soft(B, o, material)
+
+
+class Lay:
+    """Several surfaces read as one: a ray finds whichever of them is outermost."""
+    def __init__(self, trees): self.t = trees
+    def ray_cast(self, o, d): h = [q for q in (t.ray_cast(o, d) for t in self.t) if q[0]]; return min(h, key=lambda q: q[3]) if h else (None, None, None, None)
+
+
+def vex():
+    """Cassian's associate, still in the habit she wore to the last job. Two butterfly knives and a mouthful of gum."""
+    B = Body('dark', dict(female=1, arm=-.003, fore=-.002, torso=0, leg=.001, soft=3)); bone, sh, elbow, wrist, waist, ank, neck, hd = marks(B); X, Y, Z = V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1); c0 = hd + V3(0, -.012, .09); eyes_brows(B, '1a1012')
+    habit = mat('Habit', '121115', 'cloth', .82, wear='46424c', dirt=.5, fab='cotton_jersey', bump=1.1); line = mat('Lining', 'e0307f', 'cloth', .5, wear='ffa3cc', dirt=.3, fab='cotton_jersey', bump=.6); linen = mat('Linen', 'e9e5dd', 'cloth', .8, wear='ffffff', dirt=.7, fab='rough_linen', bump=.7); hose = mat('Trousers', '1b1a20', 'cloth', .7, wear='5b5866', dirt=.6, fab='denim_fabric', bump=1.1)
+    hide = mat('Straps', '17130f', 'leather', .45, wear='7a6450', fab='fabric_leather_02', bump=1.1); glove = mat('Gloves', 'c92a70', 'leather', .5, wear='ff9cc7', dirt=.7, fab='fabric_leather_02', bump=1.); steel = mat('Steel', 'b9c0cc', 'metal', .18, .95, wear='ffffff', dirt=.5); chrome = mat('Chrome', '8d949e', 'metal', .22, 1., wear='ffffff', dirt=.7); bead = mat('Beads', '1a0d12', 'metal', .25, .1, wear='7a4458'); gum = mat('Gum', 'ff5fa8', 'metal', .14, 0., var=.06, dirt=0, emit=('ff3d94', .35)); hair = mat('Hair', 'ff6db0', 'cloth', .55, var=.25, wear='ffd0e6', dirt=.2); charm = mat('Charm', 'ff4f9c', 'metal', .1, .5, emit=('ff2f8a', 1.6))
+    p = shell(B, 'Trousers', lambda c, i: ank + .05 < c.z < waist + .03 and leg(B, i) > .3, lambda c, i: .008 + .012 * max(0, min(1, (waist - .2 - c.z) / .3)), 5, hems=8); finish(B, p, hose, .005, .3, .004)
+    tn = shell(B, 'Tunic', lambda c, i: waist - .06 < c.z < neck + .03 and abs(c.x) < wrist - .06 and headw(B, i) < .5, lambda c, i: .012 + .03 * max(0, min(1, (abs(c.x) - elbow + .05) / .16)), 7, hems=10, cover=True); drape(B, tn, 14, .03, lambda c: 1 if c.z > neck - .08 or c.z < waist + .03 else 0, bend=1.6, stiff=9); finish(B, tn, habit, .006, .3, .007, trim=(line, .004))
+    for nm, a0, a1, zb in (('HabitF', -121, -59, .13), ('HabitL', -36, 88, .06), ('HabitR', 92, 216, .06)):
+        for m, cl, dz in ((habit, .03, 0), (line, .019, .012)): skirt(B, nm, m, waist + .03, a0, a1, lambda q, zb=zb, dz=dz: ank + zb + dz + .03 * math.sin(q * 15), .16 if nm != 'HabitF' else .1, clear=cl, folds=20, wave=.024, thick=.005)
+    bib = shell(B, 'Guimpe', lambda c, i: neck - .1 - .05 * (1 if c.y < 0 else 0) < c.z + .9 * max(0, abs(c.x) - .1) and c.z < neck + .07 and abs(c.x) < sh - .02 and headw(B, i) < .62, .024, 6, hems=12, cover=False); finish(B, bib, linen, .006, .3, .005, trim=(linen, .003))
+    # the coif leaves only the face; the veil hangs off the crown
+    cf = shell(B, 'Coif', lambda c, i: headw(B, i) > .45 and not (c.y < hd.y - .03 and ((c.x / .066) ** 2 + ((c.z - hd.z - .052) / .088) ** 2) < 1), .0125, 5, hems=14, cover=False); finish(B, cf, linen, .006, .25, .004, trim=(linen, .0035))
+    cowl(B, 'Veil', hd + V3(0, .012, .1), habit, (), .03, 74, .12, .03); cape(B, habit, c0.z + .0, 22, 158, lambda q: waist + .05 + .05 * math.sin(q * 9), (.1, .0, .14, .05, .12), .095, .17, .075, 26, .005)
+    fr = Lay(tree_of(B, [cf]))
+    for k, (x0, x1, L) in enumerate(((.012, .058, .1), (.02, .07, .135), (.0, .045, .075), (-.008, -.05, .07), (-.016, -.062, .1))):  # a fringe nobody at the convent approved
+        q = []
+        for j in range(10):
+            u = j / 9; x = x0 + (x1 - x0) * u ** .8; z = c0.z + .078 - L * u ** 1.5; h = [t.ray_cast(V3(x, -1, z), Y)[0] for t in (fr, B.bvh)]; h = [a for a in h if a]; q.append((min(h, key=lambda a: a.y) if h else V3(x, hd.y - .1, z)) + V3(0, -.006 - .004 * math.sin(u * 3.1), 0))
+        rigid(B, tube('Fringe', smoothpath(q, 1), lambda t: .0085 * (1 - .75 * t ** 2), 7), 'Head', hair)
+    mo = B.bvh.ray_cast(V3(.0, -1, hd.z + .012), Y)[0]; rigid(B, blob('Bubble', mo + V3(.002, -.026, .0), (.027, .027, .027), 2, seg=22, rows=16), 'Head', gum)
+    belt(B, girdle(B, waist + .03, .05, .012, [tn]), .046, .01, hide); tr = Lay(tree_of(B, [tn, bib])); fb = lambda x, z, k: (tr.ray_cast(V3(x, -1, z), Y)[0] or V3(x, -.13, z)) + V3(0, -k, 0)
+    ros = [fb(.085 * math.cos(a), neck - .1 - .17 * (1 - abs(math.cos(a))) ** .8, .008) for a in [math.pi * k / 30 for k in range(31)]]
+    for k, c in enumerate(ros): rigid(B, blob('Bead', c, (.0068,) * 3 if k % 5 else (.01,) * 3, 2, seg=10, rows=7), 'spine_03', bead if k % 5 else chrome)
+    cc = fb(0, neck - .315, .014)
+    for sg in (1, -1):  # where the cross should be there is a butterfly
+        for dz, r, a in ((.02, .062, 38), (-.014, .044, -34)): t = math.radians(a); flat(rigid(B, shard('Wing', cc + V3(sg * .003, 0, dz * .2), cc + V3(sg * r * math.cos(t), -.004, r * math.sin(t)), .038, .007, (0, -1, 0), .62), 'spine_02', charm))
+    rigid(B, tube('CharmBody', [cc + Z * .026, cc - Z * .028], .0052, 8), 'spine_02', chrome)
+    for s in 'lr':
+        sg = 1 if s == 'l' else -1; g = shell(B, 'Glove', lambda c, i, sg=sg: c.x * sg > wrist - .07 and armw(B, i) > .5 and B.sum(i, 'index_02', 'middle_02', 'ring_02', 'pinky_02', 'thumb_02', 'index_03', 'middle_03', 'ring_03', 'pinky_03', 'thumb_03') < .5 and c.x * sg < wrist + .115, .0042, 1, cover=False, hems=5); finish(B, g, glove, .003, .14, .002, 0, trim=(hide, .003)); strap(B, limb_ring(bone['lowerarm_' + s][0], bone['hand_' + s][0], .9, .08), .018, hide, [g], .003, .003, True, reach=.05)
+        boot(B, s, hide, mat('Sole', '0e0c0d', 'cloth', .8), line, .2, 1.02, 7)
+        kn = bone['calf_' + s][0]; strap(B, limb_ring(bone['thigh_' + s][0], kn, .5, .11), .03, hide, [p], .004, .005, True, reach=.06)
+        g0, U, L, N = held(B, s); P = lambda x, y, z=0.: g0 + U * x + L * y + N * z; bn = 'hand_' + s; R = Matrix((U, L, N)).transposed()
+        for dx in (.0, .021):  # a balisong, one handle in the fist and the other folded beside it
+            hl = box('Handle', P(dx * .7, .0 + dx * .4, dx), (.015, .165, .019), R, .004); rigid(B, hl, bn, chrome); [rigid(B, tube('Hole', [P(dx * .6 - .0066, -.055 + .027 * k, dx), P(dx * .6 + .0066, -.055 + .027 * k, dx)], .0042, 8), bn, B.black) for k in range(5)]
+        rigid(B, tube('Pivot', [P(-.008, .078, .004), P(.016, .078, .004)], .0055, 10), bn, steel); flat(rigid(B, blade('Blade', [(-.019, .07), (.019, .07), (.024, .13), (.021, .26), (.01, .33), (-.008, .385), (-.019, .28)], P(0, 0, .004), N, L, U, .009, .005), bn, steel))
+    B.obj.name = 'Body'; B.scale = {}; return B
+
+
+def gunner():
+    """The weaponsmith. He built the rifle himself, nobody else can lift it, and he names every round."""
+    B = Body('light', dict(arm=.032, fore=.03, torso=.05, leg=.024, soft=4)); bone, sh, elbow, wrist, waist, ank, neck, hd = marks(B); X, Y, Z = V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1); c0 = hd + V3(0, -.012, .09); eyes_brows(B, '5b3a22'); add_hair(B, 'Hair_Beard', '6e4020')
+    parka = mat('Parka', '3d4430', 'cloth', .88, wear='8b9270', dirt=.9, dust=.3, fab='denim_fabric', bump=1.4); line = mat('Lining', 'd9661c', 'cloth', .7, wear='ffb070', dirt=.5, fab='cotton_jersey', bump=.7); fur = mat('Fur', 'a98c66', 'cloth', .95, var=.45, wear='e6d3b0', fab='rough_linen', bump=2.2); knit = mat('Jumper', '5a5148', 'cloth', .95, wear='a39684', dirt=.6, fab='rough_linen', bump=2.); pants = mat('Trousers', '4b4f52', 'cloth', .9, wear='9aa0a3', dirt=1., dust=.4, fab='denim_fabric', bump=1.4)
+    hide = mat('Hide', '3a2617', 'leather', .6, wear='a37a50', dirt=.8, fab='fabric_leather_02', bump=1.3); gun = mat('Gun', '2a2e32', 'metal', .42, .9, wear='b4bbc4', dirt=.9, bump=1.1); paint = mat('GunPaint', '4a5138', 'paint', .6, .2, wear='a9adb0', dirt=1.); tape = mat('Tape', 'e2611a', 'cloth', .75, wear='ffb47a', dirt=.8); brass = mat('Brass', 'c9963a', 'metal', .28, 1., wear='ffe2a0', dirt=.7); tip = mat('Tip', 'a4512a', 'metal', .35, .9, wear='e8a070'); rubber = mat('Rubber', '141414', 'cloth', .8); lens = mat('Lens', '3a1804', 'metal', .06, .2, emit=('ff8a2a', 1.3)); steel = mat('Steel', '8d949e', 'metal', .3, .95, wear='ffffff', dirt=.7)
+    p = shell(B, 'Trousers', lambda c, i: ank + .03 < c.z < waist + .03 and leg(B, i) > .3, lambda c, i: .016 + .02 * max(0, min(1, (bone['calf_l'][0].z + .12 - c.z) / .3)), 6, hems=8); finish(B, p, pants, .006, .3, .005)
+    jm = shell(B, 'Jumper', lambda c, i: waist - .04 < c.z < neck + .05 and abs(c.x) < sh + .02 and headw(B, i) < .6, .01, 4, hems=8, cover=True); finish(B, jm, knit, .006, .22, .004)
+    for s in 'lr':
+        kn = bone['calf_' + s][0]; plates(B, 'KneePad', lambda c, i, sg=(1 if s == 'l' else -1): c.x * sg > 0 and kn.z - .07 < c.z < kn.z + .075 and c.y < kn.y - .01 and leg(B, i) > .5, .034, [V3(kn.x, -.1, kn.z + z) for z in (-.04, .04)], rubber, 3, gap=.006, thick=.012, bev=.004)
+    jk = jacket(B, 'Parka', parka, line, waist, neck - .005, wrist, sh, lambda c: .075 + .03 * max(0, (c.z - waist) / .4), .034, .026)
+    for nm, a0, a1 in (('ParkaL', -56, 88), ('ParkaR', 92, 236)): skirt(B, nm, parka, waist + .05, a0, a1, lambda q: waist - .3 + .015 * math.sin(q * 15), .07, clear=.05, folds=14, wave=.018, thick=.012)
+    for a0, a1 in ((-56, 88), (92, 236)):  # fur along the hem
+        an = lambda t, a0=a0, a1=a1: math.radians(a0 + (a1 - a0) * t); dd = lambda t: V3(math.cos(an(t)), math.sin(an(t)), 0)
+        def hc(t): d = dd(t); h = B.bvh.ray_cast(V3(0, 0, waist + .02) + d * .6, -d)[0]; return d * ((V3(h.x, h.y, 0).length if h else .18) + .118) + V3(0, .018, waist - .295)
+        furline(B, 'HemFur', hc, lambda t: (dd(t), -Z), 150, .06, .011, fur, seed=int(a0) + 90)
+    for s in 'lr': c = B.bvh.ray_cast(V3((.5 if s == 'l' else -.5), 0, waist - .34), V3(-1 if s == 'l' else 1, 0, 0))[0]; sg = 1 if s == 'l' else -1; rigid(B, box('Cargo', c + V3(sg * .032, -.01, 0), (.034, .13, .15), bevel=.012), 'thigh_' + s, pants); rigid(B, box('CargoFlap', c + V3(sg * .036, -.01, .062), (.036, .138, .05), bevel=.01), 'thigh_' + s, hide)
+    hd_ = lambda t: (lambda a: V3(math.cos(a), math.sin(a) * .92, 0))(math.radians(-60 + 300 * t))
+    for row, (r0, dz, up0) in enumerate(((.14, .02, 1.), (.165, .0, .5), (.18, -.035, -.15), (.17, -.06, -.7))):  # the hood lies open round his neck
+        furline(B, 'HoodFur', lambda t: V3(0, hd.y + .03, neck + dz + .05 * max(0, hd_(t).y)) + hd_(t) * (r0 + .03 * max(0, hd_(t).y)), lambda t: (hd_(t), (hd_(t) * .7 + Z * up0).normalized()), 130, .085, .015, fur, seed=row)
+    lay = Lay(tree_of(B, [jk, jm])); f = lambda x, z, k: (lay.ray_cast(V3(x, -1, z), Y)[0] or V3(x, -.2, z)) + V3(0, -k, 0); bk = lambda x, z, k: (lay.ray_cast(V3(x, 1, z), -Y)[0] or V3(x, .2, z)) + V3(0, k, 0)
+    # a bandolier of rounds as long as a hand
+    path = [f(-.16 + .32 * t, neck - .05 - (neck - waist - .1) * t, .012) for t in [k / 11 for k in range(12)]]; strap(B, path, .07, hide, [jk, jm], .01, .008, bone='spine_02', reach=.2)
+    for k in range(9):
+        t = (k + .7) / 10; i = int(t * 11); c = path[i].lerp(path[min(11, i + 1)], t * 11 - i) + V3(0, -.021, 0); d = (V3(.55, 0, .62)).normalized(); b0 = 'spine_03' if t < .45 else 'spine_02'
+        rigid(B, tube('Case', [c - d * .062, c - d * .058, c + d * .018, c + d * .03], lambda q: .0135 if q < .8 else .0098, 12), b0, brass); rigid(B, tube('Bullet', [c + d * .029, c + d * .05, c + d * .07], lambda q: .0094 * (1 - .8 * q ** 2), 10), b0, tip)
+    belt(B, girdle(B, waist + .02, .07, .02, [jm, jk]), .062, .014, hide); rigid(B, box('Plate', f(0, waist + .025, .03), (.085, .014, .066), bevel=.008), 'pelvis', steel); rigid(B, box('PlateIn', f(0, waist + .025, .039), (.05, .008, .036), bevel=.005), 'pelvis', brass)
+    for x in (.125, .195, -.15): rigid(B, box('Pouch', f(x, waist - .02, .036), (.062, .046, .1), bevel=.012), 'pelvis', hide); rigid(B, box('PouchFlap', f(x, waist + .024, .04), (.067, .052, .034), bevel=.01), 'pelvis', parka)
+    # his workshop, on his back
+    c = bk(0, neck - .19, .09); rigid(B, box('Crate', c, (.33, .17, .36), bevel=.018), 'spine_03', paint); rigid(B, box('Lid', c + Z * .175, (.345, .185, .04), bevel=.012), 'spine_03', gun); rigid(B, tube('Roll', [c + V3(x, .0, -.235) for x in (-.2, -.19, .19, .2)], lambda q: .066, 18), 'spine_03', hide)
+    for x in (-.1, .1): rigid(B, box('Latch', c + V3(x, .09, .13), (.035, .014, .07), bevel=.004), 'spine_03', steel); rigid(B, box('CrateTape', c + V3(x, .0, 0), (.03, .176, .366), bevel=.006), 'spine_03', tape)
+    for k in range(4): a = c + V3(-.12 + .08 * k, -.01, .2); rigid(B, tube('Shell', [a, a + Z * .1], .024, 14), 'spine_03', brass); rigid(B, tube('ShellTip', [a + Z * .1, a + Z * .15, a + Z * .19], lambda q: .0225 * (1 - .85 * q ** 2), 12), 'spine_03', tip)
+    for s in 'lr':
+        sg = 1 if s == 'l' else -1; strap(B, [f(sg * .125, neck - .04 - .05 * k, .008) for k in range(6)], .04, hide, [jk], .01, .008, bone='spine_03', reach=.2)
+        g = shell(B, 'Mitt', lambda c, i, sg=sg: c.x * sg > wrist - .05 and armw(B, i) > .5, .009, 2, cover=True, hems=5); finish(B, g, hide, .004, .16, .003, 0)
+        w = bone['hand_' + s][0]; cd = lambda t: V3(0, math.cos(6.2832 * t), math.sin(6.2832 * t)); furline(B, 'CuffFur', lambda t, sg=sg, w=w: V3(sg * (wrist - .03), w.y, w.z) + cd(t) * .055, lambda t, sg=sg: (cd(t), V3(sg, 0, 0)), 110, .05, .01, fur, 'lowerarm_' + s, 9)
+        boot(B, s, hide, rubber, fur, .2, 1.22, 6, cap=steel)
+    # the hat, the flaps, the goggles pushed up
+    sharp(rigid(B, blob('Hat', c0 + V3(0, .008, .075), (.106, .122, .076), 2.5, seg=30, rows=14), 'Head', hide), 60)
+    hh = lambda t: V3(math.cos(6.2832 * t) * .9, math.sin(6.2832 * t), 0)
+    for row in range(3): furline(B, 'HatFur', lambda t: c0 + V3(0, .006, .04 + .022 * row) + hh(t) * .109, lambda t: (hh(t), Z), 110, .055, .012, fur, 'Head', 20 + row)
+    for sg in (1, -1):
+        for row in range(5): furline(B, 'Flap', lambda t, sg=sg: c0 + V3(sg * (.094 + .004 * row), -.05 + .1 * t, .045 - .03 * row), lambda t, sg=sg: (X * sg, -Z), 26, .055, .013, fur, 'Head', 30 + row)
+        q = c0 + V3(sg * .042, -.128, .094); rigid(B, tube('Goggle', [q + V3(0, .03, -.006), q], .034, 20), 'Head', gun); rigid(B, blob('Lens', q + V3(0, -.001, 0), (.028, .008, .028), 2, seg=18, rows=8), 'Head', lens)
+    rigid(B, tube('GoggleStrap', [c0 + V3(math.cos(a) * .115, .008 + math.sin(a) * .13, .09) for a in [2 * math.pi * k / 30 for k in range(30)]], .009, 6, True), 'Head', rubber)
+    # the rifle
+    g0, U, L, N = aimed(B, 'r'); P = lambda x, y, z: g0 + U * x + L * y + N * z; bn = 'hand_r'; R = Matrix((U, L, N)).transposed(); bx = lambda n, c, d, m, bv=.005: rigid(B, box(n, P(*c), d, R, bv), bn, m); tb = lambda n, pts, r, m, seg=16: rigid(B, tube(n, [P(*q) for q in pts], r, seg), bn, m)
+    bx('Grip', (0, -.004, -.0), (.032, .05, .12), rubber, .01); bx('Receiver', (0, .12, .088), (.056, .44, .078), paint, .01); bx('ReceiverTop', (0, .12, .134), (.044, .42, .02), gun, .004); bx('MagWell', (0, .17, .04), (.05, .12, .05), gun, .006); bx('Magazine', (0, .178, -.04), (.044, .1, .15), gun, .008); bx('MagTape', (0, .178, -.06), (.047, .104, .03), tape, .004)
+    bx('Stock', (0, -.2, .084), (.04, .24, .042), gun, .008); bx('Butt', (0, -.335, .06), (.046, .05, .15), paint, .01); bx('Pad', (0, -.366, .06), (.048, .022, .156), rubber, .008); bx('Cheek', (0, -.21, .122), (.044, .15, .03), rubber, .01)
+    tb('Shroud', [(0, .33, .094), (0, .345, .094), (0, .53, .094), (0, .545, .094)], lambda q: .034, paint); [bx('Vent', (sx * .033, .38 + .05 * k, .094), (.006, .03, .014), B.black, .002) for k in range(3) for sx in (1, -1)]; tb('Barrel', [(0, .54, .094), (0, .7, .094), (0, .85, .094)], lambda q: .02 - .004 * q, gun); tb('BarrelTape', [(0, .62, .094), (0, .66, .094)], .0215, tape)
+    bx('Brake', (0, .88, .094), (.066, .13, .05), gun, .01); [bx('BrakeSlot', (sx * .033, 0.845 + .035 * k, .094), (.008, .018, .03), B.black, .002) for k in range(3) for sx in (1, -1)]; tb('Bore', [(0, .942, .094), (0, .95, .094)], .0125, B.black)
+    tb('Scope', [(0, -.01, .192), (0, .05, .192), (0, .07, .192), (0, .2, .192), (0, .22, .192), (0, .3, .192)], lambda q: .025 if q < .2 else .017 if q < .7 else .03, gun); rigid(B, blob('ScopeLens', P(0, .302, .192), (.026, .005, .026), 2, seg=16, rows=8), bn, lens); [bx('Mount', (0, y, .162), (.03, .025, .04), gun, .004) for y in (.07, .2)]; tb('Turret', [(0, .135, .2), (0, .135, .225)], .012, steel, 12)
+    for sx in (1, -1): tb('Bipod', [(sx * .03, .55, .06), (sx * .038, .36, .035)], .0085, steel, 8); tb('Foot', [(sx * .038, .37, .035), (sx * .038, .345, .034)], .013, rubber, 8)
+    tb('Bolt', [(-.028, .02, .1), (-.07, .01, .085)], .008, steel, 8); rigid(B, blob('BoltKnob', P(-.076, .008, .083), (.015,) * 3, 2, seg=12, rows=8), bn, steel); [bx('Tally', (.0285, .02 + .016 * k, .09), (.002, .005, .03), tape, .0005) for k in range(7)]
+    B.obj.name = 'Body'; B.scale = dict(hand_l=1.08, hand_r=1.08); return B
+
+
 def locs(B, c0, pick, n, flow, length, width, hair, cuff, seed=3, steps=13):
     """Locs: round, rope-like, each rooted on the scalp and resting on the ones below. Some carry a metal cuff."""
     import random
@@ -2096,7 +2214,7 @@ def wockee():
 # ------------------------------------------------------------------ run
 for name in ONLY:
     bpy.ops.wm.read_factory_settings(use_empty=True); D = bpy.data
-    B = {'rook': rook, 'cable': cable, 'forge': forge, 'cipher': cipher, 'king': king, 'volt': volt, 'halfsword': halfsword, 'coldforge': coldforge, 'epochus': epochus, 'lavaeyes': lavaeyes, 'skullbash': skullbash, 'cassian': cassian, 'silhouette': silhouette, 'widow': widow, 'shipking': shipking, 'wockee': wockee}[name]()
+    B = {'rook': rook, 'cable': cable, 'forge': forge, 'cipher': cipher, 'king': king, 'volt': volt, 'halfsword': halfsword, 'coldforge': coldforge, 'epochus': epochus, 'lavaeyes': lavaeyes, 'skullbash': skullbash, 'cassian': cassian, 'silhouette': silhouette, 'widow': widow, 'shipking': shipking, 'wockee': wockee, 'vex': vex, 'gunner': gunner}[name]()
     strip_covered(B)
     count = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons)
     cloth = [o for o in D.objects if o.type == 'MESH' and count(o) > 2500 and o is not B.obj and o.name not in ('Eyes', 'Brows') and not o.name.startswith('Sigil')]; total = sum(count(o) for o in cloth); rest = 34000 / max(1, total)

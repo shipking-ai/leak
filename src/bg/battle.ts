@@ -178,7 +178,7 @@ export class Battle {
     // zoomed all the way in: look out of the fighter's own eyes, and step outside for throws, falls and leaps
     const first = o.first, inside = first && !w.over && this.intro <= 0.25 && me.st !== 'spawn' && !(me.st === 'dead' && me.t > 46);
     GHOST.value = inside ? 0 : 1; o.minPitch = first ? -1.15 : -0.25; o.maxPitch = first ? 1.25 : 1.15; if (!first) o.pitch = clamp(o.pitch, -0.25, 1.15);
-    let fx = Math.cos(o.yaw), fz = Math.sin(o.yaw); const cp = Math.cos(o.pitch), sp = Math.sin(o.pitch); let x = b.x, y = Math.max(-5, b.y), z = b.z, dist = (first ? 4.8 : o.dist) + (me.char === 11 ? 1.5 : me.char === 12 ? 0.7 : 0) + (portrait ? 1.4 : 0) + (me.skill?.leap && me.st === 'skill' ? 2.2 : 0) + (me.slot === 4 && me.st === 'skill' ? (me.ult > 0 ? 3 : 4.5) : 0), side = portrait ? 0 : 0.55, up = (me.char === 11 ? 1.95 : me.char === 12 ? 1.78 : 1.62) * (me.adm?.giant ? 1.6 : 1); if (me.adm?.giant) dist *= 1.45;
+    let fx = Math.cos(o.yaw), fz = Math.sin(o.yaw); const cp = Math.cos(o.pitch), sp = Math.sin(o.pitch); let x = b.x, y = Math.max(-5, b.y), z = b.z, dist = (first ? 4.8 : o.dist) + (me.char === 11 ? 1.5 : me.char === 12 ? 0.7 : me.char === 17 ? 0.9 : 0) + (portrait ? 1.4 : 0) + (me.skill?.leap && me.st === 'skill' ? 2.2 : 0) + (me.slot === 4 && me.st === 'skill' ? (me.ult > 0 ? 3 : 4.5) : 0), side = portrait ? 0 : 0.55, up = (me.char === 11 ? 1.95 : me.char === 12 ? 1.78 : 1.62) * (me.adm?.giant ? 1.6 : 1); if (me.adm?.giant) dist *= 1.45;
     if (w.over) { const v = this.view.bodies[w.winner] ?? b; x = v.x; y = v.y; z = v.z; const a = w.over * 0.004 + 0.4; fx = Math.cos(a); fz = Math.sin(a); dist = 4.2; side = 0; } else if (me.st === 'dead') { const k = me.lastHit >= 0 ? this.view.bodies[me.lastHit] : null; if (k) { x = k.x; y = k.y; z = k.z; } dist = 7; }
     const run = clamp(Math.hypot(me.vx, me.vz) / 9, 0, 1.6); this.lead = lerp(this.lead, run, 1 - Math.exp(-dt * 4));
     const tx = x - fz * side, tz = z + fx * side, ty = y + up; let d = dist; const map = MAPS[this.opts.map], body = hazardAt(w.tick, w.hazards).body, shut = body ? [...map.solids, body] : map.solids; // pull the camera in front of walls
@@ -196,6 +196,8 @@ export class Battle {
     }
     for (let i = 0; i < 3; i++) this.camPos[i] = lerp(this.camPos[i], want[i], qs); for (let i = 0; i < 3; i++) this.camTar[i] = lerp(this.camTar[i], tar[i], qe);
     this.fov = lerp(this.fov, (portrait ? 66 : 54) - (S && this.shot !== 2 ? 8 : 0) + this.lead * 6 - this.fx.punch * 5, 1 - Math.exp(-dt * 10)); this.roll = lerp(this.roll, 0, 1 - Math.exp(-dt * 6));
+    // a wall at the player's back brings the camera right up to them: let them go see-through rather than fill the screen
+    { const room = Math.hypot(this.camPos[0] - b.x, this.camPos[1] - (b.y + 1.2), this.camPos[2] - b.z), big = me.char === 11 || me.char === 17 ? 1.35 : 1; b.f.u.uFade.value = first || S || w.over ? 1 : clamp((room / big - 1.1) / 1.3, 0.3, 1); }
     // the fists come up when somebody is close or a punch has just been thrown; otherwise the arms swing like anyone's
     if (me.st === 'm1' || me.st === 'stun' || me.st === 'block' || me.combo > 0 || w.f.some((f) => f !== me && alive(f) && Math.hypot(f.x - me.x, f.z - me.z) < 4.2 && Math.abs(f.y - me.y) < 3)) this.upT = 1.6; else this.upT -= dt; b.f.guard = this.upT > 0;
     const lost = me.st === 'fly' || me.st === 'down' || me.st === 'held' || me.st === 'dead' ? 1 : me.st === 'rise' ? clamp(1 - me.t / 16, 0, 1) : me.st === 'skill' && me.skill?.leap ? 0.25 : 0;
