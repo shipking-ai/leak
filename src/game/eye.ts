@@ -14,7 +14,7 @@ export class FirstPerson {
   k = 0;
   readonly at = new THREE.Vector3(); readonly dir = new THREE.Vector3(0, 0, 1);
   /** head tilt (radians) and how far the eyelids are shut */
-  roll = 0; lid = 0;
+  roll = 0; lid = 0; /** wide open: nobody blinks through their own finisher */ stare = false;
   private piv = new THREE.Vector3(); private h = new THREE.Vector3(); private u = new THREE.Vector3(); private s = new THREE.Vector3(); private q = new THREE.Quaternion(); private hq = new THREE.Quaternion();
   private who: Fighter | null = null; private loose = 0; private was = 0; private kick = 0; private kickV = 0; private tilt = 0;
   /** `yaw` and `pitch` are where the player looks; `go` is how much the body's own tumbling carries the head, 0..1. */
@@ -26,7 +26,7 @@ export class FirstPerson {
     f.joint('Head', this.h).sub(f.pos); this.h.y -= 0.03 * s; this.piv.lerp(this.h, e(go > 0.5 ? 26 : 18));
     this.loose += (go - this.loose) * e(go > this.loose ? 7 : 4.5); f.headTurn(this.hq); if (fresh) this.q.copy(this.hq); else this.q.slerp(this.hq, e(11));
     // a knock snaps the head aside and shuts the eyes for a moment
-    if (f.jolt > this.was + 0.3) { this.kickV += (Math.random() < 0.5 ? -1 : 1) * Math.min(1, f.jolt) * 1.5; this.lid = Math.max(this.lid, Math.min(0.85, f.jolt * 0.7)); } this.was = f.jolt;
+    if (f.jolt > this.was + 0.3) { this.kickV += (Math.random() < 0.5 ? -1 : 1) * Math.min(1, f.jolt) * 1.5; this.lid = Math.max(this.lid, Math.min(this.stare ? 0.25 : 0.85, f.jolt * 0.7)); } this.was = f.jolt;
     this.kickV += (-this.kick * 170 - this.kickV * 15) * Math.min(dt, 0.033); this.kick += this.kickV * Math.min(dt, 0.033); this.lid = Math.max(shut, this.lid - dt * 6);
     const side = -(f.speed.x * -cz + f.speed.z * cx); this.tilt += (Math.max(-1, Math.min(1, side / 9)) * 0.03 - this.tilt) * e(6);
     // looking down turns the head about the neck, so the eyes travel forward and past the chest

@@ -51,19 +51,31 @@ for (const [x, z] of [[-14.6, 11.6], [-17.8, 13.4], [-13.6, 15.4]]) put('parasol
 for (const [x, z, y] of [[-14.5, 12.6, 1.3], [-17.7, 12.3, 1.8], [-12.5, 15.7, 0.1], [-15.7, 14.9, 1.5]]) put('cafe', x, z, y, 0.8, 1.7);
 put('cart', -10.4, 13.4, 0.62, 2.3, 1.4); put('board', -11.6, 10.9, 0.5, 0.9, 0.7); put('bin', 17.4, 13.9, 1, 0.7, 0.7); put('bin', -11.2, -13.1, 0, 0.7, 0.7); put('statue', 0, -14.6, 0, 4.3, 4.3);
 
-const SOLID: Box[] = [...BLOCKS, ...THINGS.map((t) => ({ x0: t.x - t.hx, x1: t.x + t.hx, z0: t.z - t.hz, z1: t.z + t.hz }))];
+/** How high the top of a low thing is. Anything missing here is a wall as far as feet are concerned. */
+const TOP: Record<string, number> = { bench: 0.62, bags: 0.8, bin: 1.02, crate: 0.48, bollard: 0.94, hydrant: 0.8, cafe: 0.86 };
+interface Solid extends Box { h: number; car?: Thing }
+/** What the square keeps for people to play with. Yaw 0 faces south, towards the way in. */
+export const MACHINE = { x: 6.4, z: -10.6 }, GOAL = { x: 8.45, half: 1.6, h: 1.95, deep: 0.95 };
+const SOLID: Solid[] = [...BLOCKS.map((b) => ({ ...b, h: 99 })), ...THINGS.map((t) => ({ x0: t.x - t.hx, x1: t.x + t.hx, z0: t.z - t.hz, z1: t.z + t.hz, h: t.k === 'sedan' || t.k === 'hatch' ? 1.42 : TOP[t.k] ?? 99, car: t.k === 'sedan' || t.k === 'hatch' ? t : undefined })),
+  { x0: MACHINE.x - 0.55, x1: MACHINE.x + 0.55, z0: MACHINE.z - 0.5, z1: MACHINE.z + 0.4, h: 99 }, ...[-1, 1].map((s) => ({ x0: Math.min(s * (GOAL.x + GOAL.deep), s * (GOAL.x + GOAL.deep - 0.1)), x1: Math.max(s * (GOAL.x + GOAL.deep), s * (GOAL.x + GOAL.deep - 0.1)), z0: -GOAL.half, z1: GOAL.half, h: GOAL.h }))];
+/** A car is lower over its bonnet and boot than over its roof. */
+const top = (b: Solid, x: number, z: number) => { if (!b.car) return b.h; const t = b.car, along = (x - t.x) * Math.sin(t.yaw) + (z - t.z) * Math.cos(t.yaw); return Math.abs(along) < 1.15 ? 1.42 : 0.98; };
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-/** Move a body of radius r out of anything solid; it slides along walls instead of stopping. */
-export function slide(x: number, z: number, r = 0.38): [number, number] {
+const STEP = 0.28;
+/** What is underfoot for somebody at height y. */
+export function floor(x: number, z: number, y: number): number { let f = 0; for (const b of SOLID) if (b.h < 9 && x > b.x0 - 0.12 && x < b.x1 + 0.12 && z > b.z0 - 0.12 && z < b.z1 + 0.12) { const t = top(b, x, z); if (t <= y + STEP && t > f) f = t; } return f; }
+/** Move a body of radius r out of anything solid; it slides along walls instead of stopping. Feet above a low thing clear it. */
+export function slide(x: number, z: number, r = 0.38, y = 0): [number, number] {
   x = clamp(x, -CITY.x + r + 0.3, CITY.x - r - 0.3); z = clamp(z, -CITY.z + r + 0.3, CITY.z - r - 0.3);
-  for (const b of SOLID) { if (x <= b.x0 - r || x >= b.x1 + r || z <= b.z0 - r || z >= b.z1 + r) continue; const l = x - (b.x0 - r), q = b.x1 + r - x, n = z - (b.z0 - r), s = b.z1 + r - z, m = Math.min(l, q, n, s); if (m === l) x = b.x0 - r; else if (m === q) x = b.x1 + r; else if (m === n) z = b.z0 - r; else z = b.z1 + r; }
+  for (const b of SOLID) { if (x <= b.x0 - r || x >= b.x1 + r || z <= b.z0 - r || z >= b.z1 + r || (b.h < 9 && y + STEP > top(b, x, z))) continue; const l = x - (b.x0 - r), q = b.x1 + r - x, n = z - (b.z0 - r), s = b.z1 + r - z, m = Math.min(l, q, n, s); if (m === l) x = b.x0 - r; else if (m === q) x = b.x1 + r; else if (m === n) z = b.z0 - r; else z = b.z1 + r; }
   return [x, z];
 }
 /** Whether a straight walk between two points is free. */
 export function open(x0: number, z0: number, x1: number, z1: number, r = 0.45): boolean {
   const d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / 0.6)); for (let i = 0; i <= n; i++) { const x = x0 + ((x1 - x0) * i) / n, z = z0 + ((z1 - z0) * i) / n; if (Math.abs(x) > CITY.x - 0.6 || Math.abs(z) > CITY.z - 0.6) return false; for (const b of SOLID) if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return false; } return true;
 }
+const SIGHT: Box[] = [...BLOCKS, ...SOLID.filter((b) => b.x0 > -2.3 && b.x1 < 2.3 && b.h > 9)]; // the statue is big enough to end up inside
 /** How far the camera can pull back from a point before it meets a building. */
 export function reach(x: number, z: number, dx: number, dz: number, want: number): number {
-  for (let k = 0; k <= want; k += 0.2) { const cx = x + dx * k, cz = z + dz * k; if (Math.abs(cx) > CITY.x - 0.3 || Math.abs(cz) > CITY.z - 0.3 || BLOCKS.some((b) => cx > b.x0 - 0.3 && cx < b.x1 + 0.3 && cz > b.z0 - 0.3 && cz < b.z1 + 0.3)) return Math.max(0.3, k - 0.25); } return want;
+  for (let k = 0; k <= want; k += 0.2) { const cx = x + dx * k, cz = z + dz * k; if (Math.abs(cx) > CITY.x - 0.3 || Math.abs(cz) > CITY.z - 0.3 || SIGHT.some((b) => cx > b.x0 - 0.3 && cx < b.x1 + 0.3 && cz > b.z0 - 0.3 && cz < b.z1 + 0.3)) return Math.max(0.3, k - 0.25); } return want;
 }

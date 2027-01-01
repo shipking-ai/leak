@@ -1,5 +1,5 @@
 // Walks the district without a browser: nobody can enter a building or leave the map, and every street is reachable.
-import { BLOCKS, CITY, open, reach, slide, THINGS } from '../src/game/cityMap';
+import { BLOCKS, CITY, GOAL, open, reach, slide, THINGS } from '../src/game/cityMap';
 declare const process: { exit(code: number): never };
 let bad = 0; const check = (n: string, ok: boolean, d = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${n} ${d}`); if (!ok) bad++; };
 let s = 4242; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -10,5 +10,5 @@ check('walkers never enter a building', into === 0, String(into)); check('walker
 const key = (x: number, z: number) => x + ',' + z, seen = new Set([key(0, 10)]), q = [[0, 10]]; while (q.length) { const [x, z] = q.pop()!; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = key(x + dx, z + dz); if (!seen.has(k) && open(x, z, x + dx, z + dz)) { seen.add(k); q.push([x + dx, z + dz]); } } }
 let miss = 0, free = 0; for (let x = -74; x < 75; x++) for (let z = -71; z < 72; z++) if (open(x, z, x, z)) { free++; if (!seen.has(key(x, z))) miss++; }
 check('every street is reachable', miss < free * 0.002, `${miss} of ${free} m2 cut off`);
-check('court is clear', open(-9, 0, 9, 0, 1) && !THINGS.some((t) => Math.hypot(t.x, t.z) < 9.5));
+check('court is clear from goal to goal', open(0.15 - GOAL.x, 0, GOAL.x - 0.15, 0, 1) && !THINGS.some((t) => Math.hypot(t.x, t.z) < 9.5));
 process.exit(bad ? 1 : 0);

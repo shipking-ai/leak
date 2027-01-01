@@ -65,6 +65,19 @@ function wings(glow: THREE.Color) {
     for (let i = 0; i < 9; i++) { const u = i / 8, L = 0.3 + 0.34 * Math.sin(Math.PI * (0.22 + u * 0.66)), a = s * (0.16 + u * 0.95), x = s * (0.1 + u * 0.5), y = 0.1 + Math.sin(u * 2.3) * 0.19, z = -0.05 - u * 0.15 - (i % 2) * 0.008; const blade: [number, number][] = [[-0.02, 0], [0.02, 0], [0.031, -L * 0.55], [0.006, -L], [-0.022, -L * 0.6]]; add(g, ext(blade, 0.002, 0.003), m, [x, y, z], [0.16, 0, a]); add(g, ext([[-0.0026, -0.03], [0.0026, -0.03], [0.0012, -L * 0.82]], 0.008, 0.0005), e, [x, y, z], [0.16, 0, a]); } }
   return g;
 }
+function headphones(r: number, glow: THREE.Color) {
+  const g = new THREE.Group(), shell = new THREE.MeshPhysicalMaterial({ color: 0x8f1c14, roughness: 0.3, clearcoat: 0.7 }), pad = dark(0.85), lit = new THREE.MeshStandardMaterial({ color: 0x120d0a, emissive: glow, emissiveIntensity: 1.8, roughness: 0.4 }), R = r * 1.13;
+  add(g, new THREE.TorusGeometry(R, 0.0105, 10, 48, Math.PI * 0.94), shell, [0, 0, 0], [0, 0, Math.PI * 0.03], [1, 1.16, 1.9]); add(g, new THREE.TorusGeometry(R * 0.955, 0.0085, 8, 40, Math.PI * 0.5), pad, [0, 0, 0], [0, 0, Math.PI * 0.25], [1, 1.16, 1.9]);
+  for (const s of [-1, 1]) { const y = -0.045, z = [0, 0, (s * Math.PI) / 2] as V; add(g, new THREE.CylinderGeometry(0.004, 0.004, 0.05, 10), steel(), [s * R, -0.008, 0]); add(g, new THREE.CylinderGeometry(0.046, 0.05, 0.026, 32), shell, [s * (R + 0.008), y, 0], z); add(g, new THREE.TorusGeometry(0.036, 0.0145, 12, 32), pad, [s * (R - 0.01), y, 0], [0, Math.PI / 2, 0]); add(g, new THREE.TorusGeometry(0.034, 0.0032, 8, 36), lit, [s * (R + 0.022), y, 0], [0, Math.PI / 2, 0]); add(g, new THREE.CylinderGeometry(0.018, 0.02, 0.008, 24), steel(), [s * (R + 0.023), y, 0], z); }
+  return g;
+}
+function boombox(glow: THREE.Color) {
+  const g = new THREE.Group(), body = new THREE.MeshPhysicalMaterial({ color: 0x1b1a1c, roughness: 0.42, clearcoat: 0.4 }), cone = new THREE.MeshStandardMaterial({ color: 0x2a2624, roughness: 0.8 }), lit = new THREE.MeshStandardMaterial({ color: 0x0d0b0a, emissive: glow, emissiveIntensity: 1.6 }), m = steel(), r = (w: number, h: number) => { const a = 0.018; return [[-w / 2 + a, -h / 2], [w / 2 - a, -h / 2], [w / 2, -h / 2 + a], [w / 2, h / 2 - a], [w / 2 - a, h / 2], [-w / 2 + a, h / 2], [-w / 2, h / 2 - a], [-w / 2, -h / 2 + a]] as [number, number][]; };
+  add(g, ext(r(0.56, 0.27), 0.09, 0.01), body); add(g, ext(r(0.53, 0.24), 0.004, 0.002), cone, [0, 0, -0.052]);
+  for (const s of [-1, 1]) { add(g, new THREE.TorusGeometry(0.088, 0.008, 10, 44), m, [s * 0.165, -0.015, -0.06]); add(g, new THREE.ConeGeometry(0.08, 0.03, 40, 1, true), cone, [s * 0.165, -0.015, -0.052], [Math.PI / 2, 0, 0]); add(g, new THREE.SphereGeometry(0.03, 20, 12), m, [s * 0.165, -0.015, -0.05], [0, 0, 0], [1, 1, 0.5]); add(g, new THREE.TorusGeometry(0.1, 0.0028, 8, 48), lit, [s * 0.165, -0.015, -0.058]); add(g, new THREE.CylinderGeometry(0.007, 0.007, 0.09, 10), m, [s * 0.2, 0.17, 0]); add(g, ext([[-0.02, -0.5], [0.02, -0.5], [0.02, 0.28], [-0.02, 0.28]], 0.006, 0.002), leather(), [s * 0.13, 0.05, 0.06]); }
+  add(g, new THREE.CapsuleGeometry(0.0115, 0.38, 6, 14), m, [0, 0.215, 0], [0, 0, Math.PI / 2]); add(g, ext(r(0.11, 0.075), 0.006, 0.003), m, [0, -0.045, -0.056]); for (const s of [-1, 1]) add(g, new THREE.TorusGeometry(0.014, 0.0035, 8, 20), dark(), [s * 0.026, -0.045, -0.064]); for (let i = 0; i < 9; i++) add(g, new THREE.BoxGeometry(0.008, 0.012 + 0.022 * Math.abs(Math.sin(i * 1.7)), 0.004), lit, [-0.044 + i * 0.011, 0.045, -0.06]); for (let i = 0; i < 5; i++) add(g, new THREE.BoxGeometry(0.026, 0.012, 0.02), m, [-0.07 + i * 0.035, 0.145, -0.01]);
+  return g;
+}
 /** Build one piece and hang it. Returns the object so it can be taken off again. */
 export function hangGear(model: THREE.Object3D, char: CharId, slot: 'head' | 'back', kind: number, power: number): THREE.Object3D | null {
   let body = null as THREE.SkinnedMesh | null; model.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh && !body) body = m; }); if (!body || !kind) return null;
@@ -74,7 +87,7 @@ export function hangGear(model: THREE.Object3D, char: CharId, slot: 'head' | 'ba
   if (slot === 'head') {
     const top = F.up; if (kind === 1) { g = crown(F.r); g.position.set(0, top - 0.035, F.fwd); g.rotation.x = -0.1; }
     else if (kind === 2) { g = new THREE.Group(); const m = new THREE.MeshStandardMaterial({ color: 0x1a1712, emissive: glow, emissiveIntensity: 2.6, roughness: 0.3 }); add(g, new THREE.TorusGeometry(0.135, 0.0065, 10, 72), m, [0, 0, 0], [Math.PI / 2, 0, 0]); add(g, new THREE.TorusGeometry(0.153, 0.0035, 8, 72), gold(), [0, 0, 0], [Math.PI / 2, 0, 0]); g.position.set(0, top + 0.16, -0.045); g.rotation.x = -0.32; }
-    else if (kind === 3) { g = horns(F.r); g.position.set(0, top - 0.03, F.fwd); } else { g = shades(F.r); g.position.set(0, F.eye, F.fwd); }
-  } else { g = kind === 1 ? swords() : kind === 2 ? banner(glow) : wings(glow); g.position.set(0, 0.02, -F.back); }
+    else if (kind === 3) { g = horns(F.r); g.position.set(0, top - 0.03, F.fwd); } else if (kind === 5) { g = headphones(F.r, glow); g.position.set(0, top - 0.075, F.fwd); } else { g = shades(F.r); g.position.set(0, F.eye, F.fwd); }
+  } else { g = kind === 1 ? swords() : kind === 2 ? banner(glow) : kind === 4 ? boombox(glow) : wings(glow); g.position.set(0, 0.02, -F.back - (kind === 4 ? 0.05 : 0)); if (kind === 4) g.rotation.z = 0.12; }
   g.position.add(at); const o = new THREE.Group(); o.add(g); o.matrixAutoUpdate = false; o.matrix.copy(sk.boneInverses[i]); sk.bones[i].add(o); return o;
 }

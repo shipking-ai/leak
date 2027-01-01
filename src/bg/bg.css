@@ -82,3 +82,10 @@
 /* Half Sword: the moves his borrowed element has changed */
 .bg-skills[data-f="0"]{--fk:#b48bff}.bg-skills[data-f="1"]{--fk:#8fd3ff}.bg-skills[data-f="2"]{--fk:#ff8a3c}.bg-skills[data-f="3"]{--fk:#4fe3b4}.bg-skills[data-f="4"]{--fk:#ff5a50}.bg-skills[data-f="5"]{--fk:#7fb6ff}.bg-skills[data-f="7"]{--fk:#bfeaff}.bg-skills[data-f="8"]{--fk:#ffd98a}
 .bg .bg-sk.forged b{color:var(--fk)}.bg .bg-sk.forged.ready{box-shadow:inset 0 -4px var(--fk)!important}
+
+/* the offer to finish somebody: hangs on them with a keyboard, sits by the thumb on a phone */
+.bg .bg-fin{position:absolute;left:0;top:0;z-index:4;display:flex;align-items:center;gap:9px;padding:6px 15px 6px 7px;border:0;background:var(--paper,#f2efe6);color:var(--ink);font-size:25px;font-weight:800;line-height:1;text-shadow:none;pointer-events:none;box-shadow:0 5px 0 #d8342a}.bg .bg-fin[hidden]{display:none}
+.bg .bg-fin kbd{display:grid;place-items:center;width:28px;height:28px;background:#d8342a;color:#fff;font-size:19px}
+.bg.is-touch .bg-fin{left:auto;top:auto;right:148px;bottom:118px;width:72px;height:72px;padding:0;justify-content:center;border-radius:50%;font-size:20px;pointer-events:auto;box-shadow:0 0 0 4px #d8342a;touch-action:none}.bg.is-touch .bg-fin kbd{display:none}.bg.is-touch .bg-fin::after{content:"";position:absolute;inset:-9px;border-radius:50%}
+@media (max-width:760px) and (orientation:portrait){.bg.is-touch .bg-fin{right:22px;bottom:calc(var(--b,20px) + 330px)}}
+@media (prefers-reduced-motion:no-preference){.bg .bg-fin{animation:bgfin .55s cubic-bezier(.3,0,.7,1) infinite alternate}@keyframes bgfin{to{filter:brightness(.84)}}}

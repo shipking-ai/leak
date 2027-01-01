@@ -163,7 +163,7 @@ const TEMPLATE = `
   <div class="roam-top">
     <span class="roam-kicker">Downtown,  <b id="roam-fighter">ROOK</b></span>
     <i class="roam-net" id="roam-net">Solo</i>
-    <span class="roam-tip"><span class="tip-long">Walk up + attack (<kbd>J</kbd> / <kbd>K</kbd>) to fight</span><span class="tip-short">Attack up close to fight</span></span>
+    <span class="roam-tip"><span class="tip-long">Hit anything: people, the ball, the machine</span><span class="tip-short">Tap to hit anything</span></span>
   </div>
   <div class="roam-target hidden" id="roam-target"></div>
   <div class="roam-btns">
@@ -180,7 +180,7 @@ const TEMPLATE = `
     <button class="emote-btn" data-emote="cheer" data-sfx="confirm"><b>4</b>Cheer</button>
     <button class="emote-close" id="emote-close">Close <kbd>B</kbd></button>
   </div>
-  <div class="roam-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move <kbd>Shift</kbd> Sprint <kbd>V</kbd> First person</div>
+  <div class="roam-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move <kbd>Shift</kbd> Sprint <kbd>Space</kbd> Jump <kbd>J</kbd> Hit <kbd>V</kbd> First person</div>
 </div>
 
 <div class="combo p1" id="combo-p1"><span class="combo-hits" id="combo-hits-p1">2 hits</span><span class="combo-dmg" id="combo-dmg-p1">0 dmg</span></div>
@@ -207,6 +207,7 @@ const TEMPLATE = `
 <div class="touch-layer" id="touch">
   <div class="stick" id="stick" aria-label="Move joystick"><div class="stick-ring"></div><div class="stick-knob" id="stick-knob"></div></div>
   <button class="roam-fight" id="tbtn-fight" aria-label="Start fight">${icon('fight')}</button>
+  <button class="roam-jump" id="tbtn-jump" aria-label="Jump">${icon('jump')}</button>
   <button class="roam-emote-btn" id="tbtn-emote" aria-label="Emotes">${icon('emote')}</button>
   <button class="roam-cam" id="tbtn-cam" aria-label="Reset camera">Cam</button>
   <div class="pad">
@@ -357,14 +358,14 @@ export class UI {
   closeStyle() { if (!this.styling) return; this.styling = false; this.$('menu').classList.remove('styling'); this.$('cz').hidden = true; this.$('btn-cz').focus(); }
   private drawStyle() {
     const c = this.pick, L = parseLook(unlocks.look(c)), dyes = (row: number, title: string, list: readonly Dye[]) => `<fieldset><legend>${title}<span>${list[L[row]].name}</span></legend><div class="cz-dyes">${list.map((d, i) => `<button data-r="${row}" data-i="${i}" aria-pressed="${L[row] === i}" aria-label="${d.name}" title="${d.name}" ${d.css ? `style="background:${d.css}"` : 'class="cz-own"'}></button>`).join('')}</div></fieldset>`;
-    const words = (row: number, title: string, list: readonly string[]) => `<fieldset><legend>${title}</legend><div class="cz-words">${list.map((n, i) => `<button data-r="${row}" data-i="${i}" aria-pressed="${L[row] === i}">${n}</button>`).join('')}</div></fieldset>`;
+    const words = (row: number, title: string, list: readonly string[]) => `<fieldset><legend>${title}</legend><div class="cz-words">${list.map((n, i) => { const why = unlocks.hidden(row, i); return `<button data-r="${row}" data-i="${i}" aria-pressed="${L[row] === i}" ${why ? `class="cz-locked" title="${why}"` : ''}>${n}</button>`; }).join('')}</div></fieldset>`;
     const at = document.activeElement as HTMLElement | null, key = at?.dataset?.r !== undefined ? `[data-r="${at.dataset.r}"][data-i="${at.dataset.i}"]` : '';
     this.$('cz').innerHTML = dyes(0, 'Outfit', OUTFITS) + dyes(1, 'Power', POWERS) + words(2, 'Head', HEADS) + words(3, 'Back', BACKS) + words(4, 'When you win', WINS.map((w) => w.name)) + `<div class="cz-end"><button class="mm-go" data-do="done">Done</button><button data-do="turn">Turn around</button><button data-do="reset">Reset</button></div>`;
     if (key) this.$('cz').querySelector<HTMLElement>(key)?.focus();
   }
   private pressStyle(b: HTMLElement) {
     const c = this.pick; if (b.dataset.do === 'done') return this.closeStyle(); if (b.dataset.do === 'turn') return this.actions.onTurn();
-    if (b.dataset.do === 'reset') unlocks.dress(c, LOOK0); else if (b.dataset.r) { const L = parseLook(unlocks.look(c)); L[Number(b.dataset.r)] = Number(b.dataset.i); unlocks.dress(c, L.join('.')); } else return; this.drawStyle();
+    if (b.dataset.do === 'reset') unlocks.dress(c, LOOK0); else if (b.dataset.r) { const why = unlocks.hidden(Number(b.dataset.r), Number(b.dataset.i)); if (why) { this.toast(why, 'breaker', 1800); return; } const L = parseLook(unlocks.look(c)); L[Number(b.dataset.r)] = Number(b.dataset.i); unlocks.dress(c, L.join('.')); } else return; this.drawStyle();
   }
   setPick(c: number, quiet = false) {
     this.shown = c as CharId; if (unlocks.owns(c as CharId)) { this.roomPick = [c, this.roomPick[1]]; this.selectPick = [c, c === 1 ? 0 : 1]; } this.refreshLocks(); if (this.styling) this.drawStyle(); this.root.querySelectorAll<HTMLElement>('#mm-pick button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === c)));

@@ -1,6 +1,7 @@
 // Earned fighters and how each player has dressed everybody. Kept in this browser; admins start with everyone.
 import { type CharId, CHAR_NAMES } from './game/moves';
-import { cleanLook, LOOK0 } from './game/looks';
+import { cleanLook, FOUND, LOOK0 } from './game/looks';
+import { cleanSave, DRIPS_ALL, RUN_PAR } from './plaza';
 
 /** What it takes to call each one out: knockouts on the roof, and anyone who has to fall first. */
 export const EARN: Partial<Record<CharId, { kos: number; after?: CharId; level: number; line: string }>> = {
@@ -12,6 +13,10 @@ export const EARN: Partial<Record<CharId, { kos: number; after?: CharId; level: 
 export const BOSS_GOAL = 3;
 const read = (k: string) => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') as unknown; } catch { return null; } };
 const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } };
+
+/** What has been done downtown. */
+export const square = cleanSave(read('leak.square'));
+export const keepSquare = () => write('leak.square', square);
 
 class Unlocks {
   kos = 0; private beat: number[] = []; private looks: Record<string, string> = {};
@@ -32,6 +37,8 @@ class Unlocks {
   win(c: CharId) { if (EARN[c] && !this.beat.includes(c)) { this.beat.push(c); this.save(); this.changed(); } }
   /** The line under a locked name. */
   how(c: CharId) { const n = this.needs(c), e = EARN[c]!; if (n.after !== null) return `Locked. Beat ${CHAR_NAMES[n.after]} first.`; if (n.kos) return `Locked. ${e.line} ${this.kos} of ${e.kos} knockouts.`; return `Beat him ${BOSS_GOAL} times in one fight and he is yours.`; }
+  /** Why a piece of gear cannot be worn yet, or nothing if it can. */
+  hidden(row: number, i: number): string | null { const f = FOUND.find((q) => q.row === row && q.i === i); if (!f || this.pass()) return null; return (row === 2 ? square.drips.length >= DRIPS_ALL : square.run > 0 && square.run <= RUN_PAR) ? null : f.how; }
   look(c: CharId) { return this.looks[c] ?? LOOK0; }
   dress(c: CharId, look: string) { this.looks[c] = cleanLook(look); write('leak.looks', this.looks); }
   private save() { write('leak.progress', { kos: this.kos, beat: this.beat }); }
