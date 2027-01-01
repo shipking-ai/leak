@@ -98,6 +98,7 @@ export class Fighter {
   size(k: number, dt: number) { const s = CHAR_SCALE[this.char] * k; if (Math.abs(s - this.scale) < 1e-3) return; this.scale += (s - this.scale) * (1 - Math.exp(-Math.max(dt, 0.001) * 6)); this.root.scale.setScalar(this.scale); }
   constructor(readonly char: CharId, readonly lib: PoseLib, model: THREE.Object3D, alt: boolean, lite: boolean) {
     this.root.add(model); this.scale = CHAR_SCALE[char]; this.root.scale.setScalar(this.scale);
+    model.traverse((o) => { if ((o as THREE.Bone).isBone && /^head$/i.test(o.name)) this.neck = o; }); if (this.neck) { this.root.updateMatrixWorld(true); (this.neck as THREE.Object3D).getWorldQuaternion(this.neck0).invert(); }
     this.pose = new PoseRig(lib, model);
     this.u.uGlow.value.setRGB(...GLOW[char]);
     if (alt) this.u.uHue.value = MIRROR_HUE[char];
@@ -111,7 +112,7 @@ export class Fighter {
         this.boxOf(m, u); m.material = flameMaterial(src.clone(), u); m.castShadow = false; return;
       }
       const mat = src.clone(); mat.envMapIntensity = 1; m.material = mat; this.body = m;
-      this.boxOf(m, this.u); patchBody(mat, this.u, !lite); this.u.uHeadBone.value = m.skeleton.bones.findIndex((b) => /^head$/i.test(b.name));
+      this.boxOf(m, this.u); patchBody(mat, this.u, !lite); this.u.uHeadBone.value = m.skeleton.bones.findIndex((b) => /^head$/i.test(b.name)); this.u.uCollar.value = ['clavicle_l', 'clavicle_r', 'upperarm_l', 'upperarm_r', 'spine_03', 'neck_01'].map((n) => m.skeleton.bones.findIndex((b) => b.name === n));
     });
     if (char === 6) this.blade = new HalfBlade(model); // after the body: it is not part of it
   }
@@ -120,6 +121,13 @@ export class Fighter {
   setShadows(on: boolean) { for (const m of this.meshes) if (m === this.body) m.castShadow = on; }
   /** First person: this body belongs to the camera, so its head is not drawn and its hands come up. */
   eyes = 0;
+  /** first person: fists up, because somebody is close */
+  guard = true;
+  private neck: THREE.Object3D | null = null; private neck0 = new THREE.Quaternion();
+  get jolt() { return this.shake; }
+  get speed(): THREE.Vector3 { return this.vel; }
+  /** How far the head has turned in the world from facing forward and upright. */
+  headTurn(out: THREE.Quaternion) { if (!this.neck) return out.identity(); return this.neck.getWorldQuaternion(out).multiply(this.neck0); }
   private look0 = LOOK0; private gear: (THREE.Object3D | null)[] = [null, null];
   /** The player's choices for this body: dye, power colour, headgear, back piece and win pose. */
   get style() { return this.look0; }
@@ -252,7 +260,7 @@ export class Fighter {
     P.rot('spine_03', 0, this.lookY * 0.2 * hk, 0); P.rot('neck_01', this.lookX * 0.4 * hk, this.lookY * 0.3 * hk, 0); P.rot('Head', this.lookX * 0.5 * hk, this.lookY * 0.4 * hk, 0);
     if (floats(this.char) && !this.free) P.place.y += (0.13 + 0.035 * Math.sin(t * 1.9)) * (air ? 0.4 : 1);
 
-    this.eyeK += ((this.eyes && (s.k === 'loop' || s.k === 'gait') && !air ? 1 : 0) - this.eyeK) * (1 - Math.exp(-dt * 10));
+    this.eyeK += ((this.eyes && this.guard && (s.k === 'loop' || s.k === 'gait') && !air ? 1 : 0) - this.eyeK) * (1 - Math.exp(-dt * 10));
     if (this.fresh) P.snap();
     if (this.char === 6) P.hold('sword_idle', 'r');
     P.solve(dt, this.free);
@@ -267,7 +275,7 @@ export class Fighter {
     }
     if (this.eyeK > 0.01) for (const side of ['l', 'r'] as const) { // seen from inside, the fists ride up into a loose guard
       const m = side === 'l' ? 1 : -1, w = Math.sin(this.phase * Math.PI * 2 + (m > 0 ? 0 : Math.PI)) * Math.min(1, this.vel.length() / 6);
-      this._w.set(m * (0.215 + br * 0.004), 1.4 + br * 0.008 + w * 0.035 + (m > 0 ? 0.015 : 0), 0.47 + w * 0.05 + (m > 0 ? 0.05 : 0));
+      P.joint('Head', this._w); this._w.set(this._w.x + m * (0.165 + br * 0.004), this._w.y - 0.165 + br * 0.008 + w * 0.035 + (m > 0 ? 0.01 : 0), this._w.z + 0.42 + w * 0.05 + (m > 0 ? 0.09 : 0));
       P.reach('upperarm_' + side, 'lowerarm_' + side, 'hand_' + side, this._w, this.eyeK);
     }
     P.write();

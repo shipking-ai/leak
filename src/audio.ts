@@ -1045,6 +1045,17 @@ export class AudioEngine {
   }
 
   /** Quiet rain bed plus distant city hum. Call after unlock. */
+  private rail: { g: GainNode; s: AudioBufferSourceNode } | null = null;
+  /** Riding a train: wheels over rail joints, a low rumble and wind. 0 stops it. */
+  setRail(level: number): void {
+    const ctx = this.ctx; if (!ctx || !this.dryBus || !this.graphReady) return;
+    if (level <= 0) { const r = this.rail; this.rail = null; if (r) { r.g.gain.setTargetAtTime(0, ctx.currentTime, 0.2); r.s.stop(ctx.currentTime + 1.2); } return; }
+    if (this.rail) return; const sr = ctx.sampleRate, len = 1.56, n = Math.round(sr * len), b = ctx.createBuffer(2, n, sr);
+    for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let low = 0, air = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; low += (w - low) * 0.012; air += (w - air) * 0.16; d[i] = low * 2.4 + air * 0.09; } const join = Math.round(sr * 0.06); for (let i = 0; i < join; i++) { const k = i / join; d[i] = d[i] * k + d[n - join + i] * (1 - k) * 0.6; }
+      for (const [t, v] of [[0.1, 1], [0.2, 0.8], [0.88, 0.9], [0.98, 0.7]]) for (let i = 0, o = Math.round((t + c * 0.004) * sr); i < sr * 0.09 && o + i < n; i++) { const q = i / sr; d[o + i] += v * Math.exp(-q * 62) * (Math.sin(q * 2 * Math.PI * 118) * 0.5 + (Math.random() * 2 - 1) * 0.16 * Math.exp(-q * 90)); } }
+    const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; s.loop = true; g.gain.value = 0; g.gain.setTargetAtTime(0.2 * level, ctx.currentTime, 0.8); s.connect(g); g.connect(this.dryBus); s.start(); this.rail = { g, s };
+  }
+
   setAmbience(on: boolean): void {
     this.wantAmbience = on;
     if (!this.ctx || !this.graphReady) return;

@@ -26,11 +26,13 @@ export interface HitDef {
   radial?: boolean;
   /** locks whoever it hits in ice until they are struck again or it wears off */
   ice?: boolean;
+  /** share of the damage that comes back as health */
+  leech?: number;
   w: number;
 }
-export interface Shot { at: number; speed: number; r: number; life: number; yaw?: number; dmg: number; stun: number; kb: number; up: number; boom?: number; /** passes through people and hits again every n frames */ every?: number; kind: 'slag' | 'shard' | 'orb' | 'edge' | 'ice' | 'void'; /** drags everybody within this distance toward it */ draw?: number; ice?: boolean; }
+export interface Shot { at: number; speed: number; r: number; life: number; yaw?: number; dmg: number; stun: number; kb: number; up: number; boom?: number; /** passes through people and hits again every n frames */ every?: number; kind: 'slag' | 'shard' | 'orb' | 'edge' | 'ice' | 'void'; /** drags everybody within this distance toward it */ draw?: number; ice?: boolean; pull?: boolean; chain?: number; leech?: number; brk?: boolean; }
 export interface Blast { at: number; fwd: number; side?: number; r: number; dmg: number; stun: number; kb: number; up: number; brk?: boolean; seek?: boolean; kind: 'fire' | 'bolt' | 'glass' | 'shadow' | 'blood' | 'ice' | 'star'; }
-export interface Grab { dur: number; rel: number; dmg: number; kb: number; up: number; back?: boolean; run?: number; /** victim path: frame, ahead, height */ path: [number, number, number][]; tick?: [number, number]; }
+export interface Grab { dur: number; rel: number; dmg: number; kb: number; up: number; back?: boolean; run?: number; /** victim path: frame, ahead, height */ path: [number, number, number][]; tick?: [number, number]; /** what the throw does on top of throwing */ ice?: number; boom?: number; chain?: number; leech?: number; }
 export interface Skill {
   id: string; name: string; dur: number; cd: number; range: number;
   hits?: HitDef[]; shots?: Shot[]; blasts?: Blast[]; grab?: Grab;
@@ -135,3 +137,34 @@ export const KITS: Record<CharId, Kit> = {
 };
 /** Counter follow-up for Still Water. */
 export const RIPOSTE: Skill = { id: 'riposte', name: 'Still Water', dur: 46, cd: 0, range: 3, inv: [0, 16], hits: [h(13, 1.1, 1.6, 17, 40, 9, 9, 1.2, { to: 17, brk: true })] };
+
+// ------------------------------------------------------------------ Half Sword, holding somebody else's power
+// Whatever he has absorbed becomes the other half of the blade, and his own cut, thrust and chain change with it.
+type Set4 = [Skill, Skill, Skill, Skill];
+const HALF_KIT = KITS[6].skills, CUT = HALF_KIT[0].shots![0], POINT = HALF_KIT[1].hits![0], BREAK = HALF_KIT[3].grab!;
+const forge = (el: string, cut: Partial<Shot> | Partial<Shot>[], point: Partial<Skill>, thrust: Partial<HitDef>, grab: Partial<Grab>): Set4 => [
+  { ...HALF_KIT[0], name: `${el} Cut`, shots: (Array.isArray(cut) ? cut : [cut]).map((c) => ({ ...CUT, ...c })) },
+  { ...HALF_KIT[1], name: `${el} Point`, hits: [{ ...POINT, ...thrust }], ...point }, HALF_KIT[2],
+  { ...HALF_KIT[3], name: `${el} Break`, grab: { ...BREAK, ...grab } },
+];
+const line = (kind: Blast['kind'], n: number, o: Partial<Blast>): Blast[] => Array.from({ length: n }, (_, i) => ({ at: 23 + i * 4, fwd: 2.6 + i * 1.9, r: 1.45, dmg: 7, stun: 32, kb: 2, up: 11, brk: true, kind, ...o }));
+export const FORGED: Partial<Record<CharId, Set4>> = {
+  // shadow: cuts drag people in, and the thrust comes up out of the floor behind them
+  0: forge('Shadow', { pull: true, kb: 0, up: 0, stun: 40 }, { dur: 62, range: 10, inv: [6, 26], blink: { a: 8, b: 25, how: 'under' }, go: [] }, { at: 30, to: 35, fwd: 0.4, len: 2.4, up: 9, kb: 6 }, { tick: [7, 2] }),
+  // live current: everything jumps to the next body
+  1: forge('Live', { chain: 2, stun: 40 }, {}, { stun: 58, kb: 3, up: 0, chain: 2 }, { chain: 3 }),
+  // molten: cuts burst, and the floor erupts past the point
+  2: forge('Molten', { boom: 2.7, dmg: 13, kb: 9, up: 7, speed: 16 }, { dur: 58, range: 8, blasts: line('fire', 3, {}) }, { dmg: 11, kb: 5, up: 0 }, { boom: 3 }),
+  // glass: the cut splits in three, and he goes straight through whoever he points at
+  3: forge('Glass', [-0.24, 0, 0.24].map((yaw) => ({ yaw, dmg: 6, kb: 3, speed: 20 })), { dur: 52, range: 8.5, inv: [6, 20], blink: { a: 9, b: 16, how: 'through' }, go: [] }, { at: 24, to: 28, fwd: -3.4, len: 7, r: 1.3, dmg: 17 }, { dmg: 16 }),
+  // blood: everything he draws comes back to him
+  4: forge('Blood', { dmg: 11, leech: 0.6 }, { dur: 56, range: 8, blasts: line('blood', 3, { dmg: 6 }) }, { dmg: 12, leech: 0.6, kb: 4, up: 0 }, { leech: 0.7 }),
+  // storm: faster, longer, and it forks
+  5: forge('Storm', { speed: 30, life: 22, chain: 3, dmg: 10 }, { range: 9, go: [[15, 23, 27]], inv: [12, 22] }, { chain: 3, dmg: 15, len: 3.2 }, { chain: 3, up: 10 }),
+  // frost: the cut locks people up, and the thrust leaves spikes behind it
+  7: forge('Frost', { ice: true, stun: 66, kb: 0, up: 0, speed: 15 }, { dur: 58, range: 8, blasts: line('ice', 3, {}) }, { dmg: 11, kb: 4, up: 0 }, { ice: 76, kb: 1 }),
+  // gravity: a slow cut that pulls the room in, and stars that follow the point
+  8: forge('Gravity', { speed: 5, life: 96, every: 14, draw: 4.6, dmg: 4, kb: 0.5, up: 0, stun: 24 }, { dur: 60, range: 9, blasts: [0, 1, 2].map((i) => ({ at: 24 + i * 6, fwd: 3 + i * 1.5, r: 1.9, dmg: 8, stun: 32, kb: 4, up: 8, brk: true, seek: true, kind: 'star' as const })) }, { dmg: 12 }, { boom: 2.6, up: 12 }),
+};
+/** The four specials a fighter has right now. */
+export const skillsOf = (f: { char: CharId; leak: { from: CharId } | null }): Set4 => (f.char === 6 && f.leak && FORGED[f.leak.from]) || KITS[f.char].skills;

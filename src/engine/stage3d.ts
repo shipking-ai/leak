@@ -3,12 +3,14 @@
 // place they stand in. The floor also takes shadows, contact shading, impact light and wet reflections.
 import * as THREE from 'three';
 
-export type StageId = 'alley' | 'rooftop' | 'square' | 'depot' | 'market' | 'garage' | 'skyline';
+export type StageId = 'alley' | 'rooftop' | 'square' | 'depot' | 'market' | 'garage' | 'skyline' | 'freight' | 'station';
 
 export interface StageDef {
   id: StageId;
   name: string;
   place: string;
+  /** panorama to use when it is not this stage's own */
+  file?: string;
   /** panorama heading (degrees) seen straight behind the fighters */
   yaw: number;
   /** capture point: height sets the world scale, x / z shift it from the arena centre */
@@ -70,9 +72,23 @@ export const STAGES: Record<StageId, StageDef> = {
     key: { yaw: 48, elev: 27, color: 0xffc592, power: 4.2 }, rim: { yaw: -120, elev: 35, color: 0x9fbcff, power: 1.5 },
     env: 1.15, exposure: 1.05, shade: 0.4, wet: 0, rain: 1, dust: 0, bloom: 0.24,
   },
+  freight: {
+    id: 'freight', name: 'Night Freight', place: 'Northbound goods line, last light', file: 'skyline', yaw: 200, cam: [0, 5, 0],
+    shape: { radius: 400, sky: true },
+    key: { yaw: 250, elev: 21, color: 0xffb27a, power: 4.6 }, rim: { yaw: 70, elev: 38, color: 0x8fb0ff, power: 2.6 },
+    env: 1.45, exposure: 1.14, shade: 0.4, wet: 0, rain: 0.7, dust: 0, bloom: 0.26,
+  },
+  station: {
+    id: 'station', name: 'Last Stop', place: 'Below the plaza, after closing', file: 'garage', yaw: 168, cam: [0, 1.6, 0],
+    shape: { radius: 400, sky: true },
+    key: { yaw: -140, elev: 74, color: 0xf3f6e4, power: 1.9 }, rim: { yaw: 60, elev: 42, color: 0xbfe0ff, power: 1.3 },
+    env: 0.62, exposure: 1.06, shade: 0.36, wet: 0, rain: 0, dust: 0.2, bloom: 0.26,
+  },
 };
-/** One-on-one locations; the skyline is the backdrop of the Battlegrounds roof. */
-export const STAGE_IDS = (Object.keys(STAGES) as StageId[]).filter((k): k is Exclude<StageId, 'skyline'> => k !== 'skyline');
+/** Backdrops of the brawl maps. */
+export type BrawlStage = 'skyline' | 'freight' | 'station';
+/** One-on-one locations. */
+export const STAGE_IDS = (Object.keys(STAGES) as StageId[]).filter((k): k is Exclude<StageId, BrawlStage> => !['skyline', 'freight', 'station'].includes(k));
 
 const PANO_GLSL = /* glsl */`
   uniform sampler2D uPano; uniform float uYaw; uniform vec2 uPanoSize; uniform float uSoft;
@@ -91,7 +107,7 @@ const PANO_GLSL = /* glsl */`
 const wallVert = /* glsl */`varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const wallFrag = /* glsl */`${PANO_GLSL}
   uniform vec3 uEye; uniform float uDim; varying vec3 vW;
-  void main(){ gl_FragColor = vec4(panoAt(normalize(vW - uEye)) * uDim, 1.0); }`;
+  void main(){ vec3 p = panoAt(normalize(vW - uEye)); float l = max(p.r, max(p.g, p.b)); p *= min(1.0, (1.1 + 0.9 * (1.0 - exp(-max(l - 1.1, 0.0) * 0.5))) / max(l, 1e-3)); gl_FragColor = vec4(p * uDim, 1.0); }`;
 
 const floorVert = /* glsl */`
   #include <common>
@@ -187,7 +203,7 @@ export class Stage3D {
   async load(id: StageId, onProgress?: (f: number) => void): Promise<boolean> {
     const def = STAGES[id], tok = ++this.token;
     if (this.loadedId === id) { this.def = def; onProgress?.(1); return true; }
-    const url = `${import.meta.env.BASE_URL}assets/stages/${id}${this.small || this.gl.capabilities.maxTextureSize < 8192 ? '-s' : ''}.webp`;
+    const url = `${import.meta.env.BASE_URL}assets/stages/${def.file ?? id}${this.small || this.gl.capabilities.maxTextureSize < 8192 ? '-s' : ''}.webp`;
     const res = await fetch(url);
     if (!res.ok) throw new Error(`stage ${id}: ${res.status}`);
     onProgress?.(0.4);

@@ -1,8 +1,9 @@
 // Headless checks for the Battlegrounds rules. Exits non-zero on failure.
 import { alive, BF, createWorld, EVADE_CD, Ev, idle, Inp, foeOf, stepWorld, whole, World, adminAct } from '../src/bg/sim';
-import { CRANE, LOW, PADS, SOLIDS } from '../src/bg/map';
-import { craneAt, floorAt } from '../src/bg/sim';
-import { KITS } from '../src/bg/skills';
+import { BRIDGE, CRANE, LOW, MAP_IDS, MAPS, PADS, SOLIDS, STOP, TRAIN } from '../src/bg/map';
+import { craneAt, floorAt, hazardAt, useMap, zoneAt } from '../src/bg/sim';
+import { FORGED, KITS, skillsOf } from '../src/bg/skills';
+import { Careers, EARN } from '../src/unlocks';
 import { CHAR_NAMES, type CharId, ROSTER } from '../src/game/moves';
 let bad = 0; const ok = (n: string, c: boolean, x: unknown = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${n}${c ? '' : ' ' + JSON.stringify(x)}`); if (!c) bad++; };
 const duel = (a: CharId, b: CharId, gap = 1.3): World => { const w = createWorld([{ char: a, name: 'a', bot: false }, { char: b, name: 'b', bot: false }], 7, { training: true }); Object.assign(w.f[0], { x: 0, z: 0, yaw: 0, inv: 0 }); Object.assign(w.f[1], { x: 0, z: gap, yaw: Math.PI, inv: 0 }); return w; };
@@ -35,6 +36,15 @@ w = duel(4, 0, 6); run(w, 40, (t) => ({ skill: t === 0 ? 1 : 0 })); ok('BLOOD KI
   w = duel(6, 4, 1.4); ok('he starts with half a sword', !whole(w.f[0])); e = run(w, 60, (t) => ({ skill: t === 0 ? 3 : 0 }), (t) => ({ skill: t === 3 ? 3 : 0 })); ok('HALF SWORD Drink It In keeps the power that hit him', e.some((x) => x.k === 'drink') && w.f[0].leak?.s.id === 'gore' && whole(w.f[0]), w.f[0].leak?.s.id);
   w = duel(6, 7, 6); e = run(w, 60, (t) => ({ skill: t === 10 ? 3 : 0 }), (t) => ({ skill: t === 0 ? 1 : 0 })); ok('he can drink a shot out of the air', w.f[0].leak?.s.id === 'icicles', w.f[0].leak);
   w.f[0].hp = 1; w.f[0].inv = 0; Object.assign(w.f[1], { x: 0, z: 1.3 }); Object.assign(w.f[0], { x: 0, z: 0, st: 'free', skill: null }); run(w, 80, () => ({}), () => ({ atk: true })); ok('going down breaks the blade again', w.f[0].deaths === 1 && !whole(w.f[0]), w.f[0].deaths);
+  // every power he can take changes his cut, his thrust and his chain
+  for (const from of ROSTER) { if (from === 6) continue; const set = FORGED[from]!; ok(`HALF SWORD has his own ${CHAR_NAMES[from]} moves`, !!set && new Set([...set, ...KITS[6].skills].map((x) => x.name)).size === 7, set?.map((x) => x.name));
+    for (const s of [1, 2, 4] as const) { const sk = set[s - 1]; w = duel(6, 1, sk.range > 5 ? 3.6 : 1.4); w.f[0].leak = { s: KITS[from].skills[0], from, cd: 0 }; const hp = w.f[1].hp; run(w, 260, (t) => ({ skill: t === 0 ? s : 0 })); ok(`HALF SWORD ${sk.name} connects and hands control back`, w.f[1].hp < hp - 3 && w.f[0].st === 'free', [w.f[1].hp, w.f[0].st]); } }
+  const held = (from: CharId, s: 1 | 2 | 4, gap: number, n: number) => { w = duel(6, 1, gap); w.f[0].hp = 50; w.f[0].leak = { s: KITS[from].skills[0], from, cd: 0 }; return run(w, n, (t) => ({ skill: t === 0 ? s : 0 })); };
+  held(4, 1, 3.6, 60); ok('a blood cut heals him', w.f[0].hp > 54, w.f[0].hp);
+  e = held(7, 1, 3.6, 60); ok('a frost cut freezes', e.some((x) => x.k === 'freeze'));
+  e = held(2, 1, 3.6, 70); ok('a molten cut bursts', e.some((x) => x.k === 'boom'));
+  { const q = createWorld([6, 1, 0].map((char) => ({ char: char as CharId, name: 'x', bot: false })), 7, { training: true }); Object.assign(q.f[0], { x: 0, z: -2, yaw: 0, inv: 0 }); Object.assign(q.f[1], { x: 0, z: 2.5, inv: 0 }); Object.assign(q.f[2], { x: 2.6, z: 2.5, inv: 0 }); q.f[0].leak = { s: KITS[8].skills[0], from: 8, cd: 0 }; for (let t = 0; t < 75; t++) stepWorld(q, [{ ...idle(0), skill: t === 0 ? 1 : 0 }, idle(0), idle(0)]); ok('a gravity cut pulls people in from the side', q.f[2].x < 1.9, q.f[2].x); }
+  w = duel(6, 1); ok('with half a blade he has his own moves back', skillsOf(w.f[0]) === KITS[6].skills);
   // Coldforge: the freeze holds, one hit breaks it
   w = duel(7, 0, 1.8); run(w, 50, (t) => ({ skill: t === 0 ? 4 : 0 })); ok('COLDFORGE Flash Freeze locks them in ice', w.f[1].ice > 40 && w.f[1].st === 'stun', [w.f[1].ice, w.f[1].st]); const z0 = w.f[1].z; run(w, 20, () => ({}), () => ({ mz: 1, dash: true })); ok('and holds them still', Math.abs(w.f[1].z - z0) < 0.05 || w.f[1].evade > 0, w.f[1].z - z0);
   w = duel(7, 0, 1.8); run(w, 66, (t) => ({ skill: t === 0 ? 4 : 0 })); e = run(w, 60, (t) => ({ atk: t === 0 })); ok('the next hit shatters it', e.some((x) => x.k === 'thaw' && x.hit) && w.f[1].ice === 0, w.f[1].ice);
@@ -94,4 +104,34 @@ for (const seed of [1, 2, 3]) {
 }
 ok('bots use both roofs', garden > 0.1, garden);
 { const mk = () => { const q = createWorld([0, 1, 2, 3].map((c) => ({ char: c as CharId, name: '' + c, bot: true, level: 2 })), 5); for (let t = 0; t < 3000; t++) stepWorld(q, []); return q.f.map((f) => [f.x, f.y, f.hp, f.kills]).toString(); }; ok('same seed, same match', mk() === mk()); }
+// ------------------------------------------------------------------ the other maps
+for (const id of MAP_IDS) {
+  const m = useMap(id), n = m.name;
+  ok(`${n}: everybody starts on solid ground`, m.spawns.every(([x, z]) => floorAt(x, z) > -3 && floorAt(x, z) < 3), m.spawns.map(([x, z]) => floorAt(x, z)));
+  ok(`${n}: nobody starts inside something`, m.spawns.every(([x, z]) => !m.solids.some((q) => q.h > floorAt(x, z) + 0.4 && (q.b ?? 0) < floorAt(x, z) + 1 && x > q.x0 - 0.4 && x < q.x1 + 0.4 && z > q.z0 - 0.4 && z < q.z1 + 0.4)), m.spawns.filter(([x, z]) => m.solids.some((q) => q.h > floorAt(x, z) + 0.4 && (q.b ?? 0) < floorAt(x, z) + 1 && x > q.x0 - 0.4 && x < q.x1 + 0.4 && z > q.z0 - 0.4 && z < q.z1 + 0.4)));
+  ok(`${n}: supplies land where people can stand`, m.spots.every((q) => floorAt(q.x, q.z) > -5), m.spots.filter((q) => floorAt(q.x, q.z) <= -5));
+  ok(`${n}: props rest on something`, m.props.every((q) => Math.abs(floorAt(q.x, q.z, (q.y ?? 0) + 0.1) - (q.y ?? 0)) < 0.05 || (q.y ?? 0) === 0.9), m.props.filter((q) => Math.abs(floorAt(q.x, q.z, (q.y ?? 0) + 0.1) - (q.y ?? 0)) >= 0.05 && (q.y ?? 0) !== 0.9));
+  for (const [k, q] of m.pads.entries()) { w = createWorld([{ char: 0, name: 'a', bot: false }, { char: 1, name: 'b', bot: false }], 7, { training: true, map: id }); Object.assign(w.f[0], { x: q.x, y: q.y, z: q.z, inv: 0 }); e = run(w, 130, () => ({ atk: q.vy > 18.2 && id === 'roof' })); ok(`${n}: fan ${k + 1} lands where it should`, Math.hypot(w.f[0].x - q.to[0], w.f[0].z - q.to[1]) < 2.2 && Math.abs(w.f[0].y - q.to[2]) < 1.3, [w.f[0].x, w.f[0].y, w.f[0].z]); }
+}
+const on = (map: 'freight' | 'station') => { const q = createWorld([{ char: 0, name: 'a', bot: false }, { char: 1, name: 'b', bot: false }], 7, { map }); for (const f of q.f) f.inv = 0; return q; };
+{ w = on('freight'); Object.assign(w.f[0], { x: 14.9, y: 0, z: -1.2, inv: 0 }); e = run(w, 200); const k = e.find((x) => x.k === 'ko'); ok('Night Freight: whoever falls between the wagons is out, and left behind', !!k && w.f[0].deaths === 1 && w.f[0].x < 14, [w.f[0].x, w.f[0].st]);
+  const hitAt = (y: number, x: number, z: number) => { w = on('freight'); const c = MAPS.freight.hazard; w.tick = c.every - Math.ceil((BRIDGE.from * 2 / BRIDGE.speed) * 60) - 2; Object.assign(w.f[0], { x, y, z, inv: 0 }); Object.assign(w.f[1], { x: -20, y: 0, z: -3, inv: 0 }); return run(w, 260).some((q) => q.k === 'hit' && q.src === 'crane' && q.v === 0); };
+  ok('Night Freight: the low bridge hits people standing on containers', hitAt(2.6, 3, 5.6)); ok('and misses people down on the wagons', !hitAt(0, 3, 3));
+  w = on('freight'); Object.assign(w.f[0], { x: -7.4, y: 0, z: -3, inv: 0 }); Object.assign(w.f[1], { x: 20, z: 4 }); run(w, 90, () => ({ mz: 1 })); ok('Night Freight: a person can walk from one train to the other', w.f[0].z > 2 && Math.abs(w.f[0].y) < 0.1, [w.f[0].z, w.f[0].y]); }
+{ const c = MAPS.station.hazard, t0 = c.every - Math.ceil(((TRAIN.from * 2 + TRAIN.len) / TRAIN.speed) * 60); w = on('station'); ok('Last Stop: the horn gives people time', hazardAt(t0 - c.warn + 2).warn && hazardAt(t0 + 5).live && !hazardAt(10).live); w.tick = t0 - 2; Object.assign(w.f[0], { x: 0, y: STOP.bed, z: 0.3, inv: 0 }); Object.assign(w.f[1], { x: 4, y: 0, z: 7 }); e = run(w, 330); ok('Last Stop: the train hits whoever is on the track and throws them clear', e.some((q) => q.k === 'hit' && q.src === 'crane' && q.v === 0) && !e.some((q) => q.k === 'hit' && q.v === 1) && w.f[0].hp < 70 && Math.abs(w.f[0].z) > STOP.pit - 0.5, [w.f[0].hp, w.f[0].z, w.f[0].y]);
+  w = on('station'); Object.assign(w.f[0], { x: 8, y: 0, z: 7.2, inv: 0 }); run(w, 160, () => ({ mx: 1 })); ok('Last Stop: the stairs can be walked up', w.f[0].y > 2.3, [w.f[0].x, w.f[0].y]);
+  w = on('station'); Object.assign(w.f[0], { x: -3, y: STOP.bed, z: 0, inv: 0 }); run(w, 70, (t) => ({ mz: 1, jump: t === 12 })); ok('Last Stop: a jump gets you out of the track bed', w.f[0].y > -0.1 && w.f[0].z > STOP.pit, [w.f[0].y, w.f[0].z]); }
+for (const id of ['freight', 'station'] as const) for (const seed of [1, 2]) {
+  w = createWorld([0, 1, 2, 3, 7, 6].map((c, i) => ({ char: c as CharId, name: 'b' + i, bot: true, level: i % 3 })), seed * 31, { minutes: 5, map: id }); let kos = 0, rings = 0, nan = false, haz = 0, t = 0; const zones = new Map<number, number>(), held = new Map<string, number>();
+  for (; t < 60 * 60 * 6 && !w.over; t++) { for (const x of stepWorld(w, [])) { if (x.k === 'ko') { kos++; if (x.ring) rings++; } if (x.k === 'hit' && x.src === 'crane') haz++; } for (const f of w.f) { if (!Number.isFinite(f.x + f.y + f.z + f.hp)) nan = true; if (alive(f)) { const z = id === 'station' ? (f.y > 2 ? 9 : f.y < -0.5 ? 5 : Math.sign(f.z)) : zoneAt(f.x, f.z); zones.set(z, (zones.get(z) ?? 0) + 1); } } }
+  const all = [...zones.values()].reduce((a, b) => a + b, 0), share = [...zones].map(([z, n]) => `${z}:${((n / all) * 100).toFixed(0)}%`); void held;
+  console.log('INFO ' + id + seed + ' ' + JSON.stringify({ secs: Math.round(t / 60), kos, rings, haz, share, stuck: w.f.map((f) => f.kills) })); ok(`${MAPS[id].name}: bot match ${seed} ends with a sane result`, !nan && w.over > 0 && kos >= 14 && rings < kos * (id === 'freight' ? 0.85 : 0.6) && haz < 60, { nan, kos, rings, haz });
+  ok(`${MAPS[id].name}: bots use the whole map (${seed})`, [...zones.values()].filter((n) => n > all * 0.04).length >= 2, share);
+}
+{ // bots earn their fighters like anybody else
+  const c = new Careers(), all = ['Ash', 'Brick', 'Cole', 'Dre', 'Ez', 'Finn', 'Gage'], locked = (x: CharId) => !!EARN[x];
+  let early = 0; for (let n = 0; n < 200; n++) early += c.draft(all, ROSTER).filter(locked).length; ok('new bots only bring open fighters', early === 0, early);
+  const first = Math.min(...Object.values(EARN).map((x) => x!.kos)); let got: CharId | null = null; for (let n = 0; n < first; n++) got = c.ko('Ash'); ok('a bot earns a fighter with its own knockouts', got !== null && locked(got) && c.has('Ash', got) && !c.has('Brick', got), got);
+  let ash = 0, rest = 0; for (let n = 0; n < 200; n++) { const d = c.draft(all, ROSTER); if (locked(d[0])) ash++; rest += d.slice(1).filter(locked).length; } ok('only that bot brings it', ash > 50 && ash < 180 && rest === 0, [ash, rest]);
+}
 if (bad) throw new Error(`${bad} failed`);

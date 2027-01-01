@@ -22,7 +22,7 @@ export interface BodyUniforms {
   uDye: { value: THREE.Vector4 }; uLift: { value: number }; uKeep: { value: number }; uInk: { value: THREE.Vector4 };
   /** first person: 1 hides this body's own head, and anything touching the lens */
   uEyes: { value: number };
-  uHeadBone: { value: number };
+  uHeadBone: { value: number }; uCollar: { value: number[] };
   uBox0: { value: THREE.Vector3 };
   uBox1: { value: THREE.Vector3 };
 }
@@ -30,14 +30,14 @@ export function bodyUniforms(): BodyUniforms {
   return {
     uTime: { value: 0 }, uPrev: { value: null }, uCloth: { value: new THREE.Vector3() }, uWind: { value: 0.02 }, uSmear: { value: 0 }, uCarry: { value: new THREE.Vector3() },
     uFlash: { value: 0 }, uFlashCol: { value: new THREE.Color(1, 1, 1) }, uPower: { value: 1 }, uHue: { value: 0 }, uGlow: { value: new THREE.Color(1, 1, 1) }, uFade: { value: 1 }, uDye: { value: new THREE.Vector4(0, 0, 0, 0) }, uLift: { value: 0 }, uKeep: { value: 0 }, uInk: { value: new THREE.Vector4(0, 0, 0, 0) }, uEyes: { value: 0 }, uHeadBone: { value: -1 },
-    uBox0: { value: new THREE.Vector3() }, uBox1: { value: new THREE.Vector3(1, 1, 1) },
+    uBox0: { value: new THREE.Vector3() }, uBox1: { value: new THREE.Vector3(1, 1, 1) }, uCollar: { value: [-1, -1, -1, -1, -1, -1] },
   };
 }
 
 const VERT_HEAD = /* glsl */`
   uniform float uTime, uWind, uSmear; uniform vec3 uCloth, uCarry, uBox0, uBox1;
   uniform highp sampler2D uPrev;
-  uniform float uHeadBone; varying float vHead;
+  uniform float uHeadBone, uCollar[6]; varying float vHead, vCollar;
   attribute float _loose; varying float vHang; varying vec3 vP01;
   float fh(vec3 p){ return fract(sin(dot(floor(p), vec3(12.99, 78.23, 37.72))) * 43758.55); }
   mat4 prevBone(float i) {
@@ -45,9 +45,10 @@ const VERT_HEAD = /* glsl */`
     return mat4(texelFetch(uPrev, ivec2(x, y), 0), texelFetch(uPrev, ivec2(x + 1, y), 0), texelFetch(uPrev, ivec2(x + 2, y), 0), texelFetch(uPrev, ivec2(x + 3, y), 0));
   }`;
 const SWING = /* glsl */`
-  vP01 = (position - uBox0) / uBox1; vHang = _loose; vHead = 0.0;
+  vP01 = (position - uBox0) / uBox1; vHang = _loose; vHead = 0.0; vCollar = 0.0;
   #ifdef USE_SKINNING
   vHead = dot(skinWeight, vec4(lessThan(abs(skinIndex - vec4(uHeadBone)), vec4(0.5))));
+  for (int i = 0; i < 6; i++) vCollar += dot(skinWeight, vec4(lessThan(abs(skinIndex - vec4(uCollar[i])), vec4(0.5))));
   #endif
   if (_loose > 0.001) {
     vec3 ph = vP01 * vec3(9.0, 5.0, 7.0);
@@ -82,14 +83,14 @@ const FRAG_HEAD = /* glsl */`
 
 /** Patch a loaded fighter material in place. */
 export function patchBody(m: THREE.MeshStandardMaterial, u: BodyUniforms, smear: boolean) {
-  const eyes = /* glsl */`if (uEyes > 0.5 && (vHead > 0.45 || length(vViewPosition) < 0.3)) discard;`;
+  const eyes = /* glsl */`if (uEyes > 0.5 && (vHead > 0.45 || length(vViewPosition) < 0.13 || (vCollar > 0.4 && vViewPosition.y < 0.16 && length(vViewPosition) < 0.62))) discard; // shoulder plates and collars never stand in front of the eyes`;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\n${VERT_HEAD}`)
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>\n${SWING}\n${smear ? SMEAR : ''}`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n uniform float uEyes; varying float vHead;\n${FRAG_HEAD}`)
+      .replace('#include <common>', `#include <common>\n uniform float uEyes; varying float vHead, vCollar;\n${FRAG_HEAD}`)
       .replace('#include <map_fragment>', eyes + '\n#include <map_fragment>\n if (uHue != 0.0) diffuseColor.rgb = hueTurn(diffuseColor.rgb, uHue); if (uDye.w > 0.0) diffuseColor.rgb = dyed(diffuseColor.rgb);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= uGlow;\n if (uHue != 0.0) totalEmissiveRadiance = hueTurn(totalEmissiveRadiance, uHue);\n if (uInk.w > 0.0) totalEmissiveRadiance = inked(totalEmissiveRadiance);\n totalEmissiveRadiance *= uPower;')
       .replace('#include <opaque_fragment>', `

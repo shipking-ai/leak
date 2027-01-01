@@ -37,3 +37,19 @@ class Unlocks {
   private save() { write('leak.progress', { kos: this.kos, beat: this.beat }); }
 }
 export const unlocks = new Unlocks();
+
+/** Bots earn their fighters too. Each name keeps its own record from fight to fight, and nobody can hand them anything. */
+export class Careers {
+  private k: Record<string, number> = {};
+  constructor() { const p = read('leak.careers'); if (p && typeof p === 'object') for (const [n, v] of Object.entries(p)) if (typeof v === 'number' && v >= 0) this.k[n] = Math.floor(v); }
+  kos(name: string) { return this.k[name] ?? 0; }
+  has(name: string, c: CharId) { return !EARN[c] || this.kos(name) >= EARN[c]!.kos; }
+  /** One more knockout for this bot. Returns a fighter it has just earned. */
+  ko(name: string): CharId | null { const n = (this.k[name] = this.kos(name) + 1); write('leak.careers', this.k); return (Object.keys(EARN).map(Number) as CharId[]).find((c) => EARN[c]!.kos === n) ?? null; }
+  /** Who each bot brings: the newest fighter it has earned about half the time, otherwise somebody nobody else took. */
+  draft(names: string[], all: readonly CharId[], r = Math.random): CharId[] {
+    const open = all.filter((c) => !EARN[c]), used = new Set<CharId>();
+    return names.map((n) => { const own = all.filter((c) => EARN[c] && this.has(n, c) && !used.has(c)), free = open.filter((c) => !used.has(c)), from = own.length && r() < 0.55 ? [own[own.length - 1]] : free.length ? free : open, c = from[Math.floor(r() * from.length)]; used.add(c); return c; });
+  }
+}
+export const careers = new Careers();

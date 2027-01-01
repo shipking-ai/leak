@@ -34,7 +34,9 @@ export interface FrameEnv {
   lights: PointLight[];
   /** weather: 0 = dry, 1 = as wet as the location gets */
   rain: number;
-  ground: 'flat' | 'roof';
+  ground: 'flat' | 'roof' | 'train' | 'none';
+  /** looking out of a fighter's eyes, 0..1, and how far the eyelids are shut */
+  eyes: number; lid: number;
   /** distant lightning, 0..1 */
   bolt: number;
 }

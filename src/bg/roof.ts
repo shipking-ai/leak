@@ -4,13 +4,13 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { GAP, HALF, PROP, PropKind, PROPS, SOLIDS, TANK } from './map';
+import { GAP, HALF, MAPS, PROP, PropKind, PROPS, SOLIDS, TANK } from './map';
 import { Yard } from './yard';
 import { RAIN_TIME, RIPPLES, WET } from '../engine/rain';
 
 const BASE = import.meta.env.BASE_URL;
 export const M = (x: number, y: number, z: number, ry = 0, s: number | [number, number, number] = 1, rx = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), Array.isArray(s) ? new THREE.Vector3(...s) : new THREE.Vector3(s, s, s));
-const PROP_SCALE: Record<PropKind, number> = { crate: 1.05, barrel: 1.12, drum: 1.15, gas: 1.45, ac: 1.4, barrier: 1, bin: 1.12, generator: 1.4, utility: 1.2, bags: 1.45 };
+export const PROP_SCALE: Record<PropKind, number> = { crate: 1.05, barrel: 1.12, drum: 1.15, gas: 1.45, ac: 1.4, barrier: 1, bin: 1.12, generator: 1.4, utility: 1.2, bags: 1.45 };
 
 /** Box whose UVs are in metres, so every wall shows the scan at the same size. */
 export function box(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, uv = 0.33): THREE.BufferGeometry {
@@ -53,7 +53,7 @@ function paintMask(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; return t;
 }
 /** The hoarding over the north wall: a big pasted poster, sun-bleached and torn. */
-function poster(): THREE.CanvasTexture {
+export function poster(): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = 1536; c.height = 640; const g = c.getContext('2d')!; g.fillStyle = '#d8432b'; g.fillRect(0, 0, 1536, 640);
   g.fillStyle = '#efe8da'; g.font = '800 640px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textBaseline = 'alphabetic'; { const w = g.measureText('LEAK').width; g.save(); g.translate(48, 545); g.scale(1400 / w, 1.06); g.fillText('LEAK', 0, 0); g.restore(); }
   g.fillStyle = '#17130f'; g.fillRect(0, 578, 1536, 62); g.fillStyle = '#efe8da'; g.font = '600 40px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText('Roof 14. Every night until somebody stays down.', 56, 623);
@@ -61,6 +61,33 @@ function poster(): THREE.CanvasTexture {
   for (let i = 0; i < 8; i++) { g.fillStyle = `rgba(20,14,10,${0.05 + r() * 0.06})`; g.fillRect(i * 192 - 1, 0, 3, 640); } for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '235,226,210' : '30,20,15'},${r() * 0.1})`; const x = r() * 1536; g.fillRect(x, r() * 640, 1 + r() * 5, 20 + r() * 190); }
   g.fillStyle = '#8f8a82'; for (const [x, y, w] of [[1390, 0, 146], [0, 470, 60], [700, 0, 90]]) { g.beginPath(); g.moveTo(x, y); for (let i = 0; i <= 8; i++) g.lineTo(x + (w * i) / 8, y + 20 + r() * 80 * Math.sin((i / 8) * Math.PI)); g.lineTo(x + w, y); g.fill(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
+/** Blocks of flats and offices with some windows lit. `shift` is how far the whole row has moved along x. */
+export function towers(shift: { value: number } = { value: 0 }) {
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.92 });
+    mat.onBeforeCompile = (sh) => { sh.uniforms.uShift = shift;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vWp, vWn; flat varying float vId;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n { mat4 q = modelMatrix * instanceMatrix; vWp = (q * vec4(position, 1.0)).xyz; vWn = normal; vId = fract(instanceMatrix[3][0] * 0.137 + instanceMatrix[3][2] * 0.071); }');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n uniform float uShift; varying vec3 vWp, vWn; flat varying float vId; float ch(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } vec3 gLit;')
+        .replace('#include <map_fragment>', `gLit = vec3(0.0); if (abs(vWn.y) < 0.5) { vec2 u = vec2(abs(vWn.x) > 0.5 ? vWp.z : vWp.x - uShift, vWp.y) / vec2(2.4 + vId * 1.6, 3.4); vec2 id = floor(u), f = fract(u); vec2 aa = fwidth(u) * 1.2; float soft = clamp(max(aa.x, aa.y) * 1.4, 0.0, 1.0);
+            float win = smoothstep(0.17 - aa.x, 0.17 + aa.x, f.x) * smoothstep(0.83 + aa.x, 0.83 - aa.x, f.x) * smoothstep(0.24 - aa.y, 0.24 + aa.y, f.y) * smoothstep(0.84 + aa.y, 0.84 - aa.y, f.y); win = mix(win, 0.4, soft); float h = ch(id + vId * 91.0);
+            diffuseColor.rgb = mix(diffuseColor.rgb * (0.86 + 0.2 * ch(id * 1.7)), vec3(0.035, 0.045, 0.06), win * 0.92); diffuseColor.rgb *= 0.86 + 0.14 * step(0.06, f.y); float on = step(0.9, h) * win * (1.0 - soft * 0.8); gLit = mix(vec3(1.5, 0.82, 0.34), vec3(0.85, 0.95, 1.05), step(0.95, h)) * on * (0.45 + 0.8 * ch(id + 3.0)); }
+          else diffuseColor.rgb *= 0.55;`)
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gLit;')
+        .replace('#include <opaque_fragment>', '{ float hz = 1.0 - exp(-max(0.0, length(vWp.xz) - 20.0) * 0.0062 - max(0.0, -vWp.y - 10.0) * 0.012); outgoingLight = mix(outgoingLight, vec3(0.115, 0.108, 0.125), clamp(hz, 0.0, 0.96)); }\n #include <opaque_fragment>');
+    };    return mat;
+}
+
+export interface RoofKit { lib: THREE.Object3D; street: THREE.Object3D; T: Record<string, THREE.Texture> }
+let kitP: Promise<RoofKit> | null = null;
+/** The scans every brawl map is built from, fetched once. */
+export function roofKit(onProgress?: (f: number) => void): Promise<RoofKit> { kitP ??= fetchKit(onProgress); return kitP.then((k) => { onProgress?.(1); return k; }, (e) => { kitP = null; throw e; }); }
+async function fetchKit(onProgress?: (f: number) => void): Promise<RoofKit> {
+    const gl = new GLTFLoader(); gl.setMeshoptDecoder(MeshoptDecoder); gl.register((p) => { (p as unknown as { textureLoader: THREE.Loader }).textureLoader = new THREE.TextureLoader(); return { name: 'plain-images' }; });
+    const tl = new THREE.TextureLoader(), names = ['floor', 'tar', 'wall', 'metal', 'brick', 'deck', 'lawn'], tex: Record<string, THREE.Texture> = {}; let done = 0; const tick = () => onProgress?.(++done / 16);
+    const [glb, street] = await Promise.all([gl.loadAsync(`${BASE}assets/roof/props.glb`).then((g) => { tick(); return g; }), gl.loadAsync(`${BASE}assets/city/street.glb`).then((g) => { tick(); return g; }), document.fonts?.load('800 40px "Barlow Condensed"').catch(() => null), document.fonts?.load('600 40px "Barlow Condensed"').catch(() => null),
+      ...names.flatMap((n) => ['d', 'n'].map((s) => tl.loadAsync(`${BASE}assets/roof/${n}_${s}.webp`).then((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (s === 'd') t.colorSpace = THREE.SRGBColorSpace; tex[n + s] = t; tick(); })))]) as [Awaited<ReturnType<GLTFLoader['loadAsync']>>, Awaited<ReturnType<GLTFLoader['loadAsync']>>, ...unknown[]];
+    return { lib: glb.scene, street: street.scene, T: tex };
 }
 
 export class Roof {
@@ -71,11 +98,7 @@ export class Roof {
 
   async load(onProgress?: (f: number) => void) {
     if (this.ready) { onProgress?.(1); return; }
-    const gl = new GLTFLoader(); gl.setMeshoptDecoder(MeshoptDecoder); gl.register((p) => { (p as unknown as { textureLoader: THREE.Loader }).textureLoader = new THREE.TextureLoader(); return { name: 'plain-images' }; });
-    const tl = new THREE.TextureLoader(), names = ['floor', 'tar', 'wall', 'metal', 'brick', 'deck', 'lawn'], tex: Record<string, THREE.Texture> = {}; let done = 0; const tick = () => onProgress?.(++done / 16);
-    const [glb, street] = await Promise.all([gl.loadAsync(`${BASE}assets/roof/props.glb`).then((g) => { tick(); return g; }), gl.loadAsync(`${BASE}assets/city/street.glb`).then((g) => { tick(); return g; }), document.fonts?.load('800 40px "Barlow Condensed"').catch(() => null), document.fonts?.load('600 40px "Barlow Condensed"').catch(() => null),
-      ...names.flatMap((n) => ['d', 'n'].map((s) => tl.loadAsync(`${BASE}assets/roof/${n}_${s}.webp`).then((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (s === 'd') t.colorSpace = THREE.SRGBColorSpace; tex[n + s] = t; tick(); })))]) as [Awaited<ReturnType<GLTFLoader['loadAsync']>>, Awaited<ReturnType<GLTFLoader['loadAsync']>>, ...unknown[]];
-    this.build(glb.scene, street.scene, tex); this.ready = true;
+    const kit = await roofKit(onProgress); this.build(kit.lib, kit.street, kit.T); this.ready = true;
   }
 
   private build(lib: THREE.Object3D, street: THREE.Object3D, T: Record<string, THREE.Texture>) {
@@ -133,7 +156,7 @@ export class Roof {
     for (const n of new Set(deco.map((d) => d[0]))) inst(n, deco.filter((d) => d[0] === n).map((d) => d[1]), []);
     for (const k of new Set(PROPS.map((p) => p.k))) { const ids = PROPS.map((_, i) => i).filter((i) => PROPS[i].k === k); inst(k, ids.map((i) => this.propM(i)), ids); }
 
-    this.yard = new Yard(T, this.lite); this.yard.build((n, m) => inst(n, m, [])); G.add(this.yard.group);
+    this.yard = new Yard(T, this.lite, MAPS.roof); this.yard.build((n, m) => inst(n, m, [])); G.add(this.yard.group);
 
     // ---- festoon lights
     const wires: THREE.BufferGeometry[] = [], pts: THREE.Vector3[] = [], span = (a: THREE.Vector3, b: THREE.Vector3, sag: number, n: number) => { const c = new THREE.QuadraticBezierCurve3(a, a.clone().lerp(b, 0.5).add(new THREE.Vector3(0, -sag, 0)), b); wires.push(new THREE.TubeGeometry(c, 20, 0.012, 4)); for (let i = 1; i < n; i++) pts.push(c.getPoint(i / n)); };
@@ -141,29 +164,20 @@ export class Roof {
     span(posts[0], V(9.6, 4.6, -7.6), 1.1, 13); span(posts[0], posts[1], 1.2, 12); span(posts[1], posts[2], 1.3, 13); span(posts[2], V(9.6, 4.6, -7.6), 1.2, 12); put(new THREE.CylinderGeometry(0.04, 0.05, 1.6, 8).translate(9.6, 3.85, -7.6), dark); for (const p of [V(-12.7, 2.4, 20.2), V(12.7, 2.4, 20.2), V(12.7, 2.4, 34.7)]) put(new THREE.CylinderGeometry(0.05, 0.06, 4.8, 8).translate(p.x, 0, p.z), dark); { const a = V(-7.6, 0.6, 29.8), b = V(-12.7, 2.4, 20.2), c = V(12.7, 2.4, 20.2), d = V(12.7, 2.4, 34.7); span(b, c, 1, 22); span(c, d, 0.7, 13); span(a, c, 0.9, 18); span(a, d, 0.8, 18); span(b, a, 0.6, 9); } put(wires, dark, false);
     this.bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.075, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(5.2, 3.1, 1.35) }), pts.length); pts.forEach((p, i) => this.bulbs.setMatrixAt(i, M(p.x, p.y - 0.12, p.z))); this.bulbs.frustumCulled = false; G.add(this.bulbs);
     for (const [x, y, z, i, c] of (this.lite ? [[12.6, 3, -6.5, 14, 0xffb670], [0, 1.4, 27, 18, 0xffbd78]] : [[12.6, 2.9, -6.4, 16, 0xffb670], [-9.4, 4.2, 0, 16, 0xffc182], [0, 4.2, -12.2, 26, 0xffd8ac], [0, 1.6, 27.5, 24, 0xffbd78], [8.5, 1, 29, 12, 0xffb066]]) as number[][]) { const l = new THREE.PointLight(c, i, 15, 1.6); l.position.set(x, y, z); G.add(l); this.lamps.push(l); }
-    this.city(T);
+    this.city();
   }
 
   /** Blocks around the roof, most of them lower, with offices still lit. */
-  private city(T: Record<string, THREE.Texture>) {
+  private city() {
     let s = 20261; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; const list: [THREE.Matrix4, THREE.Color][] = [], cols = [0x8d7a68, 0xa09a8e, 0x6f6a66, 0x9c6e58, 0xb5a893, 0x5e6166];
     for (let gx = -7; gx <= 7; gx++) for (let gz = -7; gz <= 7; gz++) {
       const x = gx * 44 + (r() - 0.5) * 8, z = gz * 38 + (r() - 0.5) * 8; if (Math.abs(gx) < 1 && (gz === 0 || gz === 1)) continue; const d = Math.hypot(x, z), w = 25 + r() * 11, l = 21 + r() * 9, near = d < 60;
       const top = near ? -4 - r() * 17 : -7 - r() * 24; list.push([M(x, (top - 50) / 2, z, 0, [w, top + 50, l]), new THREE.Color(cols[Math.floor(r() * cols.length)]).multiplyScalar(0.34 + r() * 0.3)]);
       for (let i = 0, n = Math.floor(r() * 4); i < n; i++) list.push([M(x + (r() - 0.5) * w * 0.7, top + 1, z + (r() - 0.5) * l * 0.7, 0, [2 + r() * 5, 2 + r() * 3, 2 + r() * 4]), new THREE.Color(0x55524e)]);
     }
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.92 });
-    mat.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vWp, vWn; flat varying float vId;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n { mat4 q = modelMatrix * instanceMatrix; vWp = (q * vec4(position, 1.0)).xyz; vWn = normal; vId = fract(instanceMatrix[3][0] * 0.137 + instanceMatrix[3][2] * 0.071); }');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n varying vec3 vWp, vWn; flat varying float vId; float ch(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } vec3 gLit;')
-        .replace('#include <map_fragment>', `gLit = vec3(0.0); if (abs(vWn.y) < 0.5) { vec2 u = vec2(abs(vWn.x) > 0.5 ? vWp.z : vWp.x, vWp.y) / vec2(2.4 + vId * 1.6, 3.4); vec2 id = floor(u), f = fract(u); vec2 aa = fwidth(u) * 1.2; float soft = clamp(max(aa.x, aa.y) * 1.4, 0.0, 1.0);
-            float win = smoothstep(0.17 - aa.x, 0.17 + aa.x, f.x) * smoothstep(0.83 + aa.x, 0.83 - aa.x, f.x) * smoothstep(0.24 - aa.y, 0.24 + aa.y, f.y) * smoothstep(0.84 + aa.y, 0.84 - aa.y, f.y); win = mix(win, 0.4, soft); float h = ch(id + vId * 91.0);
-            diffuseColor.rgb = mix(diffuseColor.rgb * (0.86 + 0.2 * ch(id * 1.7)), vec3(0.035, 0.045, 0.06), win * 0.92); diffuseColor.rgb *= 0.86 + 0.14 * step(0.06, f.y); float on = step(0.9, h) * win * (1.0 - soft * 0.8); gLit = mix(vec3(1.5, 0.82, 0.34), vec3(0.85, 0.95, 1.05), step(0.95, h)) * on * (0.45 + 0.8 * ch(id + 3.0)); }
-          else diffuseColor.rgb *= 0.55;`)
-        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gLit;')
-        .replace('#include <opaque_fragment>', '{ float hz = 1.0 - exp(-max(0.0, length(vWp.xz) - 20.0) * 0.0062 - max(0.0, -vWp.y - 10.0) * 0.012); outgoingLight = mix(outgoingLight, vec3(0.115, 0.108, 0.125), clamp(hz, 0.0, 0.96)); }\n #include <opaque_fragment>');
-    };
-    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, list.length); list.forEach(([m, c], i) => { im.setMatrixAt(i, m); im.setColorAt(i, c); }); im.frustumCulled = false; this.group.add(im); void T;
+    const mat = towers();
+
+    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, list.length); list.forEach(([m, c], i) => { im.setMatrixAt(i, m); im.setColorAt(i, c); }); im.frustumCulled = false; this.group.add(im);
     const st = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2).translate(0, -49, 0), new THREE.MeshBasicMaterial({ color: 0x24211f })); this.group.add(st);
   }
 
@@ -171,5 +185,7 @@ export class Roof {
   /** Show, hide or grow back one breakable prop. */
   prop(i: number, k: number) { const t = new THREE.Matrix4(); for (const s of this.inst) { const n = s.ids.indexOf(i); if (n >= 0) { s.m.setMatrixAt(n, t.multiplyMatrices(this.propM(i, Math.max(k, 0.0001)), s.local)); s.m.instanceMatrix.needsUpdate = true; } } }
   update(time: number) { this.time.value = time; }
+  /** Hazards here are drawn by the yard. */
+  hazard() {}
 }
 export { PROP };

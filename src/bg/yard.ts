@@ -2,7 +2,7 @@
 // parapets that break and the supplies that drop in. Shapes follow the same numbers the simulation uses (map.ts).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CRANE, LOW, PADS, PH, RAMP, SOLIDS, Solid } from './map';
+import { ArenaMap, CRANE, LOW, PADS, PH, RAMP, SOLIDS, Solid } from './map';
 import { box, M, surface } from './roof';
 import { craneAt, DROP, Item, World } from './sim';
 
@@ -20,7 +20,12 @@ export class Yard {
   private kinds = new Map<Item['k'], THREE.Group>(); private items = new Map<number, THREE.Group>();
   readonly lights: THREE.PointLight[] = [];
 
-  constructor(private T: Record<string, THREE.Texture>, private lite: boolean) {}
+  constructor(private T: Record<string, THREE.Texture>, private lite: boolean, private map: ArenaMap) {}
+  /** Breakable walls, fans and supplies: what every map has. */
+  common(wall: THREE.Material, cap: THREE.Material) {
+    const T = this.T, metal = surface(T.metald, T.metaln, { tint: 0xa9b3b0, metal: 0.55, rough: 0.8, grime: 0.5 }), dark = new THREE.MeshStandardMaterial({ color: 0x26272a, metalness: 0.6, roughness: 0.6 });
+    this.fans(metal, dark); this.parapets(wall, cap); this.models();
+  }
   private put(g: Geo | Geo[], m: THREE.Material, cast = true) { const e = new THREE.Mesh(Array.isArray(g) ? flat(g) : g, m); e.castShadow = cast; e.receiveShadow = true; this.group.add(e); return e; }
 
   build(inst: (n: string, m: THREE.Matrix4[]) => void) {
@@ -57,16 +62,18 @@ export class Yard {
     const plate = box(-w, w, -0.09, 0, -len / 2, len / 2, 0.6).applyMatrix4(mid), girders = [-w + 0.12, w - 0.22, -0.05].map((x) => box(x, x + 0.1, -0.36, -0.09, -len / 2, len / 2).applyMatrix4(mid)), kerb = [-w, w - 0.07].map((x) => box(x, x + 0.07, 0, 0.1, -len / 2, len / 2).applyMatrix4(mid));
     this.put(plate, metal); this.put([...girders, ...[0, 1, 2, 3, 4, 5].map((i) => box(-w, w, 0, 0.022, -len / 2 + 0.7 + i * 1.06, -len / 2 + 0.76 + i * 1.06).applyMatrix4(mid))], dark); this.put(kerb, yellow);
 
-    // ---- extractor fans
+    this.crane(yellow, dark); this.common(wall, cap);
+  }
+
+  private fans(metal: THREE.Material, dark: THREE.Material) {
     const amber = new THREE.MeshStandardMaterial({ color: 0xcf8a1c, roughness: 0.55, metalness: 0.2, emissive: 0x7a3a00, emissiveIntensity: 0.55 });
-    for (const q of PADS) {
+    for (const q of this.map.pads) {
       const R = q.r + 0.12, at = (g: Geo) => g.translate(q.x, q.y, q.z), rim: Geo[] = [at(new THREE.TorusGeometry(R, 0.075, 8, 36).rotateX(Math.PI / 2).translate(0, 0.05, 0)), at(new THREE.TorusGeometry(R * 0.56, 0.016, 5, 28).rotateX(Math.PI / 2).translate(0, 0.075, 0))]; for (let i = 0; i < 6; i++) rim.push(at(new THREE.BoxGeometry(R * 2, 0.022, 0.03).rotateY((i * Math.PI) / 6).translate(0, 0.075, 0))); this.put(rim, dark, false);
       this.put(at(new THREE.CircleGeometry(R, 32).rotateX(-Math.PI / 2).translate(0, 0.012, 0)), new THREE.MeshBasicMaterial({ color: 0x050506 }), false);
       const bl: Geo[] = [new THREE.CylinderGeometry(0.16, 0.16, 0.05, 14)]; for (let i = 0; i < 5; i++) bl.push(new THREE.BoxGeometry(R * 0.82, 0.012, 0.3).rotateX(0.4).translate(R * 0.52, 0, 0).rotateY((i * Math.PI * 2) / 5)); const rot = this.put(bl, metal, false); rot.position.set(q.x, q.y + 0.045, q.z); this.rotors.push(rot);
       const a = Math.atan2(q.to[0] - q.x, q.to[1] - q.z), chev: Geo[] = []; for (let i = 0; i < 3; i++) for (const s of [-1, 1]) chev.push(new THREE.BoxGeometry(0.62, 0.012, 0.13).rotateY(s * 0.62).translate(s * 0.23, 0, R + 0.42 + i * 0.32)); for (let i = 0; i < 20; i += 2) chev.push(new THREE.RingGeometry(R + 0.13, R + 0.27, 3, 1, (i * Math.PI) / 10, Math.PI / 10).rotateX(-Math.PI / 2)); // arrows point at the landing spot
       this.put(at(flat(chev).rotateY(a).translate(0, 0.014, 0)), amber, false);
     }
-    this.crane(yellow, dark); this.parapets(wall, cap); this.models();
   }
 
   private blades(x0: number, x1: number, z0: number, z1: number) {
@@ -101,9 +108,9 @@ export class Yard {
 
   /** Each stretch exists three ways: whole, cracked, and the stub left when somebody goes through it. */
   private parapets(wall: THREE.Material, cap: THREE.Material) {
-    const W = SOLIDS.filter((s) => s.wall !== undefined).sort((a, b) => a.wall! - b.wall!), r = rng(404), clean = (g: Geo) => flat([g]);
+    const W = this.map.solids.filter((s) => s.wall !== undefined).sort((a, b) => a.wall! - b.wall!), r = rng(404), clean = (g: Geo) => flat([g]);
     const broken = (s: Solid, lo: number, hi: number) => { const b = s.b ?? 0, along = s.x1 - s.x0 > s.z1 - s.z0, L = along ? s.x1 - s.x0 : s.z1 - s.z0, n = 9, g: Geo[] = []; for (let i = 0; i < n; i++) { const a = (i / n) * L, c = ((i + 1) / n) * L + 0.02, h = lo + (hi - lo) * r() ** 0.6, o = (r() - 0.5) * 0.07, q = along ? box(s.x0 + a, s.x0 + c, b - 0.5, b + h, s.z0 + o, s.z1 + o) : box(s.x0 + o, s.x1 + o, b - 0.5, b + h, s.z0 + a, s.z0 + c), p = q.getAttribute('position'), t = (r() - 0.5) * 0.26; for (let j = 0; j < p.count; j++) if (p.getY(j) > b) p.setY(j, p.getY(j) + ((along ? p.getX(j) - s.x0 : p.getZ(j) - s.z0) - (a + c) / 2) * t); q.computeVertexNormals(); g.push(q); } return flat(g); };
-    const parts = W.map((s) => { const b = s.b ?? 0, o = 0.07; return { whole: clean(box(s.x0, s.x1, b - 0.5, s.h - 0.07, s.z0, s.z1)), cracked: broken(s, PH * 0.55, PH * 0.98), stub: broken(s, 0.03, 0.17), cap: clean(box(s.x0 - (s.x1 - s.x0 > 1 ? 0 : o), s.x1 + (s.x1 - s.x0 > 1 ? 0 : o), s.h - 0.07, s.h, s.z0 - (s.z1 - s.z0 > 1 ? 0 : o), s.z1 + (s.z1 - s.z0 > 1 ? 0 : o))) }; });
+    const parts = W.map((s) => { const b = s.b ?? 0, o = 0.07; return { whole: clean(box(s.x0, s.x1, b - 0.5, s.h - 0.07, s.z0, s.z1)), cracked: broken(s, (s.h - b) * 0.55, (s.h - b) * 0.98), stub: broken(s, 0.03, 0.17), cap: clean(box(s.x0 - (s.x1 - s.x0 > 1 ? 0 : o), s.x1 + (s.x1 - s.x0 > 1 ? 0 : o), s.h - 0.07, s.h, s.z0 - (s.z1 - s.z0 > 1 ? 0 : o), s.z1 + (s.z1 - s.z0 > 1 ? 0 : o))) }; });
     const count = parts.reduce((n, p) => n + p.whole.getAttribute('position').count + p.cracked.getAttribute('position').count + p.stub.getAttribute('position').count, 0); this.walls = new THREE.BatchedMesh(W.length * 3, count, 0, wall); this.caps = new THREE.BatchedMesh(W.length, W.length * 36, 0, cap); const I = new THREE.Matrix4();
     const add = (m: THREE.BatchedMesh, g: Geo) => { const i = m.addInstance(m.addGeometry(g)); m.setMatrixAt(i, I); return i; };
     this.ids = parts.map((p) => ({ whole: add(this.walls, p.whole), cracked: add(this.walls, p.cracked), stub: add(this.walls, p.stub), cap: add(this.caps, p.cap) })); this.shown = W.map(() => -1);
@@ -121,11 +128,14 @@ export class Yard {
 
   /** Bring walls, crane, fans and supplies in line with the simulation. */
   update(w: World, time: number, alpha: number) {
-    for (let i = 0; i < w.walls.length; i++) this.setWall(i, w.walls[i]);
-    const b = craneAt(w.tick + alpha - 1 < 0 ? 0 : w.tick + alpha - 1, w.hazards); this.ball.position.set(b.x, b.y, b.z); this.ball.rotation.z = b.th; this.hook.position.copy(this.ball.position); this.hook.rotation.z = b.th; const up = CRANE.len - CRANE.r - 0.55; this.cable.position.set(CRANE.x + Math.sin(b.th) * up, CRANE.y - Math.cos(b.th) * up, CRANE.z); this.cable.rotation.z = b.th; this.cable.scale.y = up;
-    const hot = b.warn || b.live, bl = hot ? (Math.sin(time * 16) > 0 ? 1 : 0.12) : Math.sin(time * 1.7) > 0.4 ? 0.6 : 0.08; this.lamp.color.setRGB(5.5 * bl, 0.5 * bl, 0.2 * bl); for (const r of this.rotors) r.rotation.y = time * 13;
+    for (let i = 0; i < w.walls.length; i++) this.setWall(i, w.walls[i]); for (const r of this.rotors) r.rotation.y = time * 13;
+    if (this.ball) this.swing(w, time, alpha);
     for (const [id, g] of this.items) if (!w.items.some((q) => q.id === id)) { this.group.remove(g); this.items.delete(id); }
     for (const q of w.items) { let g = this.items.get(q.id); if (!g) { g = this.kinds.get(q.k)!.clone(); this.items.set(q.id, g); this.group.add(g); } const t = q.t + alpha, f = t < DROP ? 1 - (t / DROP) ** 2 : 0; g.position.set(q.x, q.y + 0.72 + f * 16 + (f ? 0 : Math.sin(time * 2.6 + q.id) * 0.07), q.z); g.rotation.y = time * 1.5 + q.id; g.visible = q.t < 1260 || Math.floor(q.t / 9) % 2 === 0; g.scale.setScalar(1.15); }
+  }
+  private swing(w: World, time: number, alpha: number) {
+    const b = craneAt(w.tick + alpha - 1 < 0 ? 0 : w.tick + alpha - 1, w.hazards); this.ball.position.set(b.x, b.y, b.z); this.ball.rotation.z = b.th; this.hook.position.copy(this.ball.position); this.hook.rotation.z = b.th; const up = CRANE.len - CRANE.r - 0.55; this.cable.position.set(CRANE.x + Math.sin(b.th) * up, CRANE.y - Math.cos(b.th) * up, CRANE.z); this.cable.rotation.z = b.th; this.cable.scale.y = up;
+    const hot = b.warn || b.live, bl = hot ? (Math.sin(time * 16) > 0 ? 1 : 0.12) : Math.sin(time * 1.7) > 0.4 ? 0.6 : 0.08; this.lamp.color.setRGB(5.5 * bl, 0.5 * bl, 0.2 * bl);
   }
   clear() { for (const g of this.items.values()) this.group.remove(g); this.items.clear(); }
 }

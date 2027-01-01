@@ -32,12 +32,10 @@
 @media (max-width:1040px){.bg-moves{display:none}}
 .bg.is-touch .bg-combo{right:auto;left:7%;top:24%;text-align:left}.bg.is-touch .bg-combo b{font-size:60px}.bg.is-touch .bg-combo span{font-size:22px}.bg.is-touch .bg-combo i{font-size:18px;margin-top:6px}
 .bg-item{position:absolute;left:0;top:0;width:0;height:0;white-space:nowrap}.bg-item b,.bg-item span{position:absolute;bottom:0;transform:translateX(-50%)}.bg-item b{bottom:17px;font-size:21px;font-weight:700;border-bottom:3px solid var(--c)}.bg-item span{font-size:16px;font-variant-numeric:tabular-nums;opacity:.85}.bg-item[data-k=heal]{--c:#35b56c}.bg-item[data-k=charge]{--c:#f0a02c}.bg-item[data-k=fury]{--c:var(--a)}
-.bg-warn{position:absolute;left:50%;top:104px;transform:translateX(-50%);font-size:34px;font-weight:800;line-height:1;padding:5px 20px;background:#e0a01c;color:var(--ink);text-shadow:none;animation:bgwarn .5s steps(2,jump-none) infinite}@keyframes bgwarn{to{background:var(--ink);color:#e0a01c}}
+.bg-warn{position:absolute;left:50%;top:212px;transform:translateX(-50%);font-size:34px;font-weight:800;line-height:1;padding:5px 20px;background:#e0a01c;color:var(--ink);text-shadow:none;animation:bgwarn .5s steps(2,jump-none) infinite}@keyframes bgwarn{to{background:var(--ink);color:#e0a01c}}
 .bg-buff{position:absolute;left:50%;bottom:158px;transform:translateX(-50%);font-size:22px;font-weight:700;padding:0 2px 5px}.bg-buff::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:calc(100%*var(--k,1));background:var(--a)}
 .bg.is-touch .bg-buff{bottom:auto;top:150px}.bg.is-touch .bg-warn{top:84px;font-size:26px}@media (max-height:460px){.bg-warn{top:58px;font-size:22px}.bg.is-touch .bg-buff{top:92px}}
 
-.bg-dot { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #f2efe6; box-shadow: 0 0 0 1.5px rgba(12, 10, 9, .55); pointer-events: none; }
-.bg-dot[hidden] { display: none; }
 
 /* admin */
 :has(>.menu:not(.hidden))>.adm-fab,:has(>.menu:not(.hidden)) .adm-fab{display:none}
@@ -76,3 +74,11 @@
 .bg.is-touch .bg-dead b{font-size:32px}.bg.is-touch .bg-dead span{font-size:17px}.bg.is-touch .bg-tip{font-size:16px;top:30%}.bg.is-touch .bg-warn{top:54px;font-size:18px;padding:3px 12px}.bg.is-touch .bg-buff{top:82px;font-size:15px}.bg.is-touch .bg-item b{font-size:14px;border-bottom-width:2px;bottom:12px}.bg.is-touch .bg-item span{font-size:11.5px}.bg.is-touch .bg-lock::before,.bg.is-touch .bg-lock::after{width:10px;height:42px;top:-21px;border-width:2px;border-right:0;left:-26px}.bg.is-touch .bg-lock::after{left:auto;right:-26px}
 :has(>.bg.is-touch:not([hidden]))>.adm-fab{left:calc(max(14px,env(safe-area-inset-left)) + 46px);top:max(10px,env(safe-area-inset-top));height:38px;min-width:0;padding:0 10px;font-size:14px}:has(>.adm-fab:not([hidden]))>.bg.is-touch .bg-feed{left:calc(var(--l) + 112px)}
 @media (max-width:760px) and (orientation:portrait){.bg.is-touch .bg-me{width:min(330px,calc(100vw - 28px));bottom:calc(var(--b) + 148px)}.bg.is-touch .bg-sk::after{inset:-5px -2px -6px}.bg.is-touch .bg-sk{height:38px}.bg.is-touch .bg-stick{bottom:calc(var(--b) + 14px)}.bg.is-touch .t-jump{bottom:calc(var(--b) + 14px)}.bg.is-touch .t-dash{bottom:calc(var(--b) + 8px)}.bg.is-touch .t-block{bottom:calc(var(--b) + 74px)}.bg.is-touch .bg-feed,:has(>.adm-fab:not([hidden]))>.bg.is-touch .bg-feed{left:var(--l);top:calc(var(--t) + 48px);max-width:52vw}.bg.is-touch .bg-call{top:22%}.bg.is-touch .bg-tip{top:38%}.bg.is-touch .bg-warn{top:112px}.bg.is-touch .bg-buff{top:142px}}
+/* through the fighter's eyes: the display steps back, and almost leaves while nothing is happening */
+.bg-me, .bg-moves, .bg-rank, .bg-top { transition: opacity .35s; }
+.bg.eyes .bg-me { opacity: .82; } .bg.eyes .bg-rank, .bg.eyes .bg-top, .bg.eyes .bg-moves { opacity: .6; }
+.bg.calm .bg-me { opacity: .22; } .bg.calm .bg-rank, .bg.calm .bg-top, .bg.calm .bg-moves { opacity: .2; }
+
+/* Half Sword: the moves his borrowed element has changed */
+.bg-skills[data-f="0"]{--fk:#b48bff}.bg-skills[data-f="1"]{--fk:#8fd3ff}.bg-skills[data-f="2"]{--fk:#ff8a3c}.bg-skills[data-f="3"]{--fk:#4fe3b4}.bg-skills[data-f="4"]{--fk:#ff5a50}.bg-skills[data-f="5"]{--fk:#7fb6ff}.bg-skills[data-f="7"]{--fk:#bfeaff}.bg-skills[data-f="8"]{--fk:#ffd98a}
+.bg .bg-sk.forged b{color:var(--fk)}.bg .bg-sk.forged.ready{box-shadow:inset 0 -4px var(--fk)!important}
