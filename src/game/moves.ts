@@ -1,8 +1,8 @@
 // launcher (block + heavy): anti-air riser. throw (block + light, close): beats blocking. air: jump-in strike.
 export type MoveId = 'light1' | 'light2' | 'light3' | 'heavy' | 'launcher' | 'throw' | 'air';
 type CoreMove = 'light1' | 'light2' | 'light3' | 'heavy';
-export type CharId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
-export const ROSTER: readonly CharId[] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+export type CharId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+export const ROSTER: readonly CharId[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 export interface MoveDef {
   id: MoveId;
@@ -91,12 +91,24 @@ const CORE_MOVES: Record<CharId, Record<CoreMove, MoveDef>> = {
     light3: move('light3', 15, 5, 18, 16, 2.7, 27, 7.0, false, 6.0, 0, false, 2.0, 0.06),
     heavy: move('heavy', 31, 6, 28, 31, 3.7, 36, 6.4, true, 6.2, 8.4, true, 2.9, 0.034),
   },
+  9: {
+    light1: move('light1', 9, 3, 9, 5, 2.0, 13, 1.0, false, 0, 0, false, 1.35, 0.034),
+    light2: move('light2', 10, 3, 10, 6, 2.1, 15, 1.3, false, 0, 0, false, 1.5, 0.046),
+    light3: move('light3', 14, 4, 17, 11, 2.5, 24, 6.2, false, 5.6, 0, false, 1.9, 0.066),
+    heavy: move('heavy', 29, 6, 29, 20, 3.5, 32, 6.0, true, 6.0, 6.6, true, 3.0, 0.044),
+  },
+  10: {
+    light1: move('light1', 12, 4, 12, 10, 2.3, 19, 1.6, false, 0, 0, false, 1.35, 0.024),
+    light2: move('light2', 14, 4, 13, 11, 2.3, 21, 2.0, false, 0, 0, false, 1.5, 0.032),
+    light3: move('light3', 19, 5, 22, 17, 2.6, 28, 7.4, false, 6.2, 0, false, 1.85, 0.05),
+    heavy: move('heavy', 37, 6, 32, 33, 3.6, 39, 7.2, true, 6.4, 8.8, true, 2.7, 0.02),
+  },
 };
 
-// Universal moves, tuned per fighter: [startup, recovery, damage] for ROOK, CABLE, BLASTFORGE, CIPHER, BLOOD KING, VOLTSTRIKE, HALF SWORD, COLDFORGE, EPOCHUS.
-const LAUNCHER: Record<CharId, [number, number, number]> = [[10, 24, 9], [13, 28, 13], [13, 28, 12], [10, 24, 8], [13, 28, 13], [10, 24, 9], [11, 25, 9], [13, 28, 12], [12, 25, 13]];
-const THROW: Record<CharId, [number, number, number]> = [[6, 26, 11], [7, 28, 15], [7, 28, 14], [6, 26, 10], [7, 28, 15], [6, 26, 11], [6, 26, 11], [7, 28, 14], [6, 26, 15]];
-const AIR: Record<CharId, [number, number, number]> = [[6, 10, 7], [8, 12, 10], [8, 12, 9], [6, 10, 6], [8, 12, 10], [6, 10, 7], [7, 10, 7], [8, 12, 9], [7, 11, 10]];
+// Universal moves, tuned per fighter: [startup, recovery, damage] for ROOK, CABLE, BLASTFORGE, CIPHER, BLOOD KING, VOLTSTRIKE, HALF SWORD, COLDFORGE, EPOCHUS, LAVA EYES, SKULL BASH.
+const LAUNCHER: Record<CharId, [number, number, number]> = [[10, 24, 9], [13, 28, 13], [13, 28, 12], [10, 24, 8], [13, 28, 13], [10, 24, 9], [11, 25, 9], [13, 28, 12], [12, 25, 13], [9, 23, 9], [14, 28, 15]];
+const THROW: Record<CharId, [number, number, number]> = [[6, 26, 11], [7, 28, 15], [7, 28, 14], [6, 26, 10], [7, 28, 15], [6, 26, 11], [6, 26, 11], [7, 28, 14], [6, 26, 15], [5, 25, 11], [7, 28, 18]];
+const AIR: Record<CharId, [number, number, number]> = [[6, 10, 7], [8, 12, 10], [8, 12, 9], [6, 10, 6], [8, 12, 10], [6, 10, 7], [7, 10, 7], [8, 12, 9], [7, 11, 10], [6, 10, 7], [9, 12, 12]];
 const universal = (c: CharId): Record<'launcher' | 'throw' | 'air', MoveDef> => ({
   launcher: move('launcher', LAUNCHER[c][0], 4, LAUNCHER[c][1], LAUNCHER[c][2], 1.95, 30, 2.0, true, 2.2, 10.2, false, 1.2, 0.034),
   throw: move('throw', THROW[c][0], 3, THROW[c][1], THROW[c][2], 1.42, 30, 5.0, true, 7.4, 5.2, false, 0.9, 0.03),
@@ -106,13 +118,14 @@ export const MOVES: Record<CharId, Record<MoveId, MoveDef>> = {
   0: { ...CORE_MOVES[0], ...universal(0) }, 1: { ...CORE_MOVES[1], ...universal(1) },
   2: { ...CORE_MOVES[2], ...universal(2) }, 3: { ...CORE_MOVES[3], ...universal(3) }, 4: { ...CORE_MOVES[4], ...universal(4) }, 5: { ...CORE_MOVES[5], ...universal(5) },
   6: { ...CORE_MOVES[6], ...universal(6) }, 7: { ...CORE_MOVES[7], ...universal(7) }, 8: { ...CORE_MOVES[8], ...universal(8) },
+  9: { ...CORE_MOVES[9], ...universal(9) }, 10: { ...CORE_MOVES[10], ...universal(10) },
 };
 
 export const CHAIN: Record<MoveId, MoveId | null> = { light1: 'light2', light2: 'light3', light3: null, heavy: null, launcher: null, throw: null, air: null };
 export const THROW_RANGE = 1.6;
 export const moveTotal = (m: MoveDef) => m.startup + m.active + m.recovery;
-export const CHAR_NAMES = ['ROOK', 'CABLE', 'BLASTFORGE', 'CIPHER', 'BLOOD KING', 'VOLTSTRIKE', 'HALF SWORD', 'COLDFORGE', 'EPOCHUS'] as const;
-export const CHAR_TAGS = ['Shadow', 'Storm', 'Furnace', 'Broken glass', 'Iron and blood', 'Lightning', 'Broken blade', 'Absolute zero', 'The last star'] as const;
+export const CHAR_NAMES = ['ROOK', 'CABLE', 'BLASTFORGE', 'CIPHER', 'BLOOD KING', 'VOLTSTRIKE', 'HALF SWORD', 'COLDFORGE', 'EPOCHUS', 'LAVA EYES', 'SKULL BASH'] as const;
+export const CHAR_TAGS = ['Shadow', 'Storm', 'Furnace', 'Broken glass', 'Iron and blood', 'Lightning', 'Broken blade', 'Absolute zero', 'The last star', 'Melted steel', 'Twin dragons'] as const;
 export const CHAR_STATS: { power: number; speed: number; reach: number; weight: number }[] = [
   { power: 62, speed: 92, reach: 86, weight: 40 },
   { power: 96, speed: 52, reach: 58, weight: 88 },
@@ -123,6 +136,8 @@ export const CHAR_STATS: { power: number; speed: number; reach: number; weight: 
   { power: 66, speed: 80, reach: 94, weight: 52 },
   { power: 84, speed: 48, reach: 80, weight: 92 },
   { power: 100, speed: 76, reach: 100, weight: 90 },
+  { power: 70, speed: 94, reach: 88, weight: 50 },
+  { power: 98, speed: 54, reach: 72, weight: 100 },
 ];
 export const CHAR_DESCS = [
   'Runaway with something living in his shadow. Quick hands, long reach, drags people across the floor.',
@@ -134,4 +149,6 @@ export const CHAR_DESCS = [
   'Broke out of his cell with half a sword. Take somebody\u2019s power and it grows the other half.',
   'General of the BlastRiders. Freezes you where you stand, then walks over and breaks you.',
   'He was there before the first star and he means to see the last one out. Gravity does what he says.',
+  'Jewel thief who picked up a fighting style on every job. They blindfolded him with steel and he looked straight through it.',
+  'One arm hits like a red dragon, the other moves like a green one. The skull is for the last part.',
 ];

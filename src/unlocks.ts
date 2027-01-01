@@ -7,6 +7,7 @@ import { cleanSave, DRIPS_ALL, RUN_PAR } from './plaza';
 export const EARN: Partial<Record<CharId, { kos: number; after?: CharId; level: number; line: string }>> = {
   4: { kos: 20, level: 1, line: 'He only answers people who have cleared the roof.' },
   5: { kos: 40, after: 4, level: 2, line: 'He comes down for whoever took the crown.' },
+  10: { kos: 30, after: 4, level: 2, line: 'He only fights people who have already bled a king.' },
   8: { kos: 70, after: 5, level: 2, line: 'He does not notice anybody who has not earned it.' },
 };
 /** Knockouts needed to win a boss fight. */

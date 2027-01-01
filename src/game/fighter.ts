@@ -15,11 +15,13 @@ import { hangGear } from './gearParts';
 const UP = new THREE.Vector3(0, 1, 0);
 const wrap = (d: number) => { while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
 
-export const CHAR_SCALE: Record<CharId, number> = [0.98, 1.09, 1.14, 1.05, 1.13, 1.04, 1.03, 1.11, 1.2];
+export const CHAR_SCALE: Record<CharId, number> = [0.98, 1.09, 1.14, 1.05, 1.13, 1.04, 1.03, 1.11, 1.2, 1.0, 1.19];
 /** Ground speed each locomotion clip covers at rate 1, so feet stay planted. */
 const GAIT = { walk: 0.95, jog: 2.49, run: 3.21 };
-const GLOW: Record<CharId, [number, number, number]> = [[0.75, 0.6, 0.85], [0.6, 0.75, 0.9], [0.85, 0.36, 0.1], [0.3, 0.42, 0.34], [0.7, 0.2, 0.12], [0.35, 0.6, 1.1], [0.85, 0.4, 0.5], [0.5, 0.72, 0.95], [0.8, 0.62, 0.4]];
-const MIRROR_HUE: Record<CharId, number> = [2.35, -0.75, -2.55, 1.9, -2.3, 2.2, 2.6, -1.4, 1.2];
+const GLOW: Record<CharId, [number, number, number]> = [[0.75, 0.6, 0.85], [0.6, 0.75, 0.9], [0.85, 0.36, 0.1], [0.3, 0.42, 0.34], [0.7, 0.2, 0.12], [0.35, 0.6, 1.1], [0.85, 0.4, 0.5], [0.5, 0.72, 0.95], [0.8, 0.62, 0.4], [0.95, 0.42, 0.12], [0.8, 0.26, 0.16]];
+/** How strong a warm colour can be and still count as skin, bone or gold that dye and mirror colours leave alone. */
+const KEEP: Record<CharId, number> = [0.66, 0.66, 0, 0, 1.2, 1.2, 0.66, 1.2, 1.2, 0.72, 0.9];
+const MIRROR_HUE: Record<CharId, number> = [2.35, -0.75, -2.55, 1.9, -2.3, 2.2, 2.6, -1.4, 1.2, 2.5, 2.2];
 
 /** How each fighter carries themselves, layered over every relaxed or guarding pose. */
 interface Stance { idle: string; rate: number; bounce: number; bounceHz: number; sink: number; breath: number; breathHz: number; sway: number; add: Add; }
@@ -47,6 +49,12 @@ export const STANCE: Record<CharId, Stance> = [
   // EPOCHUS: hangs a little off the floor, hands open at his sides, looking down at you
   { idle: 'levitate', rate: 0.5, bounce: 0, bounceHz: 0, sink: 0, breath: 2.2, breathHz: 0.14, sway: 2.2,
     add: { spine_01: [-5, 0, 0], spine_02: [-4, 0, 0], Head: [13, 0, 0], upperarm_l: [0, 0, -8], upperarm_r: [0, 0, 8] } },
+  // LAVA EYES: never settles into one stance, weight on the back foot, always about to be somewhere else
+  { idle: 'fight_idle', rate: 1.3, bounce: 0.03, bounceHz: 2.0, sink: 0.07, breath: 1.6, breathHz: 0.4, sway: 2.6,
+    add: { spine_01: [8, -20, 0], spine_02: [6, -14, 0], Head: [-8, 30, 0], upperarm_l: [-10, 0, -16], lowerarm_l: [0, 0, -26] } },
+  // SKULL BASH: arms held wide because they do not fit any closer, skull pushed forward
+  { idle: 'fight_idle', rate: 0.55, bounce: 0.008, bounceHz: 0.7, sink: 0.07, breath: 3.4, breathHz: 0.22, sway: 1.1,
+    add: { spine_01: [7, 0, 0], spine_02: [6, 0, 0], Head: [-4, 0, 0], upperarm_l: [10, 0, -22], upperarm_r: [10, 0, 22] } },
 ];
 /** Fighters whose feet never touch the floor. */
 const floats = (c: CharId) => c === 3 || c === 8;
@@ -101,6 +109,7 @@ export class Fighter {
     model.traverse((o) => { if ((o as THREE.Bone).isBone && /^head$/i.test(o.name)) this.neck = o; }); if (this.neck) { this.root.updateMatrixWorld(true); (this.neck as THREE.Object3D).getWorldQuaternion(this.neck0).invert(); }
     this.pose = new PoseRig(lib, model);
     this.u.uGlow.value.setRGB(...GLOW[char]);
+    this.u.uKeep.value = KEEP[char];
     if (alt) this.u.uHue.value = MIRROR_HUE[char];
     model.traverse((o) => {
       const m = o as THREE.SkinnedMesh; if (!m.isMesh) return;
@@ -135,7 +144,7 @@ export class Fighter {
   win: { clip: string; loop: boolean } | null = null;
   dress(look: string | null | undefined) {
     look ??= LOOK0; if (look === this.look0) return; this.look0 = look; const [o, p, h, b, w] = parseLook(look), d = OUTFITS[o], k = POWERS[p], W = WINS[w], model = this.root.children[0];
-    this.u.uDye.value.set(d.c?.[0] ?? 0, d.c?.[1] ?? 0, d.c?.[2] ?? 0, d.c ? 0.94 : 0); this.u.uLift.value = d.lift; this.u.uKeep.value = [0.66, 0.66, 0, 0, 1.2, 1.2, 0.66, 1.2, 1.2][this.char]; this.u.uInk.value.set(k.c?.[0] ?? 0, k.c?.[1] ?? 0, k.c?.[2] ?? 0, k.c ? 1 : 0);
+    this.u.uDye.value.set(d.c?.[0] ?? 0, d.c?.[1] ?? 0, d.c?.[2] ?? 0, d.c ? 0.94 : 0); this.u.uLift.value = d.lift;  this.u.uInk.value.set(k.c?.[0] ?? 0, k.c?.[1] ?? 0, k.c?.[2] ?? 0, k.c ? 1 : 0);
     this.win = W.clip ? { clip: W.clip, loop: !!W.loop } : null;
     for (const g of this.gear) if (g) { g.removeFromParent(); g.traverse((x) => { const m = x as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); }
     this.gear = [hangGear(model, this.char, 'head', h, p), hangGear(model, this.char, 'back', b, p)];
@@ -318,6 +327,8 @@ export class Fighter {
     if (this.char === 5) P.add({ spine_01: [6, 0, 0], Head: [-6, 0, 0], upperarm_l: [14, 0, -8], upperarm_r: [14, 0, 8] }, Math.min(1.4, sp / 5));
     if (this.char === 6) P.add({ spine_01: [5, 0, 0], Head: [-5, 0, 0], upperarm_r: [-6, 0, 10], lowerarm_r: [-8, 0, 0] }, Math.min(1.2, sp / 5));
     if (this.char === 7) P.add({ spine_01: [-4, 0, 0], Head: [4, 0, 0], upperarm_l: [0, 0, -10], upperarm_r: [0, 0, 10] }, 1);
+    if (this.char === 9) P.add({ spine_01: [9, 0, 0], Head: [-8, 0, 0], upperarm_l: [20, 0, -6], upperarm_r: [20, 0, 6] }, Math.min(1.4, sp / 5));
+    if (this.char === 10) P.add({ spine_01: [6, 0, 0], Head: [-4, 0, 0], upperarm_l: [0, 0, -20], upperarm_r: [0, 0, 20] }, 1);
     if (this.char === 2) P.add({ spine_01: [5, 0, 0], upperarm_l: [0, 0, -12], upperarm_r: [0, 0, 12] }, 1);
   }
 
@@ -340,7 +351,7 @@ export class Fighter {
 
 // -------------------------------------------------------------------- loading
 const BASE = import.meta.env.BASE_URL;
-export const CHAR_FILES = ['rook', 'cable', 'blastforge', 'cipher', 'bloodking', 'voltstrike', 'halfsword', 'coldforge', 'epochus'];
+export const CHAR_FILES = ['rook', 'cable', 'blastforge', 'cipher', 'bloodking', 'voltstrike', 'halfsword', 'coldforge', 'epochus', 'lavaeyes', 'skullbash'];
 
 export class FighterAssets {
   lib!: PoseLib;

@@ -45,7 +45,7 @@ export type SoundEvent =
 export interface PlayOptions {
   power?: number;
   pan?: number;
-  char?: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus';
+  char?: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash';
 }
 
 type AnyAudioContext = AudioContext;
@@ -871,7 +871,7 @@ export class AudioEngine {
   }
 
   /** Rook hits are darker and tighter; Cable hits are snappier with live sparks. */
-  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
+  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
     if (char === 'rook') {
       const mul = size === 'light' ? 0.4 : size === 'medium' ? 0.7 : 1;
       this.tone(v, t, 'triangle', 76, 46, 0.24 * mul + 0.08, { gain: 0.2 * amp * mul, attack: 0.01 });
@@ -920,6 +920,18 @@ export class AudioEngine {
       this.tone(v, t + 0.01, 'triangle', 293, 220, 0.22 + 0.2 * mul, { gain: 0.07 * amp * mul, attack: 0.02 });
       this.tone(v, t + 0.01, 'sine', 440, 330, 0.26 + 0.22 * mul, { gain: 0.05 * amp * mul, attack: 0.02 });
       this.noise(v, t, 0.1, { type: 'bandpass', f0: 900, f1: 180, q: 1.1, gain: 0.2 * amp * mul, attack: 0.004 });
+    } else if (char === 'lavaeyes') {
+      // A dry slap, then the hiss of something very hot landing on something that was not.
+      const mul = size === 'light' ? 0.45 : size === 'medium' ? 0.75 : 1;
+      this.tone(v, t, 'triangle', 168, 70, 0.12 + 0.06 * mul, { gain: 0.24 * amp * mul, attack: 0.002 });
+      this.noise(v, t + 0.012, 0.16 + 0.24 * mul, { type: 'highpass', f0: 3000, f1: 6800, gain: 0.13 * amp * mul, attack: 0.012 });
+      this.noise(v, t, 0.2 * mul + 0.06, { type: 'lowpass', f0: 720, f1: 160, gain: 0.24 * amp * mul, attack: 0.004 });
+    } else if (char === 'skullbash') {
+      // Bone on bone: a hollow double knock over a floor-heavy thud and a low growl.
+      const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;
+      this.tone(v, t, 'sine', 96, 30, 0.3 * mul + 0.1, { gain: 0.34 * amp * mul, attack: 0.004 });
+      for (const [d, f] of [[0, 620], [0.028, 470]]) { this.tone(v, t + d, 'triangle', f, f * 0.72, 0.05, { gain: 0.16 * amp * mul, attack: 0.001 }); this.noise(v, t + d, 0.035, { type: 'bandpass', f0: f * 2.4, f1: f * 1.6, q: 3, gain: 0.3 * amp * mul, attack: 0.001 }); }
+      this.tone(v, t + 0.02, 'sawtooth', 74, 48, 0.22 * mul + 0.08, { gain: 0.06 * amp * mul, attack: 0.03 });
     } else if (char === 'cipher') {
       // Glassy crack and a short digital chirp so CIPHER hits read sharp and synthetic.
       const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;
