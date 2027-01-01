@@ -7,8 +7,11 @@ import { INK } from './vfx';
 /** Where the sword sits in his fist, in the model's rest pose, relative to the right hand bone. */
 const O = new THREE.Vector3(-0.1062, -0.0343, 0.0139), U = new THREE.Vector3(-0.9917, 0.0, -0.1289), L = new THREE.Vector3(-0.1289, 0.0297, 0.9912), N = new THREE.Vector3(0.0038, 0.9996, -0.0295);
 const LEN = 1.3;
-/** how each element looks as a blade: [solidity, flow speed, raggedness] */
-const LOOK: [number, number, number][] = [[0.75, 1.1, 0.8], [0.15, 4, 0.5], [0.3, 2.4, 1], [0.95, 0.3, 0.15], [0.95, 0.5, 0.35], [0.1, 5, 0.6], [0.1, 2.2, 0.3], [0.95, 0.12, 0.1], [0.8, 0.6, 0.45]];
+/** How each power looks as a blade: [solidity, flow speed, raggedness]. Keyed by fighter, so a new one without a blade does not compile. */
+export const LOOK: Record<CharId, [number, number, number]> = {
+  0: [0.75, 1.1, 0.8], 1: [0.15, 4, 0.5], 2: [0.3, 2.4, 1], 3: [0.95, 0.3, 0.15], 4: [0.95, 0.5, 0.35], 5: [0.1, 5, 0.6], 6: [0.1, 2.2, 0.3], 7: [0.95, 0.12, 0.1], 8: [0.8, 0.6, 0.45],
+  9: [0.45, 0.8, 0.7], 10: [0.25, 3, 0.9], 11: [0.5, 1.8, 0.7], 12: [0.7, 0.4, 0.1], 13: [1, 0.15, 0], 14: [0.85, 1.4, 1], 15: [1, 0.08, 0.05], 16: [0.9, 0.35, 0.25], 17: [0.9, 0.6, 0.15],
+};
 
 const VERT = /* glsl */`varying vec2 vB; varying vec3 vN, vV; void main(){ vB = position.xy; vec4 m = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -m.xyz; gl_Position = projectionMatrix * m; }`;
 const FRAG = /* glsl */`

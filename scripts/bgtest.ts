@@ -4,6 +4,7 @@ import { BRIDGE, CRANE, LOW, MAP_IDS, MAPS, PADS, SOLIDS, STOP, TRAIN } from '..
 import { craneAt, floorAt, hazardAt, useMap, zoneAt } from '../src/bg/sim';
 import { AWK, KEYS, LOOKS, SECRET } from '../src/bg/awaken';
 import { bag, type Pick, shuffled, winner } from '../src/bg/moods';
+import { LOOK } from '../src/game/halfBlade';
 import { FIN_AT, FINISH, FORGED, KITS, skillsOf } from '../src/bg/skills';
 import { Careers, EARN } from '../src/unlocks';
 import { CHAR_NAMES, type CharId, ROSTER } from '../src/game/moves';
@@ -50,6 +51,7 @@ w = duel(4, 0, 6); run(w, 40, (t) => ({ skill: t === 0 ? 1 : 0 })); ok('BLOOD KI
   w = duel(6, 7, 6); e = run(w, 60, (t) => ({ skill: t === 10 ? 3 : 0 }), (t) => ({ skill: t === 0 ? 1 : 0 })); ok('he can drink a shot out of the air', w.f[0].leak?.s.id === 'icicles', w.f[0].leak);
   w.f[0].hp = 1; w.f[0].inv = 0; Object.assign(w.f[1], { x: 0, z: 1.3 }); Object.assign(w.f[0], { x: 0, z: 0, st: 'free', skill: null }); run(w, 80, () => ({}), () => ({ atk: true })); ok('going down breaks the blade again', w.f[0].deaths === 1 && !whole(w.f[0]), w.f[0].deaths);
   // every power he can take changes his cut, his thrust and his chain
+  for (const from of ROSTER) ok(`HALF SWORD's blade has a look for ${CHAR_NAMES[from]}`, LOOK[from]?.length === 3, LOOK[from]);
   for (const from of ROSTER) { if (from === 6) continue; const set = FORGED[from]!; ok(`HALF SWORD has his own ${CHAR_NAMES[from]} moves`, !!set && new Set([...set, ...KITS[6].skills].map((x) => x.name)).size === 7, set?.map((x) => x.name));
     for (const s of [1, 2, 4] as const) { const sk = set[s - 1]; w = duel(6, 1, sk.range > 5 ? 3.6 : 1.4); w.f[0].leak = { s: KITS[from].skills[0], from, cd: 0 }; const hp = w.f[1].hp; run(w, 260, (t) => ({ skill: t === 0 ? s : 0 })); ok(`HALF SWORD ${sk.name} connects and hands control back`, w.f[1].hp < hp - 3 && w.f[0].st === 'free', [w.f[1].hp, w.f[0].st]); } }
   const held = (from: CharId, s: 1 | 2 | 4, gap: number, n: number) => { w = duel(6, 1, gap); w.f[0].hp = 50; w.f[0].leak = { s: KITS[from].skills[0], from, cd: 0 }; return run(w, n, (t) => ({ skill: t === 0 ? s : 0 })); };
