@@ -5,7 +5,7 @@ import {
   createMatch, stepMatch, hydrateState, MatchState, SimEvent,
   IN_BLOCK, IN_LEFT, IN_RIGHT, IN_LIGHT, IN_HEAVY, IN_DASH, IN_AWAKEN, IN_BREAK, IN_JUMP, IN_AIR_DASH,
 } from '../src/sim';
-import { type CharId, OWNER_CHAR, ROSTER } from '../src/game/moves';
+import { type CharId, ownerOnly, ROSTER } from '../src/game/moves';
 import { cleanLook } from '../src/game/looks';
 import { boostAfter, boostBefore, type Boost } from '../src/game/boost';
 import { endlessCount, endlessJoin, endlessLeave, endlessSchema, endlessSync } from './endless';
@@ -78,9 +78,9 @@ function newToken(): string {
 }
 const cleanCode = (v: unknown) => String(v ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 const cleanMask = (v: unknown) => (Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) & 0x1ff : 0);
-const cleanChar = (v: unknown, fallback: CharId): CharId => { const n = v === null || v === '' ? NaN : Number(v); return ROSTER.includes(n as CharId) && n !== OWNER_CHAR ? n as CharId : fallback; };
-/** SHIP KING only for a signed-in owner; anybody else asking for him gets the fallback. */
-const pickChar = async (env: Env, body: Record<string, unknown>, fallback: CharId): Promise<CharId> => (Number(body.char) === OWNER_CHAR && (await whoIs(env, body.admin))?.role === 'owner' ? OWNER_CHAR : cleanChar(body.char, fallback));
+const cleanChar = (v: unknown, fallback: CharId): CharId => { const n = v === null || v === '' ? NaN : Number(v); return ROSTER.includes(n as CharId) && !ownerOnly(n) ? n as CharId : fallback; };
+/** SHIP KING and WOCKEE only for a signed-in owner; anybody else asking for them gets the fallback. */
+const pickChar = async (env: Env, body: Record<string, unknown>, fallback: CharId): Promise<CharId> => (ownerOnly(Number(body.char)) && (await whoIs(env, body.admin))?.role === 'owner' ? Number(body.char) as CharId : cleanChar(body.char, fallback));
 
 function clearExpiredHeld(room: RoomData, now: number) {
   for (let i = 0; i < 2; i++) {

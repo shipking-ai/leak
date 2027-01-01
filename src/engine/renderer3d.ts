@@ -261,7 +261,7 @@ export class ThreeRenderer {
       this.dynLights[MAX_DYN_LIGHTS - 1].intensity = Math.max(this.dynLights[MAX_DYN_LIGHTS - 1].intensity, env.flash * 10);
     }
 
-    this.rain.update(env.time, allowEnv ? wet : 0, env.ground, this.camera, this.height, 0.55 + 0.45 * env.dim + env.bolt);
+    this.rain.update(env.rainTime ?? env.time, allowEnv ? wet : 0, env.ground, this.camera, this.height, 0.55 + 0.45 * env.dim + env.bolt);
 
     // ---- bloom + post uniforms
     this.bloom.strength = def.bloom + env.bloom;

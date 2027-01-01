@@ -1,6 +1,6 @@
 // LEAK — free-roam plaza lobby: AI walkers, remote online players and emote timers.
 // Pure logic (no DOM / three.js): main.ts feeds player state, characters.ts reads the actors.
-import { type CharId, OWNER_CHAR, ROSTER } from './game/moves';
+import { type CharId, ownerOnly, ROSTER } from './game/moves';
 import { clamp, mulberry32 } from './engine/math';
 
 export type EmoteId = 'wave' | 'taunt' | 'sit' | 'cheer';
@@ -89,7 +89,7 @@ export class Lobby {
   private makeAi(meChar: CharId): LobbyActor {
     // cycle through the full roster so every fighter type shows up, and alternate the mirror palettes
     // (Blastforge molten / ice-blue, Cipher green / magenta)
-    const folk = ROSTER.filter((k) => k !== OWNER_CHAR), n = folk.length, order: CharId[] = folk.map((k) => ((meChar + n - 1 + k) % n) as CharId);
+    const folk = ROSTER.filter((k) => !ownerOnly(k)), n = folk.length, order: CharId[] = folk.map((k) => ((meChar + n - 1 + k) % n) as CharId);
     const idx = this.roster++;
     const char = order[idx % n];
     const side: 0 | 1 = char >= 2 && Math.floor(idx / n) % 2 === 1 ? 1 : 0;

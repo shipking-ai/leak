@@ -2,7 +2,7 @@
 import { alive, BF, createWorld, EVADE_CD, Ev, finishable, idle, Inp, foeOf, stepWorld, whole, World, adminAct } from '../src/bg/sim';
 import { BRIDGE, CRANE, LOW, MAP_IDS, MAPS, PADS, SOLIDS, STOP, TRAIN } from '../src/bg/map';
 import { craneAt, floorAt, hazardAt, useMap, zoneAt } from '../src/bg/sim';
-import { AWK, KEYS, LOOKS } from '../src/bg/awaken';
+import { AWK, KEYS, LOOKS, SECRET } from '../src/bg/awaken';
 import { bag, type Pick, shuffled, winner } from '../src/bg/moods';
 import { FIN_AT, FINISH, FORGED, KITS, skillsOf } from '../src/bg/skills';
 import { Careers, EARN } from '../src/unlocks';
@@ -16,7 +16,7 @@ for (const c of ROSTER) {
   const n = CHAR_NAMES[c];
   let w = duel(c, 0), e = run(w, 150, () => ({ atk: true })); ok(`${n} string lands four hits and ends in a knockback`, hits(e) >= 4 && w.f[1].z > 4, { h: hits(e), z: w.f[1].z });
   w = duel(c, 0); let top = 0; run(w, 150, (t) => ({ atk: true, jumpHeld: true }), () => { top = Math.max(top, w.f[1].y); return {}; }); ok(`${n} held jump turns the finisher into an uppercut`, top > 1.8, top);
-  for (const s of [1, 2, 3, 4] as const) { const sk = KITS[c].skills[s - 1]; if (sk.counter) continue; w = duel(c, 0, sk.range > 5 ? 3.6 : 1.4); const hp = w.f[1].hp; run(w, 220, (t) => ({ skill: t === 0 ? s : 0 })); ok(`${n} ${sk.name} connects`, w.f[1].hp < hp - 3, w.f[1].hp); ok(`${n} ${sk.name} hands control back`, w.f[0].st === 'free', w.f[0].st); if (sk.cd) ok(`${n} ${sk.name} goes on cooldown`, w.f[0].cds[s - 1] > 0); }
+  for (const s of [1, 2, 3, 4] as const) { const sk = KITS[c].skills[s - 1]; if (sk.counter) continue; w = duel(c, 0, sk.range > 5 ? 3.6 : 1.4); const hp = w.f[1].hp; let least = hp; run(w, 220, (t) => ({ skill: t === 0 ? s : 0 }), () => { least = Math.min(least, w.f[1].hp); return {}; }); least = Math.min(least, w.f[1].hp); ok(`${n} ${sk.name} connects`, least < hp - 3, least); ok(`${n} ${sk.name} hands control back`, w.f[0].st === 'free', w.f[0].st); if (sk.cd) ok(`${n} ${sk.name} goes on cooldown`, w.f[0].cds[s - 1] > 0); }
   w = duel(c, 0, 3.2); w.f[0].meter = 100; const hp = w.f[1].hp; run(w, 360, (t) => ({ skill: t === 0 || t === 90 ? 5 : 0 })); ok(`${n} awakens, then lands ${KITS[c].super.name}`, w.f[1].hp < hp - 15 && w.f[0].ult <= 0, { hp: w.f[1].hp, u: w.f[0].ult });
 }
 // Finishers: only on somebody nearly done, always fatal, never interrupted, and both bodies end up somewhere sensible.
@@ -70,6 +70,11 @@ w = duel(4, 0, 6); run(w, 40, (t) => ({ skill: t === 0 ? 1 : 0 })); ok('BLOOD KI
 { const mk = (k: number) => { const w = duel(4, 0, 1.6); w.f[0].kills = k; w.f[1].hp = 20; return w; }; // the two finishers everybody shares take turns with their own
   for (const [k, id] of [[0, 'fin4'], [1, 'finup'], [2, 'finrag'], [3, 'fin4']] as const) { const w = mk(k), e = run(w, 190, (t) => ({ skill: t === 0 ? 7 : 0 })), f = e.find((x) => x.k === 'finish'); ok(`finisher ${k + 1} is ${id}`, f?.k === 'finish' && f.s.id === id && e.filter((x) => x.k === 'ko').length === 1 && w.f[0].st === 'free', [w.f[0].st, w.f[1].hp]); }
   const w = duel(11, 10, 5); w.f[0].ult = 600; const e = run(w, 200, (t) => ({ skill: t === 0 ? 5 : 0 }), () => ({ block: true })); ok('SHIP KING Ghost Fleet ends the biggest fighter through a guard', e.some((x) => x.k === 'ko' && x.a === 0), w.f[1].hp); }
+{ const w = duel(12, 10, 5); w.f[0].ult = 600; const e = run(w, 200, (t) => ({ skill: t === 0 ? 5 : 0 }), () => ({ block: true })); ok('WOCKEE Moonfall ends the biggest fighter through a guard', e.some((x) => x.k === 'ko' && x.a === 0), w.f[1].hp); }
+for (const c of ROSTER) { // the move nobody is told about: block and awaken, with a full meter
+  const q = SECRET[c], n = CHAR_NAMES[c]; w = duel(c, 1, 2.6); w.f[0].meter = 99; run(w, 20, (t) => ({ block: true, skill: t === 10 ? 5 : 0 })); ok(`${n} cannot use the secret move early`, w.f[0].st === 'block' && w.f[0].ult === 0, w.f[0].st);
+  w = duel(c, 1, 2.6); w.f[0].meter = 100; let id = '', least = w.f[1].hp; const hp = least, e = run(w, 200, (t) => ({ block: t < 20, skill: t === 10 ? 5 : 0 }), () => { id ||= w.f[0].skill?.id ?? ''; least = Math.min(least, w.f[1].hp); return {}; }); ok(`${n} ${q.name} comes out, lands and spends the meter`, id === q.id && !!KEYS[id] && !!LOOKS[id] && (e.some((x) => x.k === 'ko' && x.a === 0) || least < hp - 24) && w.f[0].ult === 0 && w.f[0].st !== 'skill' && w.f[0].meter < 60, { id, meter: w.f[0].meter, lost: hp - least, st: w.f[0].st });
+}
 for (const c of ROSTER) { // awakening hands over four new moves, and takes them back
   const A = AWK[c]!, n = CHAR_NAMES[c]; ok(`${n} has four new awakened moves`, !!A && new Set([...A, ...KITS[c].skills].map((x) => x.name)).size === 8 && A.every((x) => KEYS[x.id] && LOOKS[x.id]), A?.map((x) => x.name));
   for (const s of [1, 2, 3, 4] as const) { const sk = A[s - 1]; w = duel(c, 1, sk.range > 5 ? 3.6 : 1.4); w.f[0].ult = 800; const hp = w.f[1].hp; let id = '', least = hp; run(w, 220, (t) => ({ skill: t === 1 ? s : 0 }), () => { id ||= w.f[0].skill?.id ?? ''; least = Math.min(least, w.f[1].hp); return {}; }); ok(`${n} ${sk.name} comes out, connects and hands control back`, id === sk.id && Math.min(least, w.f[1].hp) < hp - 6 && w.f[0].st !== 'skill' && w.f[0].st !== 'grab', { id, lost: hp - w.f[1].hp, st: w.f[0].st }); }

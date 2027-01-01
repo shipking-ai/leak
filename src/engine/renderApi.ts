@@ -13,6 +13,8 @@ export interface PointLight {
   radius: number;
 }
 export interface FrameEnv {
+  /** the rain's own clock, so it can be slowed down or stopped */
+  rainTime?: number;
   time: number;
   camera: Camera;
   aspect: number;

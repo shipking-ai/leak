@@ -3,15 +3,18 @@
 import * as THREE from 'three';
 import { INK, type VFX } from '../game/vfx';
 import type { Key } from '../game/anim';
+import type { CharId } from '../game/moves';
 import type { GhostShip } from './ship';
+import type { BigMoon } from './moon';
+import { LATE, MOONFALL, NIGHT_AWAKEN, NIGHT_ENTER } from './night';
 
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = v(0, 1, 0), clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x)), ease = (x: number) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); }, mix = (a: number, b: number, t: number) => a + (b - a) * t;
 type V3 = [number, number, number];
 type L3 = readonly [number, number, number];
 /** One shot: from a to b over its length, looking from one point to another. */
 export interface Cut { until: number; p: [L3, L3]; t: [L3, L3]; fov: [number, number]; roll?: [number, number]; shake?: number }
-export interface Stage3 { P: (f: number, u: number, s?: number) => THREE.Vector3; fwd: THREE.Vector3; side: THREE.Vector3; J: (n: string) => THREE.Vector3; fx: VFX; ship: GhostShip; snd: (n: string, k?: number) => void; prey: THREE.Vector3 | null }
-export interface Scene { name: string; /** frames at 60 Hz */ len: number; title?: [string, string, number, number]; cuts: Cut[]; keys: Key[]; /** height of the fighter above the floor */ lift?: (f: number) => number; turn?: (f: number) => number; /** called once for every frame */ beat: (f: number, s: Stage3) => void; /** called every drawn frame, with fractions */ sail?: (f: number, s: Stage3, t: number) => void }
+export interface Stage3 { P: (f: number, u: number, s?: number) => THREE.Vector3; fwd: THREE.Vector3; side: THREE.Vector3; J: (n: string) => THREE.Vector3; fx: VFX; readonly ship: GhostShip; readonly moon: BigMoon; snd: (n: string, k?: number) => void; prey: THREE.Vector3 | null }
+export interface Scene { name: string; /** frames at 60 Hz */ len: number; title?: [string, string, number, number]; cuts: Cut[]; keys: Key[]; /** height of the fighter above the floor */ lift?: (f: number) => number; /** how fast the rain falls, 0 to 1 */ still?: (f: number) => number; /** called once for every frame */ beat: (f: number, s: Stage3) => void; /** called every drawn frame, with fractions */ sail?: (f: number, s: Stage3, t: number) => void }
 
 const k = (f: number, c: string, t: number, e: Key['e'] = 'io', o: Partial<Key> = {}): Key => ({ f, c, t, e, ...o });
 const low = { spine_01: [14, 0, 0], spine_02: [10, 0, 0] } as const, back = { spine_01: [-16, 0, 0], spine_02: [-14, 0, 0], Head: [-10, 0, 0] } as const, proud = { spine_01: [-6, 0, 0], spine_02: [-5, 0, 0], Head: [8, 0, 0] } as const;
@@ -76,7 +79,8 @@ const FLEET: Scene = {
     if (f === 150) s.snd('awaken', 1.2); if (f > 176 && f % 2 === 0) { const a = Math.random() * 6.28, r = Math.random() * 7; fx.rubble(P(5 + Math.cos(a) * r, 0.1, Math.sin(a) * r), 2, 0.12, 5, undefined, null, 2); fx.sea(P(5 + Math.cos(a) * r, 9, Math.sin(a) * r), v(0, -1, 0), 4, 12); boom(s, 0.5); }
   },
 };
-export const SCENES = { enter: ENTER, awaken: AWAKEN, fleet: FLEET };
+/** What each of the owner's fighters has: an entrance, an awakening and an ultimate. */
+export const SCENES: Partial<Record<CharId, { enter: Scene; awaken: Scene; super: Scene }>> = { 11: { enter: ENTER, awaken: AWAKEN, super: FLEET }, 12: { enter: NIGHT_ENTER, awaken: NIGHT_AWAKEN, super: MOONFALL } };
 
 /** Cuts for the two parts that happen while the fight is running: the ship landing, and his finisher. */
 const LAND: Cut[] = [{ until: 52, p: [[-7, 2.2, 12], [-9.5, 3, 15]], t: [[5, 7, 0], [5, 3.2, 0]], fov: [64, 66], shake: 0.4 }, { until: 104, p: [[-9.5, 3, 15], [-12, 6, 15]], t: [[5, 3.2, 0], [4, 2.6, 0]], fov: [66, 60] }];
@@ -89,7 +93,7 @@ export function film(cuts: readonly Cut[], f: number, P: Stage3['P'], wide = 0):
   const u = ease((f - a) / (c.until - a)) * 0.55 + clamp((f - a) / (c.until - a), 0, 1) * 0.45, m = (x: [L3, L3]) => { const q = P(mix(x[0][0], x[1][0], u), mix(x[0][1], x[1][1], u), mix(x[0][2], x[1][2], u)); return [q.x, q.y, q.z] as V3; }, j = (c.shake ?? 0) * 0.07; const p = m(c.p); for (let i = 0; i < 3; i++) p[i] += (Math.sin(f * (1.7 + i * 0.37)) + Math.sin(f * (2.9 + i * 0.21))) * 0.5 * j;
   return { p, t: m(c.t), fov: mix(c.fov[0], c.fov[1], u) + wide, roll: c.roll ? mix(c.roll[0], c.roll[1], u) : 0 };
 }
-export const landing = (f: number, P: Stage3['P'], wide: number) => (f < 104 ? film(LAND, f, P, wide) : null), firing = (f: number, P: Stage3['P'], wide: number) => film(FIRE, f, P, wide);
+export const landing = (f: number, P: Stage3['P'], wide: number) => (f < 104 ? film(LAND, f, P, wide) : null), firing = (f: number, P: Stage3['P'], wide: number, c: CharId = 11) => film(c === 12 ? LATE : FIRE, f, P, wide);
 
 export class Cinema {
   scene: Scene | null = null; f = 0; private beatAt = -1; private done: () => void = () => {};

@@ -118,10 +118,19 @@ export const STRIKES: Record<CharId, Record<MoveId, StrikeDef>> = [
     throw: { clip: 'blast', at: 0.45, limb: 'hand_l', lunge: 0.2 },
     air: { clip: 'sword_b', at: 0.44, limb: 'hand_r', add: { pelvis: [26, 0, 0] } },
   },
+  { // WOCKEE: one hand, no effort. The sword has already moved by the time anybody looks.
+    light1: { clip: 'sword_a', at: 0.5, limb: 'hand_r', lunge: 0.4 },
+    light2: { clip: 'sword_b', at: 0.44, limb: 'hand_r', lunge: 0.42 },
+    light3: { clip: 'sword_c', at: 0.68, limb: 'hand_r', lunge: 0.5, spin: 360 },
+    heavy: { clip: 'sword_dash', at: 0.2, limb: 'hand_r', lunge: 0.9 },
+    launcher: { clip: 'sword_b', at: 0.44, limb: 'hand_r', lunge: 0.3, hop: 0.24, add: { spine_01: [-18, 0, 0], spine_02: [-12, 0, 0] } },
+    throw: { clip: 'blast', at: 0.45, limb: 'hand_l', lunge: 0.2 },
+    air: { clip: 'sword_a', at: 0.5, limb: 'hand_r', add: { pelvis: [26, 0, 0] } },
+  },
 ];
-export const WIN_CLIP: Record<CharId, string> = ['foldarms', 'victory2', 'victory', 'greet', 'foldarms', 'victory2', 'sword_guard', 'foldarms', 'levitate', 'victory2', 'victory', 'foldarms'];
-export const INTRO_CLIP: Record<CharId, string> = ['shakeoff', 'angry', 'power_up', 'power_burst', 'foldarms', 'awaken', 'sword_idle', 'foldarms', 'power_burst', 'nin_idle', 'awaken', 'power_burst'];
-export const AIR_CLIP: Record<CharId, string> = ['nin_idle', 'jump_air', 'jump_air', 'levitate', 'jump_air', 'nin_idle', 'jump_air', 'jump_air', 'levitate', 'nin_idle', 'jump_air', 'levitate'];
+export const WIN_CLIP: Record<CharId, string> = ['foldarms', 'victory2', 'victory', 'greet', 'foldarms', 'victory2', 'sword_guard', 'foldarms', 'levitate', 'victory2', 'victory', 'foldarms', 'foldarms'];
+export const INTRO_CLIP: Record<CharId, string> = ['shakeoff', 'angry', 'power_up', 'power_burst', 'foldarms', 'awaken', 'sword_idle', 'foldarms', 'power_burst', 'nin_idle', 'awaken', 'power_burst', 'sword_idle'];
+export const AIR_CLIP: Record<CharId, string> = ['nin_idle', 'jump_air', 'jump_air', 'levitate', 'jump_air', 'nin_idle', 'jump_air', 'jump_air', 'levitate', 'nin_idle', 'jump_air', 'levitate', 'levitate'];
 const EMOTE_CLIP: Record<EmoteId, string> = { wave: 'greet', taunt: 'shakeoff', sit: 'sit', cheer: 'dance2' };
 const HIT_CLIP: Record<MoveId, string> = { light1: 'hit', light2: 'hit_head', light3: 'knockback', heavy: 'knockback', launcher: 'knockback', throw: 'knockback', air: 'hit_head' };
 /** recoil strength and how much of it whips the head */

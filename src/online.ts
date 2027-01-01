@@ -260,7 +260,7 @@ async function lobbyJoinSession(char: number): Promise<boolean> {
   lobPlayers = []; lobDuelRaw = null; ld = null; lobSess = null; lobWarp = 0; lobNotice = -1;
   const g = lobGen;
   try {
-    const data = await postJson('/api/lobby/join', { char, look: unlocks.look(char as CharId), admin: char === 11 ? unlocks.key() : undefined }) as unknown as LobbySnap & { id?: string; token?: string; name?: string; char?: CharId };
+    const data = await postJson('/api/lobby/join', { char, look: unlocks.look(char as CharId), admin: char >= 11 ? unlocks.key() : undefined }) as unknown as LobbySnap & { id?: string; token?: string; name?: string; char?: CharId };
     if (g !== lobGen) {
       if (data.ok && data.id && data.token) void fetch('/api/lobby/leave', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: data.id, token: data.token }), keepalive: true }).catch(() => {});
       return false;
@@ -448,7 +448,7 @@ async function apiCreate(char = 0) {
   const g = gen;
   deps?.ui.setOnlineStatus('Opening room…', '');
   try {
-    const data = await postJson('/api/rooms/create', { char, look: unlocks.look(char as CharId), admin: char === 11 ? unlocks.key() : undefined });
+    const data = await postJson('/api/rooms/create', { char, look: unlocks.look(char as CharId), admin: char >= 11 ? unlocks.key() : undefined });
     if (g !== gen) return;
     const info = data as unknown as { ok?: boolean; error?: string; code?: string; side?: 0 | 1; token?: string };
     if (!data.ok || !info.code || !info.token) { deps?.ui.setOnlineStatus(data.error || 'Could not open a room.', 'err'); return; }
@@ -467,7 +467,7 @@ async function apiJoin(code: string, char = 1) {
   const g = gen;
   deps?.ui.setOnlineStatus(`Joining ${code}…`, '');
   try {
-    const data = await postJson('/api/rooms/join', { code, char, look: unlocks.look(char as CharId), admin: char === 11 ? unlocks.key() : undefined });
+    const data = await postJson('/api/rooms/join', { code, char, look: unlocks.look(char as CharId), admin: char >= 11 ? unlocks.key() : undefined });
     if (g !== gen) return;
     const info = data as unknown as { ok?: boolean; error?: string; code?: string; side?: 0 | 1; token?: string };
     if (!data.ok || !info.code || !info.token) { deps?.ui.setOnlineStatus(data.error || 'Could not join room.', 'err'); return; }

@@ -1008,6 +1008,10 @@ kbd {
 .pick-info.c11 { --accent: #5fdcf5; }
 .fpanel.p1.char11 .hp-track { border-left-color: #5fdcf5; }
 .fpanel.p2.char11 .hp-track { border-right-color: #ff6a5e; }
+.pick-btn[data-char="12"], .pick-btn[data-ochar="12"] { --c0: #b98aff; }
+.pick-info.c12 { --accent: #b98aff; }
+.fpanel.p1.char12 .hp-track { border-left-color: #b98aff; }
+.fpanel.p2.char12 .hp-track { border-right-color: #ffc46a; }
 .fpanel.p1.char4 .hp-track { border-left-color: #e0432a; }
 .fpanel.p2.char4 .hp-track { border-right-color: #6f7dff; }
 
