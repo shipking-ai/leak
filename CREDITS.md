@@ -57,6 +57,7 @@ License files:
   - Slow Rain: pads 843431, 843433, 843428 (NotMeat2020), drums 852278 (holizna). Hearse: piano, violin and drums 844461, 844459, 844463 (NotMeat2020), drums 852273 (holizna).
   - Sundown: guitar 845263 (Billyguiro), voice 816250 (CVLTIV8R, sung by Kait Ryan), drum loop 859526 (NotMeat2020).
   - Drum hits and effects: 501553 and 517297 (muffin3k), 437273 (derickgtwk), 582403 (sparkbaby), 338905 (ToxemicCarton), 239906 (deleted user), 349503 (cabled_mess), 46446 (user 394391), 731551 (Teyloh), 442847 (krucifix), 361491 (FartBiscuit1700), 221528 (unfa), 29671 (hello_flowers), plus a few one-shots from the Sonic Pi sample set (CC0).
+- Morning and night skies on the brawl maps (kloofendal_48d_partly_cloudy_puresky, kloppenheim_02_puresky): Poly Haven (polyhaven.com), CC0, encoded by `scripts/stages/encode_pano.py`.
 - Night Freight and Last Stop: trains, containers, bridge, station, signs, posters, painted steel and tile are original, built in code. Planks, concrete, brick and props reuse the Poly Haven scans above.
 - Garden roof planks and lawn (weathered_planks, leafy_grass): Poly Haven (polyhaven.com), CC0.
 - Downtown facades, cars, street lamps, planters and street furniture: Poly Haven (polyhaven.com), CC0.

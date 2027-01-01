@@ -160,7 +160,7 @@ export function strike(w: World, a: BF | null, v: BF, dx: number, dz: number, h:
   if (v.st === 'skill' && v.skill?.counter && a && v.t >= v.skill.counter[0] && v.t <= v.skill.counter[1] && !h.src.startsWith('boom')) { // Still Water
     const then = v.skill.then ?? RIPOSTE;
     if (v.skill.drink) { // Half Sword stands his ground and keeps whatever he was hit with
-      const s = a.st === 'skill' && a.slot < 4 ? kit(a).skills[a.slot] : a.leak?.s ?? kit(a).skills[a.last], near = Math.hypot(a.x - v.x, a.z - v.z) < 3.6; if (a.char !== v.char) { v.leak = { s, from: a.st === 'skill' && a.slot < 4 ? a.char : a.leak?.from ?? a.char, cd: 0 }; w.ev.push({ k: 'leak', a: v.id, v: a.id, s, from: v.leak.from }); }
+      const s = a.st === 'skill' && a.slot < 4 && a.skill ? a.skill : a.leak?.s ?? kit(a).skills[a.last], near = Math.hypot(a.x - v.x, a.z - v.z) < 3.6; if (a.char !== v.char) { v.leak = { s, from: a.st === 'skill' && a.slot < 4 ? a.char : a.leak?.from ?? a.char, cd: 0 }; w.ev.push({ k: 'leak', a: v.id, v: a.id, s, from: v.leak.from }); }
       w.ev.push({ k: 'drink', id: v.id, a: a.id, s }); v.meter = Math.min(100, v.meter + 12); v.hp = Math.min(kit(v).hp, v.hp + 5); if (near) { a.fz = 10; hurt(a); set(a, 'stun', 36); a.vx = a.vz = 0; } face(v, a.x, a.z); v.skill = then; v.hitSet.clear(); v.tgt = a.id; v.inv = 16; set(v, 'skill', then.dur); return true;
     }
     const x0 = v.x, y0 = v.y, z0 = v.z; w.ev.push({ k: 'counter', id: v.id, a: a.id }); v.x = a.x - Math.sin(a.yaw) * 1.25; v.z = a.z - Math.cos(a.yaw) * 1.25; v.y = a.y; collide(v, R); face(v, a.x, a.z); w.ev.push({ k: 'blink', id: v.id, x0, y0, z0, how: 'counter' });
@@ -175,7 +175,8 @@ export function strike(w: World, a: BF | null, v: BF, dx: number, dz: number, h:
   if (a) { a.combo = a.comboT > 0 ? a.combo + 1 : 1; a.comboDmg = a.combo === 1 ? 0 : a.comboDmg; a.comboT = 100; }
   let scale = Math.max(0.4, 1 - 0.055 * ((a?.combo ?? 1) - 1)), dmg = h.dmg * (a ? kit(a).might ?? 1 : 1) * (a && whole(a) ? 1.2 : 1) * scale * (a && a.ult > 0 ? 1.2 : 1) * (a && a.fury > 0 ? 1.35 : 1) * (v.st === 'fly' ? 0.8 : 1);
   // auto-fight never just knocks somebody out if it could finish them: the last blow leaves them swaying, once per life
-  if (a?.adm?.auto && dmg >= v.hp && v.spared !== v.deaths && !h.src.startsWith('fin') && v.st !== 'held' && a.ground && Math.abs(a.y - v.y) < 0.9 && Math.hypot(a.x - v.x, a.z - v.z) < 6) { v.spared = v.deaths; dmg = Math.max(0, v.hp - 1); h = { ...h, kb: Math.min(h.kb, 2), up: 0, stun: 90 }; }
+  if (a?.adm?.auto && !h.src.startsWith('fin') && v.hp - dmg <= kit(v).hp * FIN_AT) h = { ...h, kb: Math.min(h.kb, 4), up: Math.min(h.up, 3) };
+  if (a?.adm?.auto && dmg >= v.hp && v.spared !== v.deaths && !h.src.startsWith('fin') && v.st !== 'held' && Math.hypot(a.x - v.x, a.z - v.z) < 12) { v.spared = v.deaths; dmg = Math.max(0, v.hp - 1); h = { ...h, kb: Math.min(h.kb, 2), up: 0, stun: 90 }; }
   v.hp -= dmg; v.calm = 0; const back = a ? Math.max(h.leech ?? 0, h.src !== 'm1' ? kit(a).leech ?? 0 : 0) : 0; if (a && back && a.hp > 0) a.hp = Math.min(kit(a).hp, a.hp + dmg * back); v.meter = Math.min(100, v.meter + dmg * 0.55);
   if (a) { a.dmg += dmg; a.comboDmg += dmg; if (a.ult <= 0) a.meter = Math.min(100, a.meter + dmg * 0.95); v.lastHit = a.id; v.lastHitT = 600; }
   w.ev.push({ k: 'hit', a: a?.id ?? -1, v: v.id, x, y, z, dx, dz, up: h.up, w: h.w, dmg, combo: a?.combo ?? 1, src: h.src });
@@ -255,7 +256,7 @@ function stepFighter(w: World, f: BF, i: Inp) {
   if (f.guardLock > 0) { if (--f.guardLock === 0) f.guard = 40; } else if (f.st !== 'block' && f.guard < 40) f.guard = Math.min(40, f.guard + 0.12);
   if (f.pad > 0) f.pad--; if (f.fury > 0) f.fury--;
   if (f.ice > 0 && (--f.ice === 0 || f.st !== 'stun')) { f.ice = 0; w.ev.push({ k: 'thaw', v: f.id, hit: false }); }
-  if (f.ult > 0) { f.ult--; f.meter = (f.ult / AWAKEN_T) * 100; }
+  if (f.ult > 0) { f.ult--; f.meter = (f.ult / AWAKEN_T) * 100; if (f.ult === 0) calm(f); }
   if (++f.calm > 420 && alive(f) && f.hp > 0 && f.y > -5 && f.hp < K.hp) f.hp = Math.min(K.hp, f.hp + 0.05);
   if (i.skill === 7) f.finB = 34; else if (f.finB > 0) f.finB--;
   if (i.atk) { f.buf = 1; f.bufT = 12; } else if (f.bufT > 0 && --f.bufT === 0) f.buf = 0;
@@ -274,7 +275,7 @@ function stepFighter(w: World, f: BF, i: Inp) {
   const prey = f.finB > 0 && canAct(f) ? finishable(w, f) ?? finishable(w, f, i.aim) : null;
   if (prey) { f.finB = 0; startFinish(w, f, prey); }
   else if (canAct(f)) {
-    if (i.skill === 5 && f.meter >= 100 && f.ult <= 0) { f.ult = AWAKEN_T; f.superUsed = false; f.inv = 54; f.hp = Math.min(K.hp, f.hp + 20); f.vx = f.vz = 0; set(f, 'awaken', 52); w.ev.push({ k: 'awaken', id: f.id }); }
+    if (i.skill === 5 && f.meter >= 100 && f.ult <= 0) { f.ult = AWAKEN_T; f.superUsed = false; f.cds = [0, 0, 0, 0]; f.inv = 54; f.hp = Math.min(K.hp, f.hp + 20); f.vx = f.vz = 0; set(f, 'awaken', 52); w.ev.push({ k: 'awaken', id: f.id }); }
     else if (i.skill === 5 && f.ult > 0 && !f.superUsed && f.ground) { f.superUsed = true; w.ev.push({ k: 'super', id: f.id }); startSkill(w, f, K.super, 4, i); }
     else if (i.skill >= 1 && i.skill <= 4 && f.cds[i.skill - 1] <= 0) { const s = skillsOf(f)[i.skill - 1]; f.cds[i.skill - 1] = s.cd; f.last = i.skill - 1; startSkill(w, f, s, i.skill - 1, i); }
     else if (i.skill === 6 && f.leak && f.leak.cd <= 0) { f.leak.cd = f.leak.s.cd; startSkill(w, f, f.leak.s, 5, i); }
@@ -365,6 +366,8 @@ function dash(w: World, f: BF, i: Inp, mx: number, mz: number, mv: number) {
   f.dashDir = [dx, dz]; f.rush = rush; f.hitSet.clear(); set(f, 'dash', rush ? 21 : 15); w.ev.push({ k: 'dash', id: f.id, dx, dz, rush });
 }
 
+/** The awakening is over: the usual four moves come back, and none of them is far away. */
+function calm(f: BF) { f.cds = f.cds.map((c) => Math.min(c, 90)) as BF['cds']; }
 function stepSkill(w: World, f: BF) {
   const s = f.skill; if (!s) { set(f, 'free'); return; }
   const t = f.t, T = f.tgt >= 0 && alive(w.f[f.tgt]) ? w.f[f.tgt] : null, sn = () => Math.sin(f.yaw), cs = () => Math.cos(f.yaw);
@@ -394,7 +397,7 @@ function stepSkill(w: World, f: BF) {
   for (const h of s.hits ?? []) { if (t === h.at && (s.hits!.indexOf(h) > 0)) f.hitSet.clear(); if (t >= h.at && t <= (h.to ?? h.at + 2)) { volume(w, f, h, s.id); if ((f.st as St) !== 'skill') return; } }
   for (const h of s.shots ?? []) if (t === h.at) { const a = f.yaw + (h.yaw ?? 0), b: Ball = { id: w.nid++, own: f.id, x: f.x + Math.sin(a) * 0.9, y: f.y + 1.25, z: f.z + Math.cos(a) * 0.9, vx: Math.sin(a) * h.speed, vz: Math.cos(a) * h.speed, t: 0, d: h, hit: new Set() }; w.balls.push(b); w.ev.push({ k: 'shot', b }); }
   for (const b of s.blasts ?? []) if (t === b.at) { const side = b.side ?? 0; let x = f.x + sn() * b.fwd + cs() * side, z = f.z + cs() * b.fwd - sn() * side; if (b.seek) { const c = w.f.filter((o) => o !== f && alive(o) && o.st !== 'down' && Math.hypot(o.x - f.x, o.z - f.z) < s.range); if (c.length) { const o = c[Math.floor(rnd(w) * c.length)]; x = o.x; z = o.z; } } const y = floorAt(x, z, f.y + 1); if (y > -5) w.blasts.push({ t: b.seek ? 12 : 0, x, y, z, own: f.id, b }); }
-  if (t >= f.dur) { f.skill = null; if (f.slot === 4) f.ult = 0, f.meter = 0; set(f, 'free'); }
+  if (t >= f.dur) { f.skill = null; if (f.slot === 4) f.ult = 0, f.meter = 0, calm(f); set(f, 'free'); }
 }
 function stepGrab(w: World, f: BF) {
   const s = f.skill, gr = s?.grab, v = f.grabId >= 0 ? w.f[f.grabId] : null; if (!s || !gr) { set(f, 'free'); return; }

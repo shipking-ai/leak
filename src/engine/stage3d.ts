@@ -175,7 +175,7 @@ export class Stage3D {
   private pano: THREE.Texture | null = null;
   private envRT: THREE.WebGLRenderTarget | null = null;
   private token = 0;
-  private loadedId: StageId | null = null;
+  private loadedId: string | null = null;
   mirrorRT = new THREE.WebGLRenderTarget(512, 288, { type: THREE.HalfFloatType });
   private mirrorCam = new THREE.PerspectiveCamera();
 
@@ -202,7 +202,7 @@ export class Stage3D {
   /** Load a stage. Resolves false when a newer request replaced this one. */
   async load(id: StageId, onProgress?: (f: number) => void): Promise<boolean> {
     const def = STAGES[id], tok = ++this.token;
-    if (this.loadedId === id) { this.def = def; onProgress?.(1); return true; }
+    const key = `${id} ${def.file ?? ''} ${def.yaw} ${def.env}`; if (this.loadedId === key) { this.def = def; onProgress?.(1); return true; }
     const url = `${import.meta.env.BASE_URL}assets/stages/${def.file ?? id}${this.small || this.gl.capabilities.maxTextureSize < 8192 ? '-s' : ''}.webp`;
     const res = await fetch(url);
     if (!res.ok) throw new Error(`stage ${id}: ${res.status}`);
@@ -215,7 +215,7 @@ export class Stage3D {
     tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true;
     tex.anisotropy = Math.min(8, this.gl.capabilities.getMaxAnisotropy());
     tex.needsUpdate = true;
-    this.pano?.dispose(); this.pano = tex; this.def = def; this.loadedId = id;
+    this.pano?.dispose(); this.pano = tex; this.def = def; this.loadedId = key;
     for (const m of [this.wallMat, this.floorMat]) {
       m.uniforms.uPano.value = tex; m.uniforms.uYaw.value = (def.yaw * Math.PI) / 180;
       m.uniforms.uEye.value.set(def.cam[0], def.cam[1], def.cam[2]);

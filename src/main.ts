@@ -1,3 +1,4 @@
+import { MOODS, STAGE_OF } from './bg/moods';
 import { MapId, MAPS } from './bg/map';
 import { keepSquare, square, unlocks } from './unlocks';
 import { parseLook, POWERS } from './game/looks';
@@ -27,7 +28,7 @@ import { Battle } from './bg/battle';
 import type { BattleOpts } from './bg/hud';
 import { tintInk, VFX } from './game/vfx';
 import { duelEvents, duelFrame } from './duel';
-import { STAGES, STAGE_IDS, StageId } from './engine/stage3d';
+import { type BrawlStage, type StageDef, STAGES, STAGE_IDS, StageId } from './engine/stage3d';
 import { FighterStage } from './game/characters';
 import { CHAR_NAMES, CharId, MOVES, ROSTER } from './game/moves';
 import { attachOnline, LobbyInfo, OnlineHooks } from './online';
@@ -183,14 +184,14 @@ const DEBUG_DPR = Number.isFinite(DPR_PARAM) ? Math.max(0.25, Math.min(MAX_DPR, 
 const city = new City(renderer.lowPower); renderer.scene.add(city.group);
 const tagAt = new THREE.Vector3(), plaza = new Plaza(square, keepSquare), kit = new PlazaKit(); renderer.scene.add(kit.group);
 const plazaHud = new PlazaHud(uiRoot.querySelector('#roam-hud') as HTMLElement, (x, y, z) => { const p = tagAt.set(x, y, z).project(renderer.camera); return [(p.x * 0.5 + 0.5) * innerWidth, (0.5 - p.y * 0.5) * innerHeight, p.z < 1]; });
-const battle = new Battle(renderer, stage, fx, orbit, uiRoot, { exit: () => leaveMatch() });
+const battle = new Battle(renderer, stage, fx, orbit, uiRoot, { exit: () => leaveMatch(), next: (p) => void startBattle({ ...battle.opts, ...p }) });
 /** Touch: tapping the open screen hits; holding still keeps swinging on the roof. */
 orbit.onHit = (down) => { if (mode === 'bg') battle.touchHit(down); else if (down && touchUI) input.tapHit(); };
 let homeStage: StageId = 'square';
 /** The rooftop brawl. It brings its own simulation, camera and screen, so the duel state stays empty. */
-const BACKDROP = { roof: 'skyline', freight: 'freight', station: 'station' } as const, brawlStage = (id: StageId) => Object.values(BACKDROP).includes(id as 'skyline');
+const PLAIN = Object.fromEntries(Object.values(STAGE_OF).map((k) => [k, { ...STAGES[k] }])) as Record<BrawlStage, StageDef>, BACKDROP = STAGE_OF, brawlStage = (id: StageId) => Object.values(BACKDROP).includes(id as 'skyline');
 async function startBattle(o0: Omit<BattleOpts, 'map'> & { map?: MapId }) {
-  const o: BattleOpts = { ...o0, map: o0.map ?? 'roof' }, say = MAPS[o.map].go, back = BACKDROP[o.map];
+  const o: BattleOpts = { ...o0, map: o0.map ?? 'roof' }, say = MAPS[o.map].go, back = BACKDROP[o.map]; STAGES[back] = { ...PLAIN[back], ...MOODS[o.map][o.mood ?? 0].def };
   if (loadingBusy) cancelLoading();
   if (mode === 'online') onlineHooks.cancel?.();
   const run = ++loadRun; loadingBusy = true;
@@ -794,9 +795,9 @@ let boltT = 0, boltAt = 14, boltAge = 9;
 /** Distant lightning: one soft pulse every half minute or so, with the thunder a couple of seconds behind it. */
 function weather(dt: number): number {
   const said = mode === 'roam' || lobbyDuel?.online ? onlineHooks.lobbyInfo?.().rain : undefined; rainNow = said ? said === 'on' : rainOn; admin.tick();
-  const amount = rainNow ? STAGES[stageId].rain : 0; audio.setRain(amount); audio.music.scene(mode === 'menu' || (mode === 'roam' && !lobbyDuel) ? 'calm' : 'fight');
+  const amount = rainNow ? Math.min(1, STAGES[stageId].rain) : 0; audio.setRain(amount); audio.music.scene(mode === 'menu' || (mode === 'roam' && !lobbyDuel) ? 'calm' : 'fight');
   boltAge += dt; if (amount < 0.7 || !dt) return 0; boltT += dt;
-  if (boltT > boltAt) { boltT = 0; boltAt = 22 + Math.random() * 26; boltAge = 0; const far = 0.9 + Math.random() * 1.8; window.setTimeout(() => audio.play('thunder', { power: 0.75 - far * 0.18 }), far * 1000); }
+  if (boltT > boltAt) { boltT = 0; boltAt = STAGES[stageId].rain > 1 ? 6 + Math.random() * 9 : 22 + Math.random() * 26; boltAge = 0; const far = 0.9 + Math.random() * 1.8; window.setTimeout(() => audio.play('thunder', { power: 0.75 - far * 0.18 }), far * 1000); }
   return Math.min(1, boltAge * 14) * Math.exp(-boltAge * 5.5) * (reduceMotion.matches ? 0.15 : 0.55);
 }
 function render(now: number) {

@@ -4,6 +4,7 @@ import type { Key } from '../game/anim';
 import type { StrikeDef } from '../game/characters';
 import { STRIKES } from '../game/characters';
 import type { CharId } from '../game/moves';
+import { KEYS } from './awaken';
 
 const k = (f: number, c: string, t: number, e: Key['e'] = 'io', o: Partial<Key> = {}): Key => ({ f, c, t, e, ...o });
 const low = { spine_01: [14, 0, 0], spine_02: [10, 0, 0] } as const, back = { spine_01: [-16, 0, 0], spine_02: [-14, 0, 0], Head: [10, 0, 0] } as const;
@@ -127,6 +128,7 @@ export const CHOREO: Record<string, Key[]> = {
   'rod+': [k(0, 'hook', 0.29), k(9, 'dual_combo', 1.02, 'out', { y: -0.24, add: { spine_01: [24, -8, 0], spine_02: [16, -8, 0] } }), k(15, 'dual_combo', 1.35, 'snap', { y: 0.12, add: back }), k(26, 'dual_combo', 1.4, 'out', { y: 0.04, add: back }), k(36, 'overhead', 0.5, 'io', { y: 0.02, add: { spine_01: [-20, 0, 0], spine_02: [-16, 0, 0], Head: [-22, 0, 0] } }), k(43, 'overhead', 0.54, 'lin', { y: 0.05, add: { spine_01: [-24, 0, 0], spine_02: [-20, 0, 0], Head: [-22, 0, 0] } }), k(50, 'overhead', 0.97, 'snap', { y: -0.1, z: 0.12, add: low }), k(64, 'overhead', 1.03, 'out', { y: -0.08, z: 0.1, add: low }), k(82, 'fight_idle', 0.3)],
   skybreaker: [k(0, 'power_up', 0.05), k(18, 'power_up', 0.38, 'out', { y: -0.2, add: { spine_01: [18, 0, 0], spine_02: [12, 0, 0], Head: [-14, 0, 0] } }), k(25, 'jump_air', 0.4, 'snap', { spin: 0, add: back }), k(40, 'awaken', 0.52, 'out', { spin: 360, add: { spine_01: [-16, 0, 0], spine_02: [-14, 0, 0], Head: [14, 0, 0] } }), k(84, 'awaken', 0.7, 'lin', { spin: 360, add: { spine_01: [-20, 0, 0], spine_02: [-18, 0, 0], Head: [18, 0, 0] } }), k(94, 'jump_attack', 0.9, 'out', { spin: 360, flip: 14, add: back }), k(108, 'ground_pound', 0.73, 'snap', { spin: 360, y: -0.06, add: low }), k(124, 'ground_pound', 0.8, 'out', { spin: 360, y: -0.06, add: low }), k(142, 'fight_idle', 0.2, 'io', { spin: 360 })],
 };
+Object.assign(CHOREO, KEYS);
 /** Third jab of each string; the others reuse the duel strikes. */
 const THIRD: Record<CharId, StrikeDef> = [
   { clip: 'hook', at: 0.62, limb: 'hand_r', lunge: 0.2, add: { spine_01: [6, 12, 0] } }, { clip: 'jab_l', at: 0.5, limb: 'hand_l', lunge: 0.22, add: { spine_01: [8, -10, 0], spine_02: [4, -10, 0] } },

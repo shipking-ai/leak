@@ -89,3 +89,14 @@
 .bg.is-touch .bg-fin{left:auto;top:auto;right:148px;bottom:118px;width:72px;height:72px;padding:0;justify-content:center;border-radius:50%;font-size:20px;pointer-events:auto;box-shadow:0 0 0 4px #d8342a;touch-action:none}.bg.is-touch .bg-fin kbd{display:none}.bg.is-touch .bg-fin::after{content:"";position:absolute;inset:-9px;border-radius:50%}
 @media (max-width:760px) and (orientation:portrait){.bg.is-touch .bg-fin{right:22px;bottom:calc(var(--b,20px) + 330px)}}
 @media (prefers-reduced-motion:no-preference){.bg .bg-fin{animation:bgfin .55s cubic-bezier(.3,0,.7,1) infinite alternate}@keyframes bgfin{to{filter:brightness(.84)}}}
+
+/* the map's look under its name, and the vote for the next one */
+.bg-call.place::after{content:attr(data-sub);display:block;font-size:.34em;font-weight:600;letter-spacing:0;line-height:1.2}
+.bg-vote{margin:0 0 20px}.bg-vote h3{font-size:30px;font-weight:700;margin:0 0 8px;display:flex;gap:14px}.bg-vote h3 span{color:var(--a);font-variant-numeric:tabular-nums}.bg-vote>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.bg .bg-vote button{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;min-height:118px;padding:10px 12px;text-align:left;color:#fff;background:#39332c;box-shadow:inset 0 -60px 50px -20px rgb(0 0 0/.6);border-bottom:5px solid transparent}.bg-vote b{font-size:27px;font-weight:800;line-height:1}.bg-vote button span{font-size:19px;font-weight:500}.bg-vote em{font-style:normal;font-size:17px;font-weight:600;min-height:21px;margin-top:4px;opacity:.86;overflow-wrap:anywhere}
+.bg .bg-vote button[aria-pressed=true],.bg .bg-vote button.won{border-bottom-color:var(--a);box-shadow:inset 0 -60px 50px -20px rgb(0 0 0/.6),inset 0 0 0 3px var(--paper)}
+.bg-vote .v-dusk{background-image:linear-gradient(#575064,#b9754a 62%,#35302f)!important}.bg-vote .v-storm,.bg-vote .v-moon{background-image:radial-gradient(circle at 76% 26%,#eef3ff 0 11px,transparent 13px),linear-gradient(#151d2b,#34465c 70%,#10151c)!important}.bg-vote .v-clear{background-image:radial-gradient(circle at 76% 28%,#fffbe8 0 13px,transparent 15px),linear-gradient(#3f6fae,#9fc0dc 66%,#8b8578)!important}.bg-vote .v-late{background-image:linear-gradient(#1c3b34 46%,#cfc6ab 47% 72%,#2a2f2b 73%)!important}.bg-vote .v-cut{background-image:radial-gradient(circle at 74% 30%,#ff3a20 0 9px,transparent 46px),linear-gradient(#140c0c,#2c1513)!important}.bg-vote .v-rush{background-image:linear-gradient(#2c5a4f 46%,#f4e7c2 47% 72%,#6b6353 73%)!important}
+@media (max-width:560px){.bg .bg-vote button{min-height:92px;padding:7px 8px}.bg-vote b{font-size:20px}.bg-vote button span,.bg-vote em{font-size:15px}}
+.bg-end .bg-panel h2{font-size:clamp(36px,6vw,66px);margin:0 0 12px}.bg-end .bg-panel p{font-size:21px;margin:-4px 0 12px}
+.bg-skills.up .bg-sk:not(.bg-g){box-shadow:inset 0 0 0 2px var(--a)}
+body:has(.bg-end:not([hidden])) .adm-fab{display:none}

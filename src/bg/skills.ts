@@ -1,6 +1,7 @@
 // Battlegrounds move list. Frame data at 60 Hz, all of it data: the simulation interprets these tables and the
 // choreography file gives each entry its animation.
 import type { CharId } from '../game/moves';
+import { AWK } from './awaken';
 
 export interface HitDef {
   /** first and last active frame */
@@ -189,7 +190,8 @@ export const FORGED: Partial<Record<CharId, Set4>> = {
   10: forge('Dragon', [-0.1, 0.1].map((yaw, i) => ({ at: 15 + i * 5, yaw, dmg: 8, boom: 2, kb: 9, up: 6, speed: 19 })), { armor: [4, 24], go: [[15, 24, 22]], range: 7.5 }, { dmg: 19, kb: 19, up: 6, r: 1.1 }, { dmg: 17, kb: 18, up: 9 }),
 };
 /** The four specials a fighter has right now. */
-export const skillsOf = (f: { char: CharId; leak: { from: CharId } | null }): Set4 => (f.char === 6 && f.leak && FORGED[f.leak.from]) || KITS[f.char].skills;
+/** The four moves on the buttons right now: awakened, forged from a stolen power, or the usual ones. */
+export const skillsOf = (f: { char: CharId; ult: number; leak: { from: CharId } | null }): Set4 => (f.char === 6 && f.leak && FORGED[f.leak.from]) || (f.ult > 0 && AWK[f.char]) || KITS[f.char].skills;
 
 /** Finishers: one scene per fighter for two people, open to anyone standing next to somebody who is nearly done. */
 export const FIN_AT = 0.25;

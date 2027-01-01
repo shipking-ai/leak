@@ -2,6 +2,8 @@
 import { alive, BF, createWorld, EVADE_CD, Ev, finishable, idle, Inp, foeOf, stepWorld, whole, World, adminAct } from '../src/bg/sim';
 import { BRIDGE, CRANE, LOW, MAP_IDS, MAPS, PADS, SOLIDS, STOP, TRAIN } from '../src/bg/map';
 import { craneAt, floorAt, hazardAt, useMap, zoneAt } from '../src/bg/sim';
+import { AWK, KEYS, LOOKS } from '../src/bg/awaken';
+import { bag, type Pick, shuffled, winner } from '../src/bg/moods';
 import { FIN_AT, FINISH, FORGED, KITS, skillsOf } from '../src/bg/skills';
 import { Careers, EARN } from '../src/unlocks';
 import { CHAR_NAMES, type CharId, ROSTER } from '../src/game/moves';
@@ -65,6 +67,16 @@ w = duel(4, 0, 6); run(w, 40, (t) => ({ skill: t === 0 ? 1 : 0 })); ok('BLOOD KI
   w = duel(8, 0, 4); let top = 0; run(w, 130, (t) => ({ skill: t === 0 ? 4 : 0 }), () => { top = Math.max(top, w.f[1].y); return {}; }); ok('EPOCHUS Weighed lifts them without a hand on them', top > 3.5 && w.f[1].hp < 75, [top, w.f[1].hp]);
 }
 { w = duel(2, 1, 9); w.f[1].adm = { auto: false, god: true, power: false, speed: false, nocd: false, fly: false, giant: false }; e = run(w, 46 * 4 + 20, () => ({ skill: 1 })); ok('BLASTFORGE Slag Shot has no cooldown: hold it and he keeps throwing', e.filter((x) => x.k === 'shot').length >= 4, e.filter((x) => x.k === 'shot').length); }
+for (const c of ROSTER) { // awakening hands over four new moves, and takes them back
+  const A = AWK[c]!, n = CHAR_NAMES[c]; ok(`${n} has four new awakened moves`, !!A && new Set([...A, ...KITS[c].skills].map((x) => x.name)).size === 8 && A.every((x) => KEYS[x.id] && LOOKS[x.id]), A?.map((x) => x.name));
+  for (const s of [1, 2, 3, 4] as const) { const sk = A[s - 1]; w = duel(c, 1, sk.range > 5 ? 3.6 : 1.4); w.f[0].ult = 800; const hp = w.f[1].hp; let id = ''; run(w, 220, (t) => ({ skill: t === 1 ? s : 0 }), () => { id ||= w.f[0].skill?.id ?? ''; return {}; }); ok(`${n} ${sk.name} comes out, connects and hands control back`, id === sk.id && w.f[1].hp < hp - 6 && w.f[0].st !== 'skill' && w.f[0].st !== 'grab', { id, lost: hp - w.f[1].hp, st: w.f[0].st }); }
+  w = duel(c, 1, 9); w.f[0].cds = [400, 400, 400, 400]; w.f[0].meter = 100; run(w, 60, (t) => ({ skill: t === 0 ? 5 : 0 })); ok(`${n} awakens with every move ready`, skillsOf(w.f[0]) === A && w.f[0].cds.every((x) => x === 0), w.f[0].cds); w.f[0].cds = [400, 400, 400, 400]; w.f[0].ult = 2; run(w, 4, () => ({})); ok(`${n} gets the usual moves back`, skillsOf(w.f[0]) === KITS[c].skills && w.f[0].cds.every((x) => x <= 90), w.f[0].cds);
+}
+{ // maps: dealt from a shuffled bag, then voted on
+  let twice = 0, short = 0, last = null as Pick | null; for (let i = 0; i < 400; i++) { const q = shuffled(last); if (q.length !== 9 || new Set(q.map((x) => x.map + x.mood)).size !== 9) short++; for (const x of q) { if (last && last.map === x.map) twice++; last = x; } } ok('every look comes up once before any repeats', short === 0, short); ok('the same map never comes up twice running', twice === 0, twice);
+  const b = bag.ballot(); ok('the vote offers three different maps', new Set(b.map((x) => x.map)).size === 3, b); bag.take(b[0]); ok('a map that won is not offered again straight away', !bag.ballot().some((x) => x.map === b[0].map && x.mood === b[0].mood));
+  ok('most votes wins, and the player settles a tie', winner([1, 3, 2], 0) === 1 && winner([2, 1, 2], 2) === 2 && winner([2, 1, 2], -1) === 0);
+}
 { // Lava Eyes: a stare that reaches, walls that cut the roof in half, a step that ends behind you
   w = duel(9, 1, 7); e = run(w, 60, (t) => ({ skill: t === 0 ? 1 : 0 })); ok('LAVA EYES Hard Look burns from across the roof, more than once', hits(e) >= 4 && w.f[1].hp < KITS[1].hp - 12, [hits(e), w.f[1].hp]);
   { const q = createWorld([9, 1, 0].map((char) => ({ char: char as CharId, name: 'x', bot: false })), 7, { training: true }); Object.assign(q.f[0], { x: 0, z: 0, yaw: 0, inv: 0 }); Object.assign(q.f[1], { x: 1.4, z: 3, inv: 0 }); Object.assign(q.f[2], { x: -1.4, z: 3, inv: 0 }); for (let t = 0; t < 60; t++) stepWorld(q, [{ ...idle(0), skill: t === 0 ? 2 : 0 }, idle(0), idle(0)]); ok('LAVA EYES Melt Line catches people on both sides', q.f[1].hp < KITS[1].hp && q.f[2].hp < KITS[0].hp, [q.f[1].hp, q.f[2].hp]); }
