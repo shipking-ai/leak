@@ -52,6 +52,8 @@ export abstract class Scenery {
   private propM(i: number, k = 1) { const p = this.map.props[i]; return M(p.x, p.y ?? 0, p.z, p.yaw, PROP_SCALE[p.k] * k); }
   prop(i: number, k: number) { const t = new THREE.Matrix4(); for (const s of this.insts) { const n = s.ids.indexOf(i); if (n >= 0) { s.m.setMatrixAt(n, t.multiplyMatrices(this.propM(i, Math.max(k, 0.0001)), s.local)); s.m.instanceMatrix.needsUpdate = true; } } }
   abstract update(time: number): void;
+  /** Underground lighting for the match's look. */
+  mood(_power: number, _red: number, _look: number) { /* maps under an open sky take their light from it */ }
   /** Bring the moving hazard in line with the simulation; `fx` is null when time is standing still. */
   abstract hazard(w: World, time: number, alpha: number, fx: VFX | null): void;
 }

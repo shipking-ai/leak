@@ -1,0 +1,143 @@
+// What every fighter turns into when they awaken: four new moves each, with fresh cooldowns, for as long as it lasts.
+// Same rules as skills.ts (frame data at 60 Hz). KEYS animates them and LOOKS says where their element shows up.
+import type { Key } from '../game/anim';
+import type { CharId } from '../game/moves';
+import type { Blast, HitDef, Shot, Skill } from './skills';
+
+const h = (at: number, fwd: number, r: number, dmg: number, stun: number, kb: number, up: number, w: number, o: Partial<HitDef> = {}): HitDef => ({ at, fwd, r, dmg, stun, kb, up, w, ...o });
+type Bk = Blast['kind'];
+/** A march of blasts straight ahead. */
+const line = (n: number, at: number, gap: number, f0: number, df: number, r: number, dmg: number, kind: Bk, o: Partial<Blast> = {}): Blast[] => Array.from({ length: n }, (_, i) => ({ at: at + i * gap, fwd: f0 + i * df, side: 0, r, dmg, stun: 32, kb: 5, up: 6, kind, ...o }));
+/** Blasts standing in a circle round the fighter. */
+const round = (n: number, at: number, gap: number, R: number, r: number, dmg: number, kind: Bk, o: Partial<Blast> = {}): Blast[] => Array.from({ length: n }, (_, i) => ({ at: at + i * gap, fwd: Math.cos((i / n) * 6.283) * R, side: Math.sin((i / n) * 6.283) * R, r, dmg, stun: 32, kb: 7, up: 8, kind, ...o }));
+/** Blasts that come down on whoever is near. */
+const rain = (n: number, at: number, gap: number, r: number, dmg: number, kind: Bk, o: Partial<Blast> = {}): Blast[] => Array.from({ length: n }, (_, i) => ({ at: at + i * gap, fwd: 3 + (i % 3) * 1.3, side: [0, 2, -2][i % 3], r, dmg, stun: 34, kb: 3, up: 5, seek: true, brk: true, kind, ...o }));
+const fan = (n: number, at: number, gap: number, spread: number, s: Omit<Shot, 'at' | 'yaw'>): Shot[] => Array.from({ length: n }, (_, i) => ({ ...s, at: at + i * gap, yaw: n < 2 ? 0 : (i / (n - 1) - 0.5) * spread }));
+
+type Set4 = [Skill, Skill, Skill, Skill];
+export const AWK: Partial<Record<CharId, Set4>> = {
+  0: [ // ROOK: the shadow stops being an arm
+    { id: 'aw0a', name: 'Six Hands', dur: 66, cd: 360, range: 7, hits: [h(12, 1, 1.1, 2.4, 24, 0.4, 0, 0.35, { to: 42, every: 5, len: 5.6 }), h(49, 1, 1.4, 9, 34, 15, 6, 1.2, { to: 52, len: 6.2, brk: true })] },
+    { id: 'aw0b', name: 'Undergrowth', dur: 62, cd: 420, range: 11, blasts: line(6, 17, 3, 1.8, 1.7, 1.5, 7, 'shadow', { brk: true, up: 9 }) },
+    { id: 'aw0c', name: 'Step Into Me', dur: 58, cd: 420, range: 11, inv: [4, 26], blink: { a: 7, b: 22, how: 'under' }, hits: [h(25, 0, 2.6, 16, 34, 6, 14, 1.3, { to: 29, radial: true, brk: true })] },
+    { id: 'aw0d', name: 'Nobody Leaves', dur: 86, cd: 600, range: 7, armor: [0, 62], hits: [h(16, 0, 7, 2, 24, -6, 0, 0.3, { to: 52, every: 9, radial: true, brk: true }), h(62, 0, 4.4, 18, 42, 17, 8, 1.5, { to: 66, radial: true, brk: true })] },
+  ],
+  1: [ // CABLE: the whole grid, through two hands
+    { id: 'aw1a', name: 'High Voltage', dur: 52, cd: 360, range: 10, hits: [h(17, 1, 1.1, 15, 48, 5, 3, 1.1, { to: 22, len: 9.4, brk: true, chain: 3 })] },
+    { id: 'aw1b', name: 'Dropped Line', dur: 74, cd: 480, range: 9, leap: { at: 10, air: 30, h: 4 }, land: h(0, 0, 4.8, 21, 38, 8, 12, 1.5, { radial: true, brk: true, otg: true }) },
+    { id: 'aw1c', name: 'Substation', dur: 72, cd: 540, range: 6, armor: [0, 50], blasts: round(8, 20, 3, 3, 1.7, 8, 'bolt', { brk: true }) },
+    { id: 'aw1d', name: 'Lights Out', dur: 54, cd: 540, range: 5, armor: [3, 24], go: [[5, 20, 15]], hits: [h(8, 0.9, 1.2, 3, 30, 0, 0, 0.4, { to: 20, grab: true, brk: true })], grab: { dur: 78, rel: 50, dmg: 20, kb: 16, up: 9, tick: [7, 1.6], path: [[0, 0.85, 0.1], [14, 0.8, 0.9], [44, 0.8, 1.0], [50, 1.1, 0.5]], chain: 2 } },
+  ],
+  2: [ // BLASTFORGE: every door open
+    { id: 'aw2a', name: 'Slag Storm', dur: 50, cd: 0, range: 15, shots: fan(5, 12, 4, 0.5, { speed: 24, r: 0.6, life: 70, dmg: 8, stun: 26, kb: 8, up: 5, boom: 2.2, kind: 'slag' }) },
+    { id: 'aw2b', name: 'Pour', dur: 70, cd: 420, range: 12, armor: [0, 56], blasts: line(7, 20, 4, 2, 1.55, 1.7, 7, 'lava', { brk: true, up: 8 }) },
+    { id: 'aw2c', name: 'Furnace Door', dur: 74, cd: 480, range: 6, armor: [0, 60], hits: [h(18, 1.4, 1.9, 3, 26, 1, 0, 0.5, { to: 50, every: 6, len: 4.4, brk: true }), h(56, 1.4, 2.2, 10, 36, 18, 7, 1.3, { to: 59, len: 4.6, brk: true })] },
+    { id: 'aw2d', name: 'Falling Forge', dur: 84, cd: 600, range: 10, leap: { at: 14, air: 34, h: 5.5 }, land: h(0, 0, 5.6, 26, 42, 12, 11, 1.6, { radial: true, brk: true, otg: true }) },
+  ],
+  3: [ // CIPHER: in pieces, and all of them sharp
+    { id: 'aw3a', name: 'All My Pieces', dur: 54, cd: 360, range: 13, shots: fan(9, 12, 2, 1.1, { speed: 25, r: 0.5, life: 50, dmg: 5, stun: 24, kb: 4, up: 2, kind: 'shard' }) },
+    { id: 'aw3b', name: 'Through the Pane', dur: 50, cd: 360, range: 10, inv: [4, 24], blink: { a: 8, b: 16, how: 'through' }, hits: [h(18, -3.2, 1.7, 17, 40, 6, 5, 1.2, { to: 23, len: 5, brk: true })] },
+    { id: 'aw3c', name: 'Cut Glass Floor', dur: 66, cd: 480, range: 7, blasts: [...round(6, 18, 2, 2.2, 1.5, 6, 'glass', { brk: true }), ...round(9, 32, 2, 4.6, 1.5, 7, 'glass', { brk: true })] },
+    { id: 'aw3d', name: 'Kaleidoscope', dur: 78, cd: 540, range: 5, inv: [6, 52], hits: [h(10, 0, 3.4, 2.6, 24, -1, 0, 0.35, { to: 50, every: 5, radial: true, brk: true }), h(58, 0, 3.8, 11, 38, 16, 7, 1.4, { to: 61, radial: true, brk: true })] },
+  ],
+  4: [ // BLOOD KING: the crown is not for show
+    { id: 'aw4a', name: 'Red Rain', dur: 66, cd: 420, range: 11, blasts: rain(6, 20, 5, 1.8, 8, 'blood') },
+    { id: 'aw4b', name: 'Bloodline', dur: 60, cd: 420, range: 9, hits: [h(16, 1, 1, 4, 32, 0, 0, 0.5, { to: 26, every: 5, len: 8, pull: true, leech: 0.6 }), h(36, 1, 1.7, 14, 36, 14, 8, 1.3, { to: 40, leech: 0.6, brk: true })] },
+    { id: 'aw4c', name: 'Throne Room', dur: 72, cd: 540, range: 6, armor: [0, 52], blasts: [...round(6, 20, 1, 2.4, 1.7, 8, 'blood', { brk: true }), ...round(8, 34, 1, 4.6, 1.8, 10, 'blood', { brk: true, up: 11 })] },
+    { id: 'aw4d', name: 'Kneel', dur: 54, cd: 600, range: 5, armor: [3, 22], go: [[5, 18, 14]], hits: [h(8, 0.9, 1.2, 3, 30, 0, 0, 0.4, { to: 18, grab: true, brk: true })], grab: { dur: 84, rel: 58, dmg: 24, kb: 8, up: 11, tick: [9, 2], leech: 0.6, path: [[0, 0.9, 0.1], [12, 0.85, -0.15], [46, 0.85, -0.15], [54, 0.9, 1.0], [58, 1, 0.9]] } },
+  ],
+  5: [ // VOLTSTRIKE: the storm stops waiting for him to point
+    { id: 'aw5a', name: 'Forked Sky', dur: 60, cd: 360, range: 13, blasts: rain(6, 16, 5, 1.7, 9, 'bolt') },
+    { id: 'aw5b', name: 'Railrunner', dur: 54, cd: 360, range: 11, inv: [5, 30], go: [[6, 28, 27]], hits: [h(7, 0.5, 1.7, 9, 38, 4, 7, 1, { to: 28, every: 11, brk: true, chain: 2 })] },
+    { id: 'aw5c', name: 'Three Suns', dur: 60, cd: 480, range: 13, shots: fan(3, 16, 7, 0.7, { speed: 7.5, r: 1, life: 110, dmg: 4, stun: 24, kb: 1, up: 0, every: 14, kind: 'orb', chain: 1 }) },
+    { id: 'aw5d', name: 'Storm Cage', dur: 86, cd: 600, range: 7, armor: [0, 64], hits: [h(16, 0, 6, 2.4, 26, -4, 0, 0.3, { to: 54, every: 8, radial: true, brk: true }), h(64, 0, 5.4, 18, 42, 12, 13, 1.5, { to: 68, radial: true, brk: true, chain: 2 })] },
+  ],
+  6: [ // HALF SWORD with a whole sword, and nobody else's power in it
+    { id: 'aw6a', name: 'Long Cut', dur: 60, cd: 360, range: 14, shots: fan(3, 15, 11, 0.12, { speed: 23, r: 1, life: 54, dmg: 9, stun: 30, kb: 6, up: 3, brk: true, kind: 'edge' }) },
+    { id: 'aw6b', name: 'Straight Through', dur: 50, cd: 360, range: 10, inv: [5, 24], blink: { a: 10, b: 17, how: 'through' }, hits: [h(19, -3.4, 1.7, 18, 42, 5, 6, 1.3, { to: 24, len: 5.4, brk: true })] },
+    { id: 'aw6c', name: 'Full Circle', dur: 70, cd: 480, range: 5, go: [[10, 46, 5]], hits: [h(11, 0, 3.4, 4, 26, 1.5, 0, 0.5, { to: 46, every: 9, radial: true, brk: true }), h(53, 0.4, 3.8, 12, 36, 17, 7, 1.3, { to: 56, radial: true, brk: true })] },
+    { id: 'aw6d', name: 'Buried to the Hilt', dur: 78, cd: 540, range: 9, leap: { at: 12, air: 30, h: 4.4 }, land: h(0, 1, 4.2, 25, 42, 9, 12, 1.6, { radial: true, brk: true, otg: true }), blasts: line(4, 46, 3, 3, 1.6, 1.5, 5, 'star', { brk: true }) },
+  ],
+  7: [ // COLDFORGE: the weather, not the smith
+    { id: 'aw7a', name: 'Hailstorm', dur: 64, cd: 360, range: 13, shots: fan(10, 12, 3, 0.55, { speed: 24, r: 0.55, life: 56, dmg: 4.5, stun: 22, kb: 3, up: 1, kind: 'ice' }) },
+    { id: 'aw7b', name: 'Avalanche', dur: 72, cd: 480, range: 12, armor: [0, 54], blasts: line(7, 19, 3, 2, 1.6, 1.9, 7, 'ice', { brk: true, up: 9 }) },
+    { id: 'aw7c', name: 'Cold Front', dur: 70, cd: 600, range: 6, hits: [h(22, 0, 6.4, 8, 90, 0, 0, 0.9, { to: 28, radial: true, brk: true, ice: true })] },
+    { id: 'aw7d', name: 'Iceberg', dur: 82, cd: 600, range: 9, leap: { at: 14, air: 32, h: 5 }, land: h(0, 0, 5.2, 25, 42, 12, 11, 1.6, { radial: true, brk: true, otg: true }) },
+  ],
+  8: [ // EPOCHUS: done holding back
+    { id: 'aw8a', name: 'Falling Sky', dur: 72, cd: 420, range: 14, blasts: rain(8, 18, 5, 2, 8, 'star') },
+    { id: 'aw8b', name: 'Three Moons', dur: 64, cd: 480, range: 13, shots: fan(3, 18, 8, 0.8, { speed: 6.5, r: 1.1, life: 110, dmg: 4, stun: 26, kb: 1, up: 0, every: 12, draw: 4, kind: 'void' }) },
+    { id: 'aw8c', name: 'Ten Times Heavier', dur: 84, cd: 600, range: 8, armor: [0, 64], hits: [h(16, 0, 8, 2.4, 28, -3, 0, 0.3, { to: 54, every: 9, radial: true, brk: true, otg: true }), h(63, 0, 8, 19, 46, 2, 16, 1.5, { to: 67, radial: true, brk: true, otg: true })] },
+    { id: 'aw8d', name: 'Somewhere Else', dur: 56, cd: 420, range: 12, inv: [4, 30], blink: { a: 8, b: 22, how: 'under' }, hits: [h(26, 0, 3.4, 21, 40, 14, 9, 1.5, { to: 30, radial: true, brk: true })] },
+  ],
+  9: [ // LAVA EYES: both eyes, all the way open
+    { id: 'aw9a', name: 'Wide Awake', dur: 70, cd: 420, range: 12, hits: [h(16, 1, 1.1, 3.2, 26, 0.6, 0, 0.5, { to: 46, every: 5, len: 11, brk: true }), h(51, 1, 1.4, 9, 36, 15, 7, 1.3, { to: 55, len: 11, brk: true })] },
+    { id: 'aw9b', name: 'Boil Over', dur: 70, cd: 480, range: 7, blasts: [...round(6, 18, 1, 2.3, 1.6, 7, 'lava', { brk: true }), ...round(9, 32, 1, 4.6, 1.7, 9, 'lava', { brk: true, up: 10 })] },
+    { id: 'aw9c', name: 'Graduation', dur: 84, cd: 420, range: 5, go: [[5, 58, 5]], hits: [h(9, 1.1, 1.3, 2.6, 24, 0.6, 0, 0.35, { to: 54, every: 5 }), h(62, 1.3, 1.7, 12, 38, 18, 7, 1.4, { to: 65, brk: true })] },
+    { id: 'aw9d', name: 'The Vault', dur: 78, cd: 540, range: 10, leap: { at: 12, air: 30, h: 4.8 }, land: h(0, 0, 4.8, 23, 42, 10, 12, 1.5, { radial: true, brk: true, otg: true }) },
+  ],
+  10: [ // SKULL BASH: the dragons do not need him to throw them any more
+    { id: 'aw10a', name: 'Pack of Dragons', dur: 66, cd: 420, range: 14, shots: fan(4, 16, 7, 0.9, { speed: 15, r: 1.05, life: 70, dmg: 9, stun: 30, kb: 9, up: 7, boom: 2.4, kind: 'drake' }) },
+    { id: 'aw10b', name: 'Headlong', dur: 62, cd: 420, range: 11, armor: [3, 40], go: [[10, 36, 20]], hits: [h(11, 0.9, 1.6, 7, 34, 8, 4, 0.9, { to: 36, every: 8, brk: true }), h(40, 1, 2.2, 14, 38, 20, 8, 1.5, { to: 43, brk: true })] },
+    { id: 'aw10c', name: 'Nest', dur: 78, cd: 540, range: 7, armor: [0, 60], blasts: [...round(6, 22, 2, 2.4, 1.8, 8, 'drake', { brk: true }), ...round(8, 40, 1, 4.8, 1.9, 10, 'drake', { brk: true, up: 11 })] },
+    { id: 'aw10d', name: 'Extinction', dur: 92, cd: 660, range: 10, armor: [0, 60], leap: { at: 16, air: 36, h: 5.6 }, land: h(0, 0, 6.2, 31, 46, 14, 12, 1.6, { radial: true, brk: true, otg: true }) },
+  ],
+};
+
+// ---- animation: each template lines its contact frames up with the hits above
+const k = (f: number, c: string, t: number, e: Key['e'] = 'io', o: Partial<Key> = {}): Key => ({ f, c, t, e, ...o });
+const low = { spine_01: [16, 0, 0], spine_02: [12, 0, 0] } as const, back = { spine_01: [-16, 0, 0], spine_02: [-14, 0, 0], Head: [10, 0, 0] } as const, coil = { spine_01: [8, -18, 0], spine_02: [6, -18, 0], Head: [0, 24, 0] } as const, open = { spine_01: [8, 14, 0], spine_02: [6, 16, 0], Head: [0, -16, 0] } as const;
+/** Contact poses a string can be built from: clip, time of the hit, time of the wind-up. */
+const P: Record<string, [string, number, number]> = { r: ['cross', 0.36, 0.2], l: ['jab_l', 0.44, 0.24], hk: ['hook', 0.29, 0.12], dk: ['dual_cross', 0.65, 0.4], kr: ['kick_round', 0.44, 0.14], ks: ['kick_side', 0.32, 0.12], up: ['dual_combo', 1.35, 1.02], sa: ['sword_a', 0.24, 0.1], sb: ['sword_b', 0.25, 0.1], sc: ['sword_c', 0.68, 0.45] };
+function string(a: number, b: number, gap: number, seq: string, fin: string, at: number, dur: number, o: Partial<Key> = {}): Key[] {
+  const q = seq.split(' '), out: Key[] = [k(0, P[q[0]][0], P[q[0]][2] * 0.6), k(a - 4, P[q[0]][0], P[q[0]][2], 'out', { add: coil })]; let i = 0;
+  for (let f = a; f <= b; f += gap, i++) { const [c, t, w] = P[q[i % q.length]]; if (i) out.push(k(f - Math.min(3, gap / 2), c, w, 'out', o)); out.push(k(f, c, t, 'snap', { z: 0.14, y: i % 3 === 2 ? 0.06 : -0.02, add: i % 2 ? coil : open, ...o })); }
+  const [c, t, w] = P[fin]; out.push(k(at - 6, c, w, 'out', { ...o, z: -0.12, y: -0.08, add: coil }), k(at, c, t, 'snap', { ...o, z: 0.3, add: open }), k(at + 9, c, t + 0.05, 'out', { ...o, z: 0.26, add: open }), k(dur, 'fight_idle', 0.2)); return out;
+}
+/** Gather it in both hands, then let it go. `rel` is when it leaves. */
+const release = (rel: number, dur: number, end = rel + 20): Key[] => [k(0, 'power_up', 0.05), k(rel - 7, 'power_up', 0.38, 'out', { y: -0.14, z: -0.14, add: { spine_01: [20, 0, 0], spine_02: [12, 0, 0], Head: [-12, 0, 0] } }), k(rel, 'blast', 0.45, 'snap', { y: 0, z: 0.16, add: back }), k(end, 'blast', 0.5, 'lin', { z: 0.14, add: back }), k(dur, 'fight_idle', 0.2)];
+/** Arms up, hang, and both fists into the floor. */
+const floor = (at: number, dur: number): Key[] => [k(0, 'jump_land', 0.1), k(at - 9, 'overhead', 0.5, 'out', { y: 0.18, add: back }), k(at - 4, 'overhead', 0.52, 'hold', { y: 0.22, add: back }), k(at, 'ground_pound', 0.73, 'snap', { y: -0.1, add: low }), k(at + 18, 'ground_pound', 0.79, 'lin', { y: -0.1, add: low }), k(dur, 'fight_idle', 0.2)];
+/** Rise off the ground with the arms open, then clench. */
+const loom = (rise: number, at: number, dur: number): Key[] => [k(0, 'power_up', 0.05), k(rise - 6, 'power_up', 0.36, 'out', { y: -0.16, add: low }), k(rise + 4, 'levitate', 0.4, 'snap', { y: 0.45, add: back }), k(at - 9, 'levitate', 1.0, 'lin', { y: 0.6, add: back }), k(at - 3, 'power_up', 0.3, 'out', { y: 0.55, add: low }), k(at, 'power_burst', 0.5, 'snap', { y: 0.05, add: back }), k(at + 12, 'power_burst', 0.62, 'out', { add: back }), k(dur, 'fight_idle', 0.2)];
+const jump = (at: number, air: number, dur: number, fl = 360): Key[] => { const e = at + air; return [k(0, 'jump_land', 0.1), k(at - 2, 'jump_land', 0.32, 'out', { y: -0.2, add: low }), k(at + 6, 'jump_air', 0.3, 'snap', { add: back }), k(e - 12, 'overhead', 0.5, 'io', { flip: fl, add: back }), k(e - 4, 'overhead', 0.55, 'hold', { flip: fl, add: back }), k(e, 'ground_pound', 0.73, 'snap', { flip: fl, y: -0.1, add: low }), k(e + 16, 'ground_pound', 0.79, 'lin', { flip: fl, y: -0.1, add: low }), k(dur, 'fight_idle', 0.2, 'io', { flip: fl })]; };
+const vanish = (a: number, b: number, at: number, dur: number, fin = 'up'): Key[] => { const [c, t, w] = P[fin]; return [k(0, 'dash', 0.05), k(a, 'block', 0.4, 'out', { y: -0.26, add: low }), k(b, c, w, 'hold', { y: -0.26, add: low }), k(at, c, t, 'snap', { y: 0.08, z: 0.2, add: back }), k(at + 12, c, t + 0.06, 'out', { y: 0.02, z: 0.18, add: back }), k(dur, 'fight_idle', 0.2)]; };
+const grabK = (at: number, dur: number): Key[] => [k(0, 'dash', 0.05), k(at - 2, 'hook', 0.1, 'out', { y: -0.08, add: coil }), k(at + 3, 'hook', 0.29, 'snap', { z: 0.3, add: open }), k(dur - 14, 'hook', 0.34, 'out', { z: 0.25 }), k(dur, 'fight_idle', 0.2)];
+const holdK = (rel: number, dur: number, fin = 'dk'): Key[] => { const [c, t, w] = P[fin]; return [k(0, 'hook', 0.29), k(12, 'power_up', 0.34, 'out', { y: -0.04, add: back }), k(rel - 10, 'power_up', 0.42, 'lin', { y: 0.05, add: back }), k(rel - 5, c, w, 'out', { y: -0.1, add: coil }), k(rel, c, t, 'snap', { z: 0.25, add: open }), k(rel + 10, c, t + 0.05, 'out', { z: 0.2, add: open }), k(dur, 'fight_idle', 0.2)]; };
+function spin(a: number, b: number, turns: number, at: number, dur: number, seq: string, fin: string): Key[] { const out = string(a, b, 9, seq, fin, at, dur); for (const q of out) q.spin = 360 * Math.round(Math.max(0, Math.min(1, (q.f - a) / (at - a))) * turns * 2) / 2; out[out.length - 1].spin = 360 * turns; return out; }
+const ram = (a: number, b: number, at: number, dur: number): Key[] => { const o = { y: -0.12, z: 0.12, add: { spine_01: [34, 0, 0], spine_02: [24, 0, 0], Head: [24, 0, 0] } } as const, out: Key[] = [k(0, 'block', 0.3), k(a - 2, 'dash', 0.14, 'out', { ...o, z: -0.2 })]; for (let f = a; f < b; f += 24) out.push(k(f, 'run', 0, 'lin', o), k(Math.min(b, f + 23.9), 'run', 0.66, 'lin', o)); out.push(k(at, 'dual_cross', 0.65, 'snap', { z: 0.35, add: low }), k(at + 9, 'dual_cross', 0.7, 'out', { z: 0.3, add: low }), k(dur, 'fight_idle', 0.2)); return out; };
+
+export const KEYS: Record<string, Key[]> = {
+  aw0a: string(12, 42, 5, 'r l hk', 'dk', 49, 66), aw0b: floor(17, 62), aw0c: vanish(7, 22, 25, 58), aw0d: loom(16, 62, 86),
+  aw1a: release(17, 52, 30), aw1b: jump(10, 30, 74), aw1c: floor(20, 72), aw1d: grabK(8, 54), 'aw1d+': holdK(50, 78),
+  aw2a: string(12, 28, 4, 'hk r', 'dk', 36, 50), aw2b: floor(20, 70), aw2c: release(18, 74, 58), aw2d: jump(14, 34, 84, 720),
+  aw3a: [k(0, 'levitate', 0.3), k(10, 'dual_cross', 0.3, 'out', { y: 0.35, spin: -60 }), k(14, 'dual_cross', 0.65, 'snap', { y: 0.4, spin: 360 }), k(30, 'dual_cross', 0.72, 'out', { y: 0.3, spin: 720 }), k(54, 'levitate', 0.4, 'io', { spin: 720 })],
+  aw3b: vanish(8, 16, 18, 50, 'dk'), aw3c: floor(18, 66), aw3d: spin(10, 50, 5, 58, 78, 'dk hk kr', 'dk'),
+  aw4a: release(20, 66, 46), aw4b: [k(0, 'hook', 0.05), k(12, 'hook', 0.12, 'out', { z: -0.15, add: coil }), k(16, 'cross', 0.36, 'snap', { z: 0.2, add: open }), k(28, 'cross', 0.39, 'lin', { z: 0.15, add: open }), k(33, 'dual_combo', 1.02, 'out', { y: -0.16, add: low }), k(36, 'dual_combo', 1.35, 'snap', { y: 0.1, z: 0.2, add: back }), k(46, 'dual_combo', 1.42, 'out', { z: 0.2, add: back }), k(60, 'fight_idle', 0.2)], aw4c: floor(20, 72), aw4d: grabK(8, 54), 'aw4d+': holdK(58, 84, 'up'),
+  aw5a: release(16, 60, 42), aw5b: ram(6, 28, 34, 54), aw5c: string(16, 30, 7, 'r l', 'r', 37, 60), aw5d: loom(16, 64, 86),
+  aw6a: [k(0, 'sword_guard', 0.3), ...[15, 26, 37].flatMap((f, i) => { const [c, t, w] = P[['sa', 'sb', 'sc'][i]]; return [k(f - 5, c, w, 'out', { add: coil }), k(f, c, t, 'snap', { z: 0.2, add: open }), k(f + 4, c, t + 0.05, 'out', { z: 0.2, add: open })]; }), k(60, 'sword_idle', 0.2)],
+  aw6b: [k(0, 'sword_guard', 0.3), k(9, 'sword_guard', 0.8, 'out', { y: -0.2, z: -0.16, add: coil }), k(17, 'sword_dash', 0.2, 'snap', { z: 0.3, add: low }), k(19, 'sword_c', 0.68, 'snap', { z: 0.4, add: open }), k(36, 'sword_c', 0.74, 'lin', { z: 0.4, add: open }), k(50, 'sword_idle', 0.2)],
+  aw6c: spin(11, 46, 5, 53, 70, 'sa sb', 'sc'), aw6d: [k(0, 'jump_land', 0.1), k(10, 'jump_land', 0.32, 'out', { y: -0.2, add: low }), k(18, 'slam2h', 0.3, 'snap', { add: back }), k(36, 'slam2h', 0.5, 'io', { flip: 360, add: back }), k(42, 'slam2h', 1.06, 'snap', { flip: 360, y: -0.06, add: low }), k(60, 'slam2h', 1.14, 'lin', { flip: 360, y: -0.06, add: low }), k(78, 'sword_idle', 0.2, 'io', { flip: 360 })],
+  aw7a: release(12, 64, 42), aw7b: floor(19, 72), aw7c: [k(0, 'power_up', 0.05), k(18, 'power_up', 0.4, 'out', { y: -0.16, add: low }), k(22, 'power_burst', 0.5, 'snap', { y: 0.12, add: back }), k(44, 'power_burst', 0.7, 'lin', { add: back }), k(70, 'fight_idle', 0.2)], aw7d: jump(14, 32, 82),
+  aw8a: loom(12, 22, 72), aw8b: release(18, 64, 40), aw8c: loom(16, 63, 84), aw8d: vanish(8, 22, 26, 56, 'dk'),
+  aw9a: [k(0, 'block', 0.4), k(12, 'foldarms', 0.4, 'out', { y: -0.06, add: low }), k(16, 'awaken', 0.5, 'snap', { z: 0.1, add: { spine_01: [14, 0, 0], spine_02: [10, 0, 0], Head: [6, 0, 0] } }), k(52, 'awaken', 0.56, 'lin', { z: 0.14, add: { spine_01: [22, 0, 0], spine_02: [14, 0, 0], Head: [8, 0, 0] } }), k(70, 'fight_idle', 0.2)],
+  aw9b: floor(18, 70), aw9c: string(9, 54, 5, 'l r ks hk kr', 'kr', 62, 84), aw9d: jump(12, 30, 78, 720),
+  aw10a: string(16, 37, 7, 'hk l', 'dk', 46, 66), aw10b: ram(10, 36, 40, 62), aw10c: floor(22, 78), aw10d: jump(16, 36, 92, 360),
+};
+
+/** When the element shows itself: [frame, what, size, how far ahead]. `hand` is the wind-up, `trail` the limbs that drag it. */
+export interface Look { hand?: [number, number]; trail?: string[]; at?: [number, 'slam' | 'ring' | 'burst' | 'gust' | 'row' | 'hoop', number, number?][]; pull?: [number, number, number]; cone?: [number, number, number]; }
+const arms = ['hand_l', 'hand_r'], legs = ['foot_l', 'foot_r'];
+export const LOOKS: Record<string, Look> = {
+  aw0a: { trail: arms, cone: [12, 50, 6], at: [[49, 'gust', 4, 3]] }, aw0b: { hand: [0, 15], at: [[17, 'slam', 2, 1]] }, aw0c: { hand: [0, 7], at: [[25, 'hoop', 5], [26, 'burst', 3]] }, aw0d: { pull: [10, 58, 7], at: [[62, 'slam', 4.4]] },
+  aw1a: { hand: [0, 16], trail: arms, at: [[17, 'row', 9.4], [17, 'gust', 3, 1]] }, aw1b: { trail: arms, at: [[40, 'hoop', 9]] }, aw1c: { hand: [0, 18], at: [[20, 'slam', 2.6]] }, aw1d: { trail: ['hand_r'] }, 'aw1d+': { hand: [0, 48], at: [[14, 'hoop', 3], [28, 'hoop', 3.4], [42, 'hoop', 3.8], [50, 'gust', 4, 1]] },
+  aw2a: { trail: arms, hand: [0, 30] }, aw2b: { hand: [0, 18], at: [[20, 'slam', 2.4, 1]] }, aw2c: { hand: [0, 17], cone: [18, 58, 5], at: [[56, 'gust', 5, 3]] }, aw2d: { trail: [...arms, ...legs], at: [[48, 'hoop', 11]] },
+  aw3a: { trail: arms, hand: [0, 12], at: [[13, 'hoop', 4]] }, aw3b: { trail: arms, at: [[17, 'gust', 2.4, 0], [19, 'gust', 3, -3]] }, aw3c: { hand: [0, 16], at: [[18, 'slam', 2.2], [32, 'hoop', 9]] }, aw3d: { trail: [...arms, 'foot_r'], pull: [10, 54, 3.4], at: [[58, 'burst', 4], [58, 'hoop', 8]] },
+  aw4a: { hand: [0, 20], at: [[20, 'hoop', 6]] }, aw4b: { trail: ['hand_r'], at: [[16, 'row', 8], [36, 'gust', 3.4, 1]] }, aw4c: { hand: [0, 18], at: [[20, 'slam', 2.6], [34, 'hoop', 9]] }, aw4d: { trail: ['hand_r'] }, 'aw4d+': { hand: [0, 54], at: [[58, 'slam', 2.6, 1]] },
+  aw5a: { hand: [0, 16], at: [[16, 'hoop', 7]] }, aw5b: { trail: [...arms, ...legs], cone: [6, 28, 1.5] }, aw5c: { hand: [0, 34], trail: arms }, aw5d: { pull: [10, 60, 6], at: [[64, 'slam', 5], [64, 'burst', 4]] },
+  aw6a: { trail: ['hand_r'], at: [[15, 'gust', 2.4, 1], [26, 'gust', 2.4, 1], [37, 'gust', 2.8, 1]] }, aw6b: { trail: ['hand_r'], at: [[17, 'gust', 2.2, 0], [19, 'gust', 3, -3]] }, aw6c: { trail: ['hand_r'], at: [[20, 'hoop', 6.4], [38, 'hoop', 6.8], [53, 'hoop', 8]] }, aw6d: { trail: ['hand_r'], hand: [0, 36], at: [[42, 'hoop', 8]] },
+  aw7a: { hand: [0, 42] }, aw7b: { hand: [0, 17], at: [[19, 'slam', 2.4, 1]] }, aw7c: { pull: [2, 20, 5], at: [[22, 'slam', 4], [22, 'hoop', 13], [26, 'hoop', 9]] }, aw7d: { trail: arms, at: [[46, 'hoop', 11]] },
+  aw8a: { hand: [0, 20], at: [[22, 'burst', 3], [22, 'hoop', 9]] }, aw8b: { hand: [0, 36] }, aw8c: { pull: [8, 60, 8], at: [[63, 'slam', 6], [63, 'hoop', 16]] }, aw8d: { hand: [0, 8], at: [[26, 'burst', 4], [26, 'hoop', 7]] },
+  aw9a: { at: [[16, 'hoop', 4], [51, 'gust', 4, 1]] }, aw9b: { hand: [0, 16], at: [[18, 'slam', 2.4], [32, 'hoop', 9]] }, aw9c: { trail: [...arms, ...legs], cone: [9, 56, 1.6], at: [[62, 'gust', 4, 1]] }, aw9d: { trail: legs, at: [[42, 'hoop', 10]] },
+  aw10a: { trail: arms, hand: [0, 38] }, aw10b: { trail: arms, cone: [10, 38, 2], at: [[40, 'gust', 5, 1], [40, 'slam', 2.4, 1]] }, aw10c: { hand: [0, 20], at: [[22, 'slam', 3], [40, 'hoop', 10]] }, aw10d: { trail: arms, hand: [0, 20], at: [[52, 'hoop', 13]] },
+};

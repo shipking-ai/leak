@@ -14,6 +14,8 @@ import type { OrbitLook } from '../orbit';
 import { BattleHud, BattleOpts } from './hud';
 import { Arena, GHOST } from './arena';
 import { Freight } from './freight';
+import { HAZE, DARK } from './roof';
+import { MOODS, type Pick } from './moods';
 import { BALLAST, HALF, LOW, MapId, MAPS, PH } from './map';
 import { Roof } from './roof';
 import { Station } from './station';
@@ -31,9 +33,9 @@ export class Battle {
   opts: BattleOpts = { char: 0, bots: 5, level: 1, minutes: 5, training: false, hazards: true, map: 'roof' };
   debug: Inp[] | null = null;
 
-  constructor(private r: ThreeRenderer, stage: FighterStage, private fx: VFX, private orbit: OrbitLook, root: HTMLElement, private cb: { exit(): void }) {
+  constructor(private r: ThreeRenderer, stage: FighterStage, private fx: VFX, private orbit: OrbitLook, root: HTMLElement, private cb: { exit(): void; next(p: Pick): void }) {
     this.arena = new Roof(r.lowPower); this.arenas = { roof: this.arena }; r.scene.add(this.arena.group); this.view = new BattleView(stage, fx, r.scene, this.arena, r.lowPower);
-    this.hud = new BattleHud(root, { resume: () => this.pause(false), restart: () => this.start(this.opts), exit: () => { this.stop(); cb.exit(); }, tap: (k, v) => { if (k === 'block' || k === 'atk') { this.held[k] = !!v; if (k === 'atk' && v) this.tap.atk = true; } else if (v) Object.assign(this.tap, { [k]: v }); }, stick: (x, y) => { this.stick = { x, y }; }, pause: () => this.pause(!this.paused) });
+    this.hud = new BattleHud(root, { resume: () => this.pause(false), restart: () => this.start(this.opts), exit: () => { this.stop(); cb.exit(); }, next: (p) => cb.next(p), tap: (k, v) => { if (k === 'block' || k === 'atk') { this.held[k] = !!v; if (k === 'atk' && v) this.tap.atk = true; } else if (v) Object.assign(this.tap, { [k]: v }); }, stick: (x, y) => { this.stick = { x, y }; }, pause: () => this.pause(!this.paused) });
     window.addEventListener('keydown', (e) => { if (!this.world || e.repeat) return; this.key(e); }); window.addEventListener('keyup', (e) => this.keys.delete(e.code)); window.addEventListener('blur', () => { this.keys.clear(); this.held.block = this.held.atk = false; });
     const c = r.canvas;
     c.addEventListener('mousedown', (e) => { if (!this.world || this.paused || this.world.over || r.lowPower) return; if (document.pointerLockElement !== c) { try { void (c.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* the frame may refuse; dragging still turns the camera */ } } if (e.button === 0) { this.tap.atk = true; this.held.atk = true; } if (e.button === 2) this.held.block = true; });
@@ -51,7 +53,7 @@ export class Battle {
     for (const c of ROSTER) tintInk(c, c === o.char ? POWERS[parseLook(unlocks.look(c))[1]].c : null);
     this.opts = o; const boss = o.boss, names = [...NAMES].sort(() => Math.random() - 0.5), chars: CharId[] = careers.draft(names.slice(0, o.bots), ROSTER); if (boss !== undefined) chars.splice(0, chars.length, boss);
     this.world = createWorld([{ char: o.char, name: 'You', bot: false }, ...chars.map((char, i) => ({ char, name: boss !== undefined ? CHAR_NAMES[boss] : o.training ? 'Dummy' : names[i], bot: !o.training, level: boss !== undefined ? EARN[boss]!.level : o.level, meter: boss !== undefined ? 60 : 0 }))], (Date.now() & 0xffffff) | 1, { minutes: o.minutes, goal: boss !== undefined ? BOSS_GOAL : undefined, training: o.training, hazards: o.hazards && !o.training, map: o.map }); this.arena.group.visible = false; this.arena = this.view.arena = this.arenas[o.map]!;
-    this.world.f[0].adm = admin.ok ? admin.pow : undefined; this.view.me = 0; this.view.setup(this.world); this.arena.group.visible = true; audio.setRail(o.map === 'freight' ? 1 : 0); this.acc = 0; this.paused = false; this.locked = -1; this.slow = 0; this.intro = 1; this.tap = {}; this.keys.clear(); this.stick = { x: 0, y: 0 };
+    this.world.f[0].adm = admin.ok ? admin.pow : undefined; this.view.me = 0; this.view.setup(this.world); this.arena.group.visible = true; audio.setRail(o.map === 'freight' ? 1 : 0); { const m = MOODS[o.map][o.mood ?? 0]; this.arena.mood(m.power ?? 1, m.red ?? 0, o.mood ?? 0); HAZE.value.setRGB(...m.haze); DARK.value = 1 - m.lit; } this.acc = 0; this.paused = false; this.locked = -1; this.slow = 0; this.intro = 1; this.tap = {}; this.keys.clear(); this.stick = { x: 0, y: 0 };
     this.orbit.setLimits(0.3, 9, -0.25, 1.15, true); const f = this.world.f[0]; this.orbit.reset(Math.PI / 2 - f.yaw, 0.24, 5); this.camPos = o.map === 'station' ? [f.x * 0.7, 5.2, f.z * 0.6] : [f.x * 2.4, 9, f.z * 2.4]; this.camTar = [0, 1.5, 0];
     this.hud.show(this.world, o); audio.play('round_start', { power: 0.9 });
   }

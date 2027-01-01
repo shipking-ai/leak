@@ -962,15 +962,13 @@ kbd {
 .mm-line { margin: 10px 0 18px; font-size: clamp(19px, 1.5vw, 23px); line-height: 1.25; min-height: 2.5em; max-width: 25em; }
 .mm-go { background: var(--pink); color: #fff; font-weight: 800; font-size: clamp(30px, 2.8vw, 42px); line-height: 1; padding: 16px 34px 18px; }
 .mm-go:hover { background: var(--cream); color: var(--ink); } .mm-go:active { transform: translateY(2px); }
-.mm-maps { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 0 0 14px; font-size: 22px; font-weight: 700; }
-.mm-maps button { font: inherit; color: var(--dim); padding: 6px 0 4px; border-bottom: 3px solid transparent; } .mm-maps button:hover { color: var(--cream); } .mm-maps button[aria-pressed="true"] { color: var(--cream); border-color: var(--pink); }
 .mm-opts { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 14px 0 22px; font-size: 20px; color: var(--dim); }
 .mm-opts select { font: inherit; font-weight: 700; color: var(--cream); background: rgb(15 13 11/.6); border: 0; border-bottom: 2px solid var(--line2); padding: 5px 6px; margin-left: 5px; }
 .mm-more { display: flex; flex-wrap: wrap; gap: 4px 24px; }
 .mm-more button { font-size: 23px; font-weight: 600; padding: 7px 0; border-bottom: 2px solid var(--line2); } .mm-more button:hover { border-color: var(--pink); }
 .mm-foot { position: fixed; right: 24px; bottom: 18px; display: flex; gap: 22px; font-size: 19px; } .mm-foot button { padding: 8px 0; color: var(--dim); } .mm-foot button:hover { color: var(--cream); }
 @media (max-width: 760px) and (orientation: portrait) { .menu { background: linear-gradient(0deg, rgb(15 13 11/.94) 0, rgb(15 13 11/.78) 46%, transparent 74%); } .mm { justify-content: flex-end; padding-bottom: 64px; } .mm-logo { font-size: 30vw; } .mm-line { margin: 8px 0 12px; } .mm-foot { left: 20px; right: auto; bottom: 10px; } }
-@media (max-height: 520px) { .mm-maps { margin: 0 0 8px; font-size: 18px; } .mm-maps button { padding: 2px 0; } .mm > .mm-cz { align-self: flex-start; margin: -40px 0 10px 128px; } .mm > .mm-opts { margin: 2px 0 4px; } }
+@media (max-height: 520px) { .mm > .mm-cz { align-self: flex-start; margin: -40px 0 10px 128px; } .mm > .mm-opts { margin: 2px 0 4px; } }
 @media (max-height: 520px) { .mm { padding-top: 12px; padding-bottom: 12px; } .mm-logo { font-size: 76px; margin-bottom: 6px; } .mm-line { min-height: 0; margin: 4px 0 8px; font-size: 17px; } .mm-go { font-size: 25px; padding: 8px 22px 10px; } .mm-opts { margin: 8px 0; font-size: 17px; } .mm-more button { font-size: 19px; padding: 3px 0; } .mm-foot { top: 8px; bottom: auto; font-size: 17px; gap: 18px; } }
 /* duel screen: one palette, colour only where it means something */
 .fpanel .hp-fill { background: var(--cream) !important; box-shadow: none !important; } .fpanel .hp-lag { background: var(--pink) !important; } .hp-track::after { display: none; } .hp-num { color: var(--ink); }
@@ -1025,7 +1023,7 @@ kbd {
 .pick-btn.locked:disabled { opacity: .42; cursor: not-allowed; }
 .mm-go:disabled { background: rgb(15 13 11/.72); color: var(--dim); cursor: default; }
 .mm-cz { font-size: 23px; font-weight: 600; padding: 7px 0; margin-top: 12px; border-bottom: 2px solid var(--line2); } .mm-cz:hover { border-color: var(--pink); }
-.menu.is-locked .mm-cz, .menu.is-locked .mm-opts, .menu.is-locked .mm-maps, .menu.styling .mm-maps, .menu.is-locked .mm-more, .menu.styling .mm-line, .menu.styling .mm > .mm-go, .menu.styling .mm-cz, .menu.styling .mm-opts, .menu.styling .mm-more, .menu.styling .mm-foot { display: none; }
+.menu.is-locked .mm-cz, .menu.is-locked .mm-opts, .menu.is-locked .mm-more, .menu.styling .mm-line, .menu.styling .mm > .mm-go, .menu.styling .mm-cz, .menu.styling .mm-opts, .menu.styling .mm-more, .menu.styling .mm-foot { display: none; }
 .menu.styling .mm-logo { font-size: clamp(56px, 7vw, 92px); margin-bottom: 8px; }
 .cz { width: min(430px, 100%); margin-top: 12px; display: grid; gap: 13px; } .cz[hidden] { display: none; }
 .cz fieldset { border: 0; padding: 0; margin: 0; min-width: 0; } .cz legend { padding: 0; font-size: 20px; font-weight: 700; margin-bottom: 5px; } .cz legend span { color: var(--dim); font-weight: 500; margin-left: 10px; }

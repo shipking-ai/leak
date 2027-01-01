@@ -13,7 +13,7 @@ import numpy as np
 STAGES = {  # stage: (Poly Haven asset, exposure target for the median of the lower half)
     'alley': ('urban_alley_01', 0.16), 'rooftop': ('rooftop_night', 0.11), 'square': ('hansaplatz', 0.085),
     'depot': ('old_bus_depot', 0.15), 'market': ('leadenhall_market', 0.13), 'garage': ('parking_garage', 0.13),
-    'skyline': ('sunset_jhbcentral', 0.15),
+    'skyline': ('sunset_jhbcentral', 0.15), 'clear': ('kloofendal_48d_partly_cloudy_puresky', 0.3), 'night': ('kloppenheim_02_puresky', 0.035),
 }
 src, out = sys.argv[1:3]
 only = sys.argv[3:] or STAGES
@@ -33,7 +33,7 @@ for name in only:
         peaks.append(f'yaw {round((x + .5) / 512 * 360 - 180)} elev {round(90 - (y + .5) / 256 * 180)} rgb {r / m:.2f},{g / m:.2f},{b / m:.2f} w {l2[y, x]:.1f}')
         yy, xx = np.ogrid[:256, :512]
         l2[(yy - y) ** 2 + np.minimum(abs(xx - x), 512 - abs(xx - x)) ** 2 < 40 ** 2] = 0
-    for suffix, width, q in (('', 8192, 80), ('-s', 4096, 80)):
+    for suffix, width, q in (('', min(8192, im.shape[1]), 80), ('-s', min(8192, im.shape[1]) // 2, 80)):
         x = im if width == im.shape[1] else cv2.resize(im, (width, width // 2), interpolation=cv2.INTER_AREA)
         x = np.maximum(x, 0) * k
         x = np.power(x / (1 + x), 1 / 2.2)

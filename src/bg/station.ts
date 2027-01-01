@@ -93,8 +93,10 @@ export class Station extends Scenery {
     this.head = new THREE.PointLight(0xfff0cf, 0, 34, 1.3); this.head.position.set(-7, y0 + 0.6, 0); this.cab = new THREE.PointLight(0xffe2b0, 0, 16, 1.5); this.cab.position.set(TRAIN.len * 0.45, 2.4, 0); g.add(this.head, this.cab); g.visible = false; this.group.add(g); void flat;
   }
 
+  private power = 1; private red = 0; private sos: THREE.PointLight[] = []; private bulb = glow(0.05, 0.01, 0.01);
+  mood(power: number, red: number) { this.power = power; this.red = red; if (red > 0 && !this.sos.length) { const g: Geo[] = []; for (const [x, z] of [[-14, -1], [4, 1], [-5, 1], [14, -1]]) g.push(new THREE.SphereGeometry(0.13, 14, 10).translate(x, 3.5, z * (Z - 0.1)), box(x - 0.16, x + 0.16, 3.62, 3.72, z * (Z - 0.1) - 0.16, z * (Z - 0.1) + 0.16)); this.put(g, this.bulb, false); for (const [x, z] of this.lite ? [[-6, -6], [6, 6]] : [[-14, -7], [4, 7], [-5, 7], [14, -7]]) this.sos.push(this.lamp(x, 3.4, z, 0xff2a14, 0, 15)); } this.bulb.color.setRGB(0.05 + 6 * red, 0.01 + 0.5 * red, 0.01 + 0.25 * red); }
   update(time: number) {
-    const k = Math.sin(time * 31) + Math.sin(time * 17.3) > 0.9 && Math.sin(time * 0.7) > 0.1 ? 0.25 : 1; this.strips[1].color.setRGB(3.6 * k, 3.7 * k, 3.1 * k); this.strips[2].color.setRGB(0.5, 0.45, 0.35); this.tubes[0].intensity = 30 * (0.75 + 0.25 * k);
+    const k = Math.sin(time * 31) + Math.sin(time * 17.3) > 0.9 && Math.sin(time * 0.7) > 0.1 ? 0.25 : 1; const w = this.power; this.strips[0].color.setRGB(3.6 * w, 3.7 * w, 3.1 * w); this.strips[1].color.setRGB(3.6 * k * w, 3.7 * k * w, 3.1 * k * w); this.strips[2].color.setRGB(0.5 * w, 0.45 * w, 0.35 * w); this.tubes.forEach((l, i) => { l.intensity = (i === this.tubes.length - 1 ? 21 : 30) * w * (i ? 1 : 0.75 + 0.25 * k); }); this.sos.forEach((l, i) => { l.intensity = 26 * this.red * (0.55 + 0.45 * Math.sin(time * 2.6 + i * 1.7)); });
     const d = new Date(), s = d.getSeconds() + d.getMilliseconds() / 1000, m = d.getMinutes() + s / 60, h = (d.getHours() % 12) + m / 60; this.hands.forEach((q, i) => { const a = [h / 12, m / 60, Math.floor(s) / 60][i % 3] * Math.PI * 2; q.rotation.x = q.userData.s * a * -1 * -1 * (q.userData.s > 0 ? -1 : -1) * 1; });
   }
   hazard(w: World, time: number, alpha: number, fx: VFX | null) {

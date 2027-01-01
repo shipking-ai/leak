@@ -63,18 +63,20 @@ export function poster(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
+/** What the distance fades to, and the share of windows left dark. Both follow the sky of the match. */
+export const HAZE = { value: new THREE.Color(0.115, 0.108, 0.125) }, DARK = { value: 0.9 };
 /** Blocks of flats and offices with some windows lit. `shift` is how far the whole row has moved along x. */
 export function towers(shift: { value: number } = { value: 0 }) {
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.92 });
-    mat.onBeforeCompile = (sh) => { sh.uniforms.uShift = shift;
+    mat.onBeforeCompile = (sh) => { sh.uniforms.uShift = shift; sh.uniforms.uHaze = HAZE; sh.uniforms.uDark = DARK;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vWp, vWn; flat varying float vId;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n { mat4 q = modelMatrix * instanceMatrix; vWp = (q * vec4(position, 1.0)).xyz; vWn = normal; vId = fract(instanceMatrix[3][0] * 0.137 + instanceMatrix[3][2] * 0.071); }');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n uniform float uShift; varying vec3 vWp, vWn; flat varying float vId; float ch(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } vec3 gLit;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n uniform float uShift, uDark; uniform vec3 uHaze; varying vec3 vWp, vWn; flat varying float vId; float ch(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } vec3 gLit;')
         .replace('#include <map_fragment>', `gLit = vec3(0.0); if (abs(vWn.y) < 0.5) { vec2 u = vec2(abs(vWn.x) > 0.5 ? vWp.z : vWp.x - uShift, vWp.y) / vec2(2.4 + vId * 1.6, 3.4); vec2 id = floor(u), f = fract(u); vec2 aa = fwidth(u) * 1.2; float soft = clamp(max(aa.x, aa.y) * 1.4, 0.0, 1.0);
             float win = smoothstep(0.17 - aa.x, 0.17 + aa.x, f.x) * smoothstep(0.83 + aa.x, 0.83 - aa.x, f.x) * smoothstep(0.24 - aa.y, 0.24 + aa.y, f.y) * smoothstep(0.84 + aa.y, 0.84 - aa.y, f.y); win = mix(win, 0.4, soft); float h = ch(id + vId * 91.0);
-            diffuseColor.rgb = mix(diffuseColor.rgb * (0.86 + 0.2 * ch(id * 1.7)), vec3(0.035, 0.045, 0.06), win * 0.92); diffuseColor.rgb *= 0.86 + 0.14 * step(0.06, f.y); float on = step(0.9, h) * win * (1.0 - soft * 0.8); gLit = mix(vec3(1.5, 0.82, 0.34), vec3(0.85, 0.95, 1.05), step(0.95, h)) * on * (0.45 + 0.8 * ch(id + 3.0)); }
+            diffuseColor.rgb = mix(diffuseColor.rgb * (0.86 + 0.2 * ch(id * 1.7)), vec3(0.035, 0.045, 0.06) + uHaze * uHaze * 1.1, win * 0.88); diffuseColor.rgb *= 0.86 + 0.14 * step(0.06, f.y); float on = step(uDark, h) * win * (1.0 - soft * 0.8); gLit = mix(vec3(1.5, 0.82, 0.34), vec3(0.85, 0.95, 1.05), step(0.95, h)) * on * (0.45 + 0.8 * ch(id + 3.0)); }
           else diffuseColor.rgb *= 0.55;`)
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gLit;')
-        .replace('#include <opaque_fragment>', '{ float hz = 1.0 - exp(-max(0.0, length(vWp.xz) - 20.0) * 0.0062 - max(0.0, -vWp.y - 10.0) * 0.012); outgoingLight = mix(outgoingLight, vec3(0.115, 0.108, 0.125), clamp(hz, 0.0, 0.96)); }\n #include <opaque_fragment>');
+        .replace('#include <opaque_fragment>', '{ float hz = 1.0 - exp(-max(0.0, length(vWp.xz) - 20.0) * 0.0062 - max(0.0, -vWp.y - 10.0) * 0.012); outgoingLight = mix(outgoingLight, uHaze, clamp(hz, 0.0, 0.96)); }\n #include <opaque_fragment>');
     };    return mat;
 }
 
@@ -185,6 +187,22 @@ export class Roof {
   /** Show, hide or grow back one breakable prop. */
   prop(i: number, k: number) { const t = new THREE.Matrix4(); for (const s of this.inst) { const n = s.ids.indexOf(i); if (n >= 0) { s.m.setMatrixAt(n, t.multiplyMatrices(this.propM(i, Math.max(k, 0.0001)), s.local)); s.m.instanceMatrix.needsUpdate = true; } } }
   update(time: number) { this.time.value = time; }
+  private tall: THREE.InstancedMesh | null = null; private paint: THREE.Mesh | null = null;
+  /** The sundown sky was photographed with its own skyline. Under the other two the near towers are built. */
+  mood(_power: number, _red: number, look: number) {
+    if (!this.tall) {
+      let n = 4711; const r = () => (n = (n * 16807) % 2147483647) / 2147483647, N = 34, m = this.tall = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), towers(), N * 2), t = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
+      for (let i = 0; i < N; i++) { const a = (i / N) * 6.283 + r() * 0.12, d = 58 + r() * 74, h = 52 + r() ** 2 * 62, w = 11 + r() * 13, e = 11 + r() * 13, x = Math.cos(a) * d, z = Math.sin(a) * d; c.setHSL(0.06 + r() * 0.08, 0.08 + r() * 0.12, 0.24 + r() * 0.2); t.compose(new THREE.Vector3(x, -42, z), q, new THREE.Vector3(w, h, e)); m.setMatrixAt(i * 2, t); m.setColorAt(i * 2, c); t.compose(new THREE.Vector3(x + (r() - 0.5) * 3, -42 + h, z + (r() - 0.5) * 3), q, new THREE.Vector3(w * 0.55, 3 + r() * 9, e * 0.55)); m.setMatrixAt(i * 2 + 1, t); m.setColorAt(i * 2 + 1, c); }
+      m.frustumCulled = false; this.group.add(m);
+    }
+    this.tall.visible = look > 0;
+    if (!this.paint) { // somebody painted a ring up here years ago and a lot of people have been dropped on it since
+      const k = document.createElement('canvas'); k.width = k.height = 1024; const g = k.getContext('2d')!; g.translate(512, 512); g.lineWidth = 26; g.strokeStyle = '#d8cbb0'; g.beginPath(); g.arc(0, 0, 470, 0, 7); g.stroke(); g.lineWidth = 8; g.beginPath(); g.arc(0, 0, 432, 0, 7); g.stroke(); g.fillStyle = '#b3261a'; for (let i = 0; i < 24; i++) { g.save(); g.rotate((i / 24) * 6.283); g.fillRect(-9, -430, 18, i % 6 ? 34 : 92); g.restore(); }
+      g.fillStyle = '#c0291b'; g.beginPath(); g.moveTo(0, -250); g.lineTo(96, -64); g.lineTo(44, -64); g.lineTo(44, 64); g.lineTo(-44, 64); g.lineTo(-44, -64); g.lineTo(-96, -64); g.fill(); g.fillStyle = '#d8cbb0'; g.font = '800 250px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('LEVEL 9', 0, 200, 640);
+      g.globalCompositeOperation = 'destination-out'; let n = 99; const r = () => (n = (n * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 5200; i++) { const x = (r() - 0.5) * 1024, y = (r() - 0.5) * 1024, s = r() ** 3 * 15 + 0.8; g.globalAlpha = 0.25 + r() * 0.75; g.beginPath(); g.ellipse(x, y, s * (1 + r() * 2), s, r() * 3, 0, 7); g.fill(); } for (let i = 0; i < 110; i++) { g.globalAlpha = 0.5 + r() * 0.4; g.lineWidth = 1 + r() * 4; g.strokeStyle = '#000'; const x = (r() - 0.5) * 900, y = (r() - 0.5) * 900, a = r() * 6.3, l = 30 + r() * 150; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * l * 0.5 + r() * 20, y + Math.sin(a) * l * 0.5, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+      const t = new THREE.CanvasTexture(k); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const m = this.paint = new THREE.Mesh(new THREE.PlaneGeometry(13, 13).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t, transparent: true, opacity: 0.8, roughness: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.position.set(0, 0.006, 0); m.receiveShadow = true; m.renderOrder = -1; this.group.add(m);
+    }
+  }
   /** Hazards here are drawn by the yard. */
   hazard() {}
 }

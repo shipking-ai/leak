@@ -14,7 +14,7 @@ It rains on the roof, in the plaza and on the outdoor duel stages: streaks, spla
 
 The soundtrack is 14 beats (`src/music.ts`) across trap, DMV crank, rage, phonk, drill, Jersey club, drum and bass, garage and rap metal. `scripts/music/flips.py` and `make_beats.py` arrange them from CC0 loops and stems by other producers, credited in `CREDITS.md`. Fights shuffle everything except Slow Rain, which plays in the menu and the plaza. Click the beat name on the title screen to open the full list and pick one.
 
-There are three maps, picked on the title screen (`MAPS` in `src/bg/map.ts`). Every rule, bot, camera and sign reads its map from there.
+There are three maps (`MAPS` in `src/bg/map.ts`), each with three looks (`MOODS` in `src/bg/moods.ts`): Level Nine at sundown, in a midnight storm or the morning after; Night Freight at last light, under a full moon or running late in the morning; Last Stop after closing, in a power cut or before the first train. Nobody picks: matches are dealt from a shuffled bag that never gives the same map twice running, and after each match everybody, bots included, votes on three candidates. Every rule, bot, camera and sign reads its map from there.
 
 - **Night Freight** (`src/bg/freight.ts`): two goods trains at speed, joined by plates. Fall off and you are left behind. A bridge too low to stand under comes through every 25 seconds.
 - **Last Stop** (`src/bg/station.ts`): an underground station. Nobody can fall off, but a through train crosses the track bed every 27 seconds.
@@ -40,6 +40,8 @@ Level Nine is two rooftops. Roof 14 has the court, the plant deck and the stairh
 | Tab | Lock on |
 
 There are eleven fighters: ROOK, CABLE, BLASTFORGE, CIPHER, BLOOD KING, VOLTSTRIKE, HALF SWORD, COLDFORGE, EPOCHUS, LAVA EYES and SKULL BASH. BLOOD KING drags people in on a chain (Tithe), raises a row of blood lances (Impale), headbutts them off his horns (Gore), leaps with an axe (Verdict) and finishes with Coronation; a quarter of the damage his specials do comes back to him as health. VOLTSTRIKE whips out a bolt that jumps to two more people (Arc Lash), sends out a slow orb that keeps shocking whoever it touches (Ball Lightning), flashes through someone and claps thunder behind them (Thunderstep), throws them up into a lightning strike (Lightning Rod) and finishes with Skybreaker, a storm he calls down from the air.
+
+Awakening swaps all four specials for four new ones with no cooldown waiting on them (`src/bg/awaken.ts`), for 15 seconds or until the big move is spent. HALF SWORD keeps the moves of a stolen power if he is holding one.
 
 HALF SWORD carries a sword that snapped in the middle. While he holds somebody's leaked power, or is awakened, the missing half grows back out of that element: longer reach and 20% more damage until he goes down. He sends a cut flying (Loose Cut), lunges through a guard (Strikepoint), takes the power out of the next thing that hits him (Drink It In), reels someone in on his shackle chain (Jailbreak) and finishes with Whole Again. COLDFORGE fires icicles, raises a row of ice spires, leaves an ice copy of himself where he was hit and comes back behind (Ice Sculpture), freezes everybody near him until the next hit shatters them (Flash Freeze) and finishes with Absolute Zero. EPOCHUS drags people into a slow black hole (Event Horizon), drops stars (Starfall), folds space to arrive behind someone (Fold Space), lifts them without touching them (Weighed) and finishes with Last Light.
 
