@@ -62,7 +62,7 @@ export class Battle {
   private key(e: KeyboardEvent) {
     const c = e.code; if (c === 'Escape' || c === 'KeyP') { this.pause(!this.paused); return; } if (this.paused) return;
     if (/^(Space|Tab|Arrow|Digit)/.test(c)) e.preventDefault(); this.keys.add(c);
-    if (c === 'Space') this.tap.jump = true; else if (c === 'KeyJ') this.tap.atk = true; else if (c === 'KeyQ' || c.startsWith('Shift')) this.tap.dash = true; else if (c === 'Digit5' || c === 'KeyE') this.tap.skill = 6; else if (/^Digit[1-4]$/.test(c)) this.tap.skill = Number(c[5]) as Inp['skill']; else if (c === 'KeyG' || c === 'Digit5') this.tap.skill = 5; else if (c === 'Tab' || c === 'KeyT') this.toggleLock(); else if (c === 'KeyV') this.orbit.toggleFirst(); else { const a = ACTS.find((q) => q.key === c); if (a) this.act(a.id); }
+    if (c === 'Space') this.tap.jump = true; else if (c === 'KeyJ') this.tap.atk = true; else if (c === 'KeyQ' || c.startsWith('Shift')) this.tap.dash = true; else if (c === 'Digit5' || c === 'KeyE') this.tap.skill = 6; else if (/^Digit[1-4]$/.test(c)) this.tap.skill = Number(c[5]) as Inp['skill']; else if (c === 'KeyG' || c === 'Digit5') this.tap.skill = 5; else if (c === 'Tab' || c === 'KeyT') this.toggleLock(); else if (c === 'KeyV') this.orbit.toggleFirst(); else if (c === 'KeyR') this.tap.skill = 7; else { const a = ACTS.find((q) => q.key === c); if (a) this.act(a.id); }
   }
   private toggleLock() { const w = this.world!; if (this.locked >= 0) { this.locked = -1; return; } const t = pick(w, w.f[0], this.aim(), 16, 1.4); this.locked = t?.id ?? -1; }
   /** Finger on the open screen. */
@@ -76,7 +76,7 @@ export class Battle {
     const g = [...(navigator.getGamepads?.() ?? [])].find((p) => p && p.connected); if (!g) return null; const dz = (n: number) => (Math.abs(n) < 0.16 ? 0 : n), b = (i: number) => !!g.buttons[i]?.pressed; let now = 0; for (let i = 0; i < 16; i++) if (b(i)) now |= 1 << i; const hit = (i: number) => !!(now & ~this.padWas & (1 << i)); this.padWas = now;
     if (hit(9)) this.pause(!this.paused); if (this.paused) return null;
     if (dz(g.axes[2] ?? 0) || dz(g.axes[3] ?? 0)) this.orbit.quiet = 0; this.orbit.yaw += dz(g.axes[2] ?? 0) * dt * 3.4; this.orbit.pitch = clamp(this.orbit.pitch + dz(g.axes[3] ?? 0) * dt * 2, this.orbit.minPitch, this.orbit.maxPitch);
-    if (hit(0)) this.tap.jump = true; if (hit(2)) this.tap.atk = true; if (hit(1)) this.tap.dash = true; const s = hit(12) ? 1 : hit(15) ? 2 : hit(13) ? 3 : hit(14) ? 4 : hit(3) ? 5 : hit(10) ? 6 : 0; if (s) this.tap.skill = s as Inp['skill']; if (hit(11)) this.toggleLock(); if (hit(8)) this.orbit.toggleFirst();
+    if (hit(0)) this.tap.jump = true; if (hit(2)) this.tap.atk = true; if (hit(1)) this.tap.dash = true; const s = hit(12) ? 1 : hit(15) ? 2 : hit(13) ? 3 : hit(14) ? 4 : hit(3) ? 5 : hit(10) ? 6 : hit(6) ? 7 : 0; if (s) this.tap.skill = s as Inp['skill']; if (hit(11)) this.toggleLock(); if (hit(8)) this.orbit.toggleFirst();
     return { x: dz(g.axes[0] ?? 0), y: -dz(g.axes[1] ?? 0), jump: b(0), atk: b(2), block: b(5) || b(4) || b(7) };
   }
   private read(p: ReturnType<Battle['pad']>): Inp {
@@ -99,7 +99,7 @@ export class Battle {
     this.view.update(w, dt * rate, this.acc * 60); this.camera(dt); this.hud.frame(w, dt, this.locked >= 0 ? w.f[this.locked] : null, (x, y, z) => this.project(x, y, z));
     let heat = 0; for (const f of w.f) if (f !== me && alive(f) && Math.hypot(f.x - me.x, f.z - me.z) < 7) heat += 0.16; audio.setIntensity(clamp(0.25 + heat + (me.ult > 0 ? 0.35 : 0) + (!w.training && w.left < 3600 ? 0.3 : 0), 0, 1)); audio.music.duck(this.paused || w.over > 0);
   }
-  private dummy(i: number): Inp { const w = this.world!, f = w.f[i], g = this.hud.dummy; if (f.hp < 30 && f.st === 'free') f.hp = 100; return { ...idle(f.yaw), block: g === 'guard', atk: g === 'attack' && Math.hypot(w.f[0].x - f.x, w.f[0].z - f.z) < 2.2 && w.tick % 40 === 0, aim: Math.atan2(w.f[0].x - f.x, w.f[0].z - f.z) }; }
+  private dummy(i: number): Inp { const w = this.world!, f = w.f[i], g = this.hud.dummy; if (f.hp < 30 && f.st === 'free' && f.calm > 300) f.hp = 100; return { ...idle(f.yaw), block: g === 'guard', atk: g === 'attack' && Math.hypot(w.f[0].x - f.x, w.f[0].z - f.z) < 2.2 && w.tick % 40 === 0, aim: Math.atan2(w.f[0].x - f.x, w.f[0].z - f.z) }; }
   private _p = new THREE.Vector3();
   private project(x: number, y: number, z: number): [number, number, boolean] { const p = this._p.set(x, y, z).project(this.r.camera); return [(p.x * 0.5 + 0.5) * innerWidth, (0.5 - p.y * 0.5) * innerHeight, p.z < 1]; }
 
@@ -108,14 +108,15 @@ export class Battle {
   /** how far inside the fighter's head the camera is, and the eyelids */
   get gaze(): [number, number] { return [this.eyeK, this.eye.lid]; }
   get lens() { return this.eyeK > 0 ? this.fov1 : this.fov; }
+  /** which side a finisher is filmed from: 0 none, 2 no room */ private shot = 0;
   private foe = -1;
   /** First person: turn the eyes to whoever the fight is with, a moment after the player stops looking around by hand. */
   private follow(dt: number, me: BF) {
     const w = this.world!, o = this.orbit; o.quiet += dt; if (!o.first || w.over || me.st === 'dead' || me.st === 'spawn') { this.foe = -1; return; }
-    const t = this.locked >= 0 ? w.f[this.locked] : foeOf(w, me, this.foe); this.foe = t ? t.id : -1; if (!t || (this.locked < 0 && o.quiet < (me.adm?.auto ? 0.5 : 0.8))) return;
+    const scene = me.st === 'grab' && !!me.skill?.grab?.fatal && me.grabId >= 0, t = scene ? w.f[me.grabId] : this.locked >= 0 ? w.f[this.locked] : foeOf(w, me, this.foe); this.foe = t ? t.id : -1; if (!t || (!scene && this.locked < 0 && o.quiet < (me.adm?.auto ? 0.5 : 0.8))) return;
     const B = this.view.bodies[t.id] ?? t, M = this.view.bodies[0], dx = B.x - M.x, dz = B.z - M.z, d = Math.hypot(dx, dz), k = (1 - Math.exp(-dt * 9)) * clamp((d - 0.25) / 0.8, 0, 1), cap = dt * 7; // nose to nose the angle means nothing, so ease off
     o.yaw += clamp(wrapA(Math.atan2(dz, dx) - o.yaw) * k, -cap, cap);
-    const low = t.st === 'down' || t.st === 'rise' ? 0.35 : 1.25, want = clamp(Math.atan2(M.y + 1.6 * (me.adm?.giant ? 1.6 : 1) - (B.y + low), Math.max(0.9, d)), -0.9, 0.8); o.pitch += clamp((want - o.pitch) * k * 0.7, -cap, cap);
+    const low = scene ? 1.38 : t.st === 'down' || t.st === 'rise' ? 0.35 : 1.25, want = clamp(Math.atan2(M.y + 1.6 * (me.adm?.giant ? 1.6 : 1) - (B.y + low), Math.max(0.9, d)), -0.9, 0.8); o.pitch += clamp((want - o.pitch) * k * 0.7, -cap, cap);
   }
   private camera(dt: number) {
     this.eyeK = 0;
@@ -128,16 +129,24 @@ export class Battle {
     if (w.over) { const v = this.view.bodies[w.winner] ?? b; x = v.x; y = v.y; z = v.z; const a = w.over * 0.004 + 0.4; fx = Math.cos(a); fz = Math.sin(a); dist = 4.2; side = 0; } else if (me.st === 'dead') { const k = me.lastHit >= 0 ? this.view.bodies[me.lastHit] : null; if (k) { x = k.x; y = k.y; z = k.z; } dist = 7; }
     const run = clamp(Math.hypot(me.vx, me.vz) / 9, 0, 1.6); this.lead = lerp(this.lead, run, 1 - Math.exp(-dt * 4));
     const tx = x - fz * side, tz = z + fx * side, ty = y + up; let d = dist; const map = MAPS[this.opts.map], body = hazardAt(w.tick, w.hazards).body, shut = body ? [...map.solids, body] : map.solids; // pull the camera in front of walls
-    for (let k = 0.6; k < dist; k += 0.25) { const cx = tx - fx * cp * k, cy = ty + sp * k, cz = tz - fz * cp * k; if (shut.some((s) => cy < s.h + 0.15 && cy > (s.b ?? 0) - 0.3 && cx > s.x0 - 0.2 && cx < s.x1 + 0.2 && cz > s.z0 - 0.2 && cz < s.z1 + 0.2 && (s.mat !== 'parapet' || s.h > 4) && s.mat !== 'planter') || map.blocks.some((q) => cx > q[0] && cx < q[3] && cy > q[1] && cy < q[4] && cz > q[2] && cz < q[5]) || map.rounds.some((q) => cy < q.h && Math.hypot(cx - q.x, cz - q.z) < q.r + 0.2)) { d = Math.max(0.9, k - 0.3); break; } }
+    const inWall = (cx: number, cy: number, cz: number) => shut.some((s) => cy < s.h + 0.15 && cy > (s.b ?? 0) - 0.3 && cx > s.x0 - 0.2 && cx < s.x1 + 0.2 && cz > s.z0 - 0.2 && cz < s.z1 + 0.2 && (s.mat !== 'parapet' || s.h > 4) && s.mat !== 'planter') || map.blocks.some((q) => cx > q[0] && cx < q[3] && cy > q[1] && cy < q[4] && cz > q[2] && cz < q[5]) || map.rounds.some((q) => cy < q.h && Math.hypot(cx - q.x, cz - q.z) < q.r + 0.2);
+    for (let k = 0.6; k < dist; k += 0.25) if (inWall(tx - fx * cp * k, ty + sp * k, tz - fz * cp * k)) { d = Math.max(0.9, k - 0.3); break; }
     const want: V3 = [tx - fx * cp * d, Math.max(-6, ty + sp * d), tz - fz * cp * d], q = 1 - Math.exp(-dt * (this.intro > 0 ? 3.2 : 17)), qt = 1 - Math.exp(-dt * (this.intro > 0 ? 4 : 20)); { const g = floorAt(want[0], want[2], want[1] + 1.5); if (g > -5) want[1] = Math.max(g + 0.35, want[1]); // look over a parapet, never through it
       if (map.tow) { const out = Math.max(Math.abs(want[2]) - 6.7, 0.75 - Math.abs(want[2])); if (y > -0.5) want[1] = Math.max(want[1], 0.35 + clamp(out + 0.5, 0, 1) * 1.75); else want[1] = Math.max(want[1], BALLAST + 0.5); }
       const low = me.z > 17, o = low ? Math.max(LOW.x0 - want[0], want[0] - LOW.x1, want[2] - LOW.z1) : y > -1 ? Math.max(Math.abs(want[0]) - HALF.x, Math.abs(want[2]) - HALF.z) : -9; if (this.opts.map === 'roof' && o > -0.7 && y > -5) want[1] = Math.max(want[1], (low ? LOW.y : 0) + PH + 0.3 + clamp(o + 0.7, 0, 1.6) * 1.05); }
-    for (let i = 0; i < 3; i++) this.camPos[i] = lerp(this.camPos[i], want[i], q); const tar: V3 = [tx + fx * 2.2, ty - sp * 1.5 - 0.22, tz + fz * 2.2]; for (let i = 0; i < 3; i++) this.camTar[i] = lerp(this.camTar[i], tar[i], qt);
-    this.fov = lerp(this.fov, (portrait ? 66 : 54) + this.lead * 6 - this.fx.punch * 5, 1 - Math.exp(-dt * 10)); this.roll = lerp(this.roll, 0, 1 - Math.exp(-dt * 6));
+    const tar: V3 = [tx + fx * 2.2, ty - sp * 1.5 - 0.22, tz + fz * 2.2]; let qs = q, qe = qt;
+    // a finisher the player is part of is filmed from the side, sliding round to the front of whoever is taking it
+    const A = me.st === 'grab' ? me : me.st === 'held' ? w.f[me.heldBy] : null, S = A?.skill?.grab?.fatal ? A : null; if (!S) this.shot = 0; else {
+      const a = this.view.bodies[S.id], o = S.grabId >= 0 && S.t <= S.skill!.grab!.rel ? this.view.bodies[S.grabId] : null, u = clamp(S.t / S.skill!.grab!.rel, 0, 1), m = (n: 'x' | 'y' | 'z') => (o ? (a[n] + o[n]) / 2 : a[n]), far = (portrait ? 4.6 : 3.1) + (S.t > S.skill!.grab!.rel ? 1.3 : 0), my = Math.max(a.y, m('y')), at = (sd: number, k: number): V3 => { const g = S.yaw + sd * (2.1 - 1.15 * u); return [m('x') + Math.sin(g) * far * k, my + 0.95 + 0.5 * u, m('z') + Math.cos(g) * far * k]; };
+      if (!this.shot) { const clear = (sd: number) => [0.4, 0.6, 0.8, 1].every((k) => !inWall(...at(sd, k))); this.shot = clear(1) ? 1 : clear(-1) ? -1 : 2; }
+      if (this.shot !== 2) { const p = at(this.shot, 1); for (let i = 0; i < 3; i++) want[i] = p[i]; tar[0] = m('x'); tar[1] = my + 1.05 + (o ? Math.max(0, o.y - a.y) * 0.3 : 0); tar[2] = m('z'); qs = qe = 1 - Math.exp(-dt * 9); }
+    }
+    for (let i = 0; i < 3; i++) this.camPos[i] = lerp(this.camPos[i], want[i], qs); for (let i = 0; i < 3; i++) this.camTar[i] = lerp(this.camTar[i], tar[i], qe);
+    this.fov = lerp(this.fov, (portrait ? 66 : 54) - (S && this.shot !== 2 ? 8 : 0) + this.lead * 6 - this.fx.punch * 5, 1 - Math.exp(-dt * 10)); this.roll = lerp(this.roll, 0, 1 - Math.exp(-dt * 6));
     // the fists come up when somebody is close or a punch has just been thrown; otherwise the arms swing like anyone's
     if (me.st === 'm1' || me.st === 'stun' || me.st === 'block' || me.combo > 0 || w.f.some((f) => f !== me && alive(f) && Math.hypot(f.x - me.x, f.z - me.z) < 4.2 && Math.abs(f.y - me.y) < 3)) this.upT = 1.6; else this.upT -= dt; b.f.guard = this.upT > 0;
     const lost = me.st === 'fly' || me.st === 'down' || me.st === 'held' || me.st === 'dead' ? 1 : me.st === 'rise' ? clamp(1 - me.t / 16, 0, 1) : me.st === 'skill' && me.skill?.leap ? 0.25 : 0;
-    const k = this.eye.step(b.f, inside, dt, o.yaw, o.pitch, lost, me.st === 'dead' ? clamp((me.t - 14) / 26, 0, 1) : 0), e = this.eye.at; this.hud.first(inside && k > 0.6, this.upT > 0 || me.hp < 45); this.view.aim = inside ? this.aim() : null; if (k <= 0) { this.view1 = [...this.camPos]; this.tar1 = [...this.camTar]; return; }
+    this.eye.stare = me.st === 'grab' && !!me.skill?.grab?.fatal; const k = this.eye.step(b.f, inside, dt, o.yaw, o.pitch, lost, me.st === 'dead' ? clamp((me.t - 14) / 26, 0, 1) : 0), e = this.eye.at; this.hud.first(inside && k > 0.6, this.upT > 0 || me.hp < 45); this.view.aim = inside ? this.aim() : null; if (k <= 0) { this.view1 = [...this.camPos]; this.tar1 = [...this.camTar]; return; }
     // the third-person rig keeps running underneath, so stepping out again starts from the right place
     const at: V3 = [e.x, e.y, e.z], g = this.eye.dir, to: V3 = [e.x + g.x * 3, e.y + g.y * 3, e.z + g.z * 3]; this.view1 = this.camPos.map((v, i) => lerp(v, at[i], k)) as V3; this.tar1 = this.camTar.map((v, i) => lerp(v, to[i], k)) as V3; this.fov1 = lerp(this.fov, eyeFov(innerWidth / innerHeight) + this.lead * 2 - this.fx.punch * 2, k); this.roll = lerp(this.roll, this.eye.roll, k); this.eyeK = k;
   }

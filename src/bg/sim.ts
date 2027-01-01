@@ -2,10 +2,10 @@
 // runs headless in tests. Combat data lives in skills.ts and the level in map.ts.
 import type { CharId } from '../game/moves';
 import { ArenaMap, BALLAST, BRIDGE, CRANE, Link, MapId, MAPS, PROP, PropDef, Solid, STOP, TRAIN } from './map';
-import { Blast, HitDef, KITS, skillsOf, RIPOSTE, Shot, Skill } from './skills';
+import { Blast, HitDef, KITS, skillsOf, RIPOSTE, Shot, Skill, FIN_AT, FINISH } from './skills';
 
 export type St = 'free' | 'm1' | 'skill' | 'grab' | 'block' | 'dash' | 'stun' | 'fly' | 'down' | 'rise' | 'held' | 'dead' | 'spawn' | 'awaken' | 'land';
-export interface Inp { mx: number; mz: number; aim: number; jump: boolean; jumpHeld: boolean; atk: boolean; block: boolean; dash: boolean; skill: 0 | 1 | 2 | 3 | 4 | 5 | 6; }
+export interface Inp { mx: number; mz: number; aim: number; jump: boolean; jumpHeld: boolean; atk: boolean; block: boolean; dash: boolean; skill: 0 | 1 | 2 | 3 | 4 | 5 | 6 | /** finish */ 7; }
 export const idle = (aim = 0): Inp => ({ mx: 0, mz: 0, aim, jump: false, jumpHeld: false, atk: false, block: false, dash: false, skill: 0 });
 
 /** Admin powers. The object belongs to the admin panel and can change at any moment. */
@@ -17,7 +17,7 @@ export interface BF {
   st: St; t: number; dur: number; fz: number;
   hp: number; meter: number; ult: number; superUsed: boolean; guard: number; guardLock: number;
   m1: number; m1T: number; m1Cd: number; fin: 'kick' | 'upper' | 'slam'; buf: number; bufT: number;
-  skill: Skill | null; slot: number; hitSet: Map<number, number>; grabId: number; heldBy: number; leapTo: [number, number] | null;
+  skill: Skill | null; slot: number; hitSet: Map<number, number>; grabId: number; heldBy: number; /** how far apart a finisher started, and how long a finish press is remembered */ gap: number; finB: number; leapTo: [number, number] | null;
   /** a power taken from somebody you knocked out; gone the moment you go down */
   leak: { s: Skill; from: CharId; cd: number } | null; last: number;
   cds: [number, number, number, number]; dashCd: number; rushCd: number; evade: number; dashDir: [number, number]; rush: boolean;
@@ -44,7 +44,7 @@ export type Ev =
   | { k: 'break'; p: PropS; dx: number; dz: number } | { k: 'boom'; x: number; y: number; z: number; r: number; fire: boolean } | { k: 'blast'; x: number; y: number; z: number; b: Blast; id: number }
   | { k: 'shot'; b: Ball } | { k: 'shotend'; b: Ball } | { k: 'arc'; x0: number; y0: number; z0: number; x: number; y: number; z: number } | { k: 'evade'; id: number } | { k: 'awaken'; id: number } | { k: 'super'; id: number } | { k: 'blink'; id: number; x0: number; y0: number; z0: number; how: string } | { k: 'counter'; id: number; a: number }
   | { k: 'freeze'; v: number } | { k: 'thaw'; v: number; hit: boolean } | { k: 'drink'; id: number; a: number; s: Skill }
-  | { k: 'grab'; a: number; v: number } | { k: 'release'; a: number; v: number } | { k: 'ko'; a: number; v: number; ring: boolean; x: number; y: number; z: number; streak: number } | { k: 'spawn'; id: number } | { k: 'leak'; a: number; v: number; s: Skill; from: CharId } | { k: 'over'; id: number };
+  | { k: 'grab'; a: number; v: number } | { k: 'finish'; a: number; v: number; s: Skill } | { k: 'release'; a: number; v: number } | { k: 'ko'; a: number; v: number; ring: boolean; x: number; y: number; z: number; streak: number } | { k: 'spawn'; id: number } | { k: 'leak'; a: number; v: number; s: Skill; from: CharId } | { k: 'over'; id: number };
 
 export interface World { f: BF[]; balls: Ball[]; blasts: { t: number; x: number; y: number; z: number; own: number; b: Blast }[]; props: PropS[]; tick: number; left: number; goal: number; over: number; winner: number; rng: number; ev: Ev[]; nid: number; training: boolean;
   /** standing collision, health of each parapet stretch, supplies on the roof, and whether the crane runs */
@@ -66,7 +66,7 @@ export function createWorld(roster: { char: CharId; name: string; bot: boolean; 
   roster.forEach((r, id) => {
     const s = SPAWNS[id % SPAWNS.length];
     w.f.push({ id, char: r.char, name: r.name, bot: r.bot, level: r.level ?? 1, x: s[0], y: floorAt(s[0], s[1]), z: s[1], vx: 0, vy: 0, vz: 0, yaw: homeYaw(s[0], s[1]), ground: true, st: 'free', t: 0, dur: 0, fz: 0, hp: KITS[r.char].hp, meter: r.meter ?? 0, ult: 0, superUsed: false, guard: 40, guardLock: 0, m1: 0, m1T: 0, m1Cd: 0, fin: 'kick', buf: 0, bufT: 0,
-      skill: null, slot: 0, hitSet: new Map(), grabId: -1, heldBy: -1, leapTo: null, cds: [0, 0, 0, 0], leak: null, last: 0, dashCd: 0, rushCd: 0, evade: 0, dashDir: [0, 1], rush: false, inv: 60, airJ: 0, sprint: 0, combo: 0, comboT: 0, comboDmg: 0, juggle: 0, lastHit: -1, lastHitT: 0, calm: 0, kills: 0, deaths: 0, streak: 0, dmg: 0, best: 0, hx: 0, hz: 0, hw: 0, spin: 0, bounced: false, serial: 0, tgt: -1, pad: 0, fury: 0, ice: 0,
+      skill: null, slot: 0, hitSet: new Map(), grabId: -1, heldBy: -1, gap: 1, finB: 0, leapTo: null, cds: [0, 0, 0, 0], leak: null, last: 0, dashCd: 0, rushCd: 0, evade: 0, dashDir: [0, 1], rush: false, inv: 60, airJ: 0, sprint: 0, combo: 0, comboT: 0, comboDmg: 0, juggle: 0, lastHit: -1, lastHitT: 0, calm: 0, kills: 0, deaths: 0, streak: 0, dmg: 0, best: 0, hx: 0, hz: 0, hw: 0, spin: 0, bounced: false, serial: 0, tgt: -1, pad: 0, fury: 0, ice: 0,
       ai: { goal: 0, tgt: -1, strafe: 1, react: 0, plan: 0, wait: 0 } });
   });
   return w;
@@ -123,6 +123,16 @@ export function pick(w: World, f: BF, dir: number, range: number, cone = 1.25): 
 const aimDir = (f: BF, i: Inp) => (Math.hypot(i.mx, i.mz) > 0.3 ? Math.atan2(i.mx, i.mz) : i.aim);
 export const canAct = (f: BF) => f.st === 'free' || f.st === 'block' || (f.st === 'land' && f.t > 3) || (f.st === 'dash' && f.t > 8);
 
+/** Somebody close, in front and nearly done: the person a finisher would take right now. */
+export function finishable(w: World, f: BF, dir = f.yaw): BF | null {
+  if (!f.ground || w.over || f.hp <= 0 || f.st === 'stun' || f.st === 'held' || f.st === 'grab' || f.st === 'rise') return null; let best: BF | null = null, bd = 2.6;
+  for (const o of w.f) { if (o === f || !alive(o) || o.hp <= 0 || o.hp > kit(o).hp * FIN_AT || o.inv > 0 || o.adm?.god || o.st === 'held' || o.st === 'fly' || o.st === 'grab' || Math.abs(o.y - f.y) > 0.9) continue; const dx = o.x - f.x, dz = o.z - f.z, d = Math.hypot(dx, dz); if (d < bd && (d < 1.5 || Math.abs(wrapA(Math.atan2(dx, dz) - dir)) < 1.3)) { bd = d; best = o; } }
+  return best;
+}
+function startFinish(w: World, f: BF, v: BF) {
+  const s = FINISH[f.char]; face(f, v.x, v.z); f.gap = Math.hypot(v.x - f.x, v.z - f.z); f.skill = s; f.slot = 6; f.hitSet.clear(); f.leapTo = null; f.tgt = v.id; f.vx = f.vz = 0; f.grabId = v.id; f.fz = v.fz = 0; set(f, 'grab', s.grab!.dur); f.inv = s.grab!.dur + 12;
+  hurt(v); v.ice = 0; v.heldBy = f.id; set(v, 'held'); w.ev.push({ k: 'finish', a: f.id, v: v.id, s });
+}
 function startSkill(w: World, f: BF, s: Skill, slot: number, i: Inp) {
   const t = pick(w, f, aimDir(f, i), Math.max(s.range + 2, 5), 1.0); if (t) face(f, t.x, t.z); else f.yaw = aimDir(f, i);
   f.tgt = t?.id ?? -1; f.skill = s; f.slot = slot; f.hitSet.clear(); f.grabId = -1; f.leapTo = null; f.vx *= 0.2; f.vz *= 0.2; set(f, 'skill', s.dur); w.ev.push({ k: 'cast', id: f.id, s, slot });
@@ -244,6 +254,7 @@ function stepFighter(w: World, f: BF, i: Inp) {
   if (f.ice > 0 && (--f.ice === 0 || f.st !== 'stun')) { f.ice = 0; w.ev.push({ k: 'thaw', v: f.id, hit: false }); }
   if (f.ult > 0) { f.ult--; f.meter = (f.ult / AWAKEN_T) * 100; }
   if (++f.calm > 420 && alive(f) && f.hp > 0 && f.y > -5 && f.hp < K.hp) f.hp = Math.min(K.hp, f.hp + 0.05);
+  if (i.skill === 7) f.finB = 34; else if (f.finB > 0) f.finB--;
   if (i.atk) { f.buf = 1; f.bufT = 12; } else if (f.bufT > 0 && --f.bufT === 0) f.buf = 0;
 
   if (f.st === 'dead') { if (++f.t > (w.training ? 70 : 170) && !w.over) respawn(w, f); return; }
@@ -257,7 +268,9 @@ function stepFighter(w: World, f: BF, i: Inp) {
   if (i.dash && f.evade <= 0 && (f.st === 'stun' || f.st === 'fly') && f.hp > 0) { f.evade = EVADE_CD; f.inv = 40; f.vx = mx * 9; f.vz = mz * 9; f.vy = 6; hurt(f); f.juggle = 0; set(f, 'free'); f.ground = false; w.ev.push({ k: 'evade', id: f.id }); for (const o of w.f) if (o !== f && alive(o) && Math.hypot(o.x - f.x, o.z - f.z) < 3 && o.st !== 'held' && o.inv <= 0) { const d = Math.hypot(o.x - f.x, o.z - f.z) || 1; hurt(o); set(o, 'stun', 24); o.vx = ((o.x - f.x) / d) * 9; o.vz = ((o.z - f.z) / d) * 9; } return; }
 
   // ---- decisions
-  if (canAct(f)) {
+  const prey = f.finB > 0 && canAct(f) ? finishable(w, f) ?? finishable(w, f, i.aim) : null;
+  if (prey) { f.finB = 0; startFinish(w, f, prey); }
+  else if (canAct(f)) {
     if (i.skill === 5 && f.meter >= 100 && f.ult <= 0) { f.ult = AWAKEN_T; f.superUsed = false; f.inv = 54; f.hp = Math.min(K.hp, f.hp + 20); f.vx = f.vz = 0; set(f, 'awaken', 52); w.ev.push({ k: 'awaken', id: f.id }); }
     else if (i.skill === 5 && f.ult > 0 && !f.superUsed && f.ground) { f.superUsed = true; w.ev.push({ k: 'super', id: f.id }); startSkill(w, f, K.super, 4, i); }
     else if (i.skill >= 1 && i.skill <= 4 && f.cds[i.skill - 1] <= 0) { const s = skillsOf(f)[i.skill - 1]; f.cds[i.skill - 1] = s.cd; f.last = i.skill - 1; startSkill(w, f, s, i.skill - 1, i); }
@@ -385,10 +398,10 @@ function stepGrab(w: World, f: BF) {
   f.vx = f.vz = 0; const sn = Math.sin(f.yaw), cs = Math.cos(f.yaw);
   if (gr.run && f.t > 8 && f.t < gr.rel) { const nx = f.x + sn * 1.4, nz = f.z + cs * 1.4; if (floorAt(nx, nz, f.y) < f.y - 2 || live.some((o) => o.h > f.y + 0.4 && solidHit(o, nx, nz, 0.3))) { if (f.t < gr.rel - 1) f.t = gr.rel - 1; } else { f.vx = sn * gr.run; f.vz = cs * gr.run; } }
   if (!v || v.st !== 'held' || v.heldBy !== f.id) { if (f.t < gr.rel) f.t = gr.rel + 1; } else if (f.t < gr.rel) {
-    const p = gr.path; let i = 0; while (i < p.length - 2 && p[i + 1][0] <= f.t) i++; const a = p[i], b = p[i + 1], u = clamp((f.t - a[0]) / (b[0] - a[0]), 0, 1), fw = a[1] + (b[1] - a[1]) * u, up = a[2] + (b[2] - a[2]) * u;
-    v.x = f.x + sn * fw + f.vx * DT; v.z = f.z + cs * fw + f.vz * DT; v.y = f.y + up; v.vx = v.vy = v.vz = 0; v.yaw = f.yaw + Math.PI; v.t = f.t; collide(v, R * 0.6);
+    const p = gr.path; let i = 0; while (i < p.length - 2 && p[i + 1][0] <= f.t) i++; const a = p[i], b = p[i + 1], u = clamp((f.t - a[0]) / (b[0] - a[0]), 0, 1), fw = a[1] + (b[1] - a[1]) * u + (gr.fatal ? (f.gap - p[0][1]) * clamp(1 - f.t / 9, 0, 1) : 0), up = a[2] + (b[2] - a[2]) * u;
+    v.x = f.x + sn * fw + f.vx * DT; v.z = f.z + cs * fw + f.vz * DT; v.y = f.y + up; v.vx = v.vy = v.vz = 0; v.yaw = f.yaw + Math.PI; v.t = f.t; if (up > -0.5) collide(v, R * 0.6); if (s.id === 'fin7' && f.t === 34) { v.ice = gr.rel + 20; w.ev.push({ k: 'freeze', v: v.id }); }
     if (gr.tick && f.t % gr.tick[0] === 0) { v.hp = Math.max(1, v.hp - gr.tick[1]); w.ev.push({ k: 'hit', a: f.id, v: v.id, x: v.x, y: v.y + 0.6, z: v.z, dx: sn, dz: cs, up: 0, w: 0.15, dmg: gr.tick[1], combo: f.combo, src: s.id }); }
-  } else if (f.t === gr.rel) { v.heldBy = -1; set(v, 'stun', 5); v.inv = 0; const sg = gr.kb < 0 ? -1 : 1; strike(w, f, v, sn * sg, cs * sg, { dmg: gr.dmg, stun: 36, kb: Math.max(9, Math.abs(gr.kb)), up: gr.up, w: 1.3, brk: true, leech: gr.leech, ...(gr.ice ? { ice: true, stun: gr.ice } : {}), src: s.id }); w.ev.push({ k: 'release', a: f.id, v: v.id });
+  } else if (f.t === gr.rel) { if (gr.fatal) { v.hp = 1; f.meter = Math.min(100, f.meter + 20); } v.heldBy = -1; set(v, 'stun', 5); v.inv = 0; const sg = gr.kb < 0 ? -1 : 1; strike(w, f, v, sn * sg, cs * sg, { dmg: gr.dmg, stun: 36, kb: Math.max(9, Math.abs(gr.kb)), up: gr.up, w: 1.3, brk: true, leech: gr.leech, ...(gr.ice ? { ice: true, stun: gr.ice } : {}), src: s.id }); w.ev.push({ k: 'release', a: f.id, v: v.id });
     if (gr.chain) { f.hitSet.clear(); f.hitSet.set(v.id, f.t); arcTo(w, f, v, { dmg: gr.dmg, stun: 30, kb: 5, up: 4, w: 0.8, chain: gr.chain, src: s.id }, s.id); } if (gr.boom) boom(w, v.x, v.y + 0.9, v.z, gr.boom, f, { dmg: 8, stun: 30, kb: 9, up: 8, w: 1, brk: true, src: 'boom' }, false); if (gr.back) w.ev.push({ k: 'crater', x: v.x, y: v.y, z: v.z, r: 1.9, char: f.char, w: 0.9 }); }
   if (f.t >= f.dur) { f.skill = null; f.grabId = -1; set(f, 'free'); }
 }
@@ -554,6 +567,7 @@ function plan(w: World, f: BF): Inp {
   const K = kit(f), pace = [0.018, 0.045, 0.09][L];
   if (f.meter >= 100 && f.ult <= 0 && r() < 0.02) { i.skill = 5; return i; }
   if (f.ult > 0 && !f.superUsed && d < K.super.range * 0.75 && (open || f.ult < 260) && r() < 0.05) { i.skill = 5; return i; }
+  { const q = finishable(w, f, Math.atan2(dx, dz)); if (q && r() < [0.03, 0.08, 0.18][L]) { i.aim = Math.atan2(q.x - f.x, q.z - f.z); i.skill = 7; return i; } }
   if (f.leak && f.leak.cd <= 0 && a.wait <= 0 && d < f.leak.s.range * 0.9 && r() < pace * (open ? 1.6 : 0.6)) { i.skill = 6; a.wait = [90, 50, 20][L] * r(); return i; }
   if (a.wait <= 0 && r() < pace * (open ? 2.4 : 1)) { const S = skillsOf(f), c = [0, 1, 2, 3].filter((n) => f.cds[n] <= 0 && d < S[n].range * 0.92 && (d > 2.6 || S[n].range < 5 || open || r() < 0.3)); if (c.length) { i.skill = (c[Math.floor(r() * c.length)] + 1) as Inp['skill']; a.wait = [90, 50, 20][L] * r(); return i; } }
   if (d < 1.9 && Math.abs(o.y - f.y) < 1.3 && a.wait <= 0 && r() < pace * 5) { i.atk = true; if (r() < 0.25) a.wait = [80, 40, 14][L]; return i; }

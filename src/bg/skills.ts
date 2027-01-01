@@ -32,7 +32,7 @@ export interface HitDef {
 }
 export interface Shot { at: number; speed: number; r: number; life: number; yaw?: number; dmg: number; stun: number; kb: number; up: number; boom?: number; /** passes through people and hits again every n frames */ every?: number; kind: 'slag' | 'shard' | 'orb' | 'edge' | 'ice' | 'void'; /** drags everybody within this distance toward it */ draw?: number; ice?: boolean; pull?: boolean; chain?: number; leech?: number; brk?: boolean; }
 export interface Blast { at: number; fwd: number; side?: number; r: number; dmg: number; stun: number; kb: number; up: number; brk?: boolean; seek?: boolean; kind: 'fire' | 'bolt' | 'glass' | 'shadow' | 'blood' | 'ice' | 'star'; }
-export interface Grab { dur: number; rel: number; dmg: number; kb: number; up: number; back?: boolean; run?: number; /** victim path: frame, ahead, height */ path: [number, number, number][]; tick?: [number, number]; /** what the throw does on top of throwing */ ice?: number; boom?: number; chain?: number; leech?: number; }
+export interface Grab { dur: number; rel: number; dmg: number; kb: number; up: number; back?: boolean; run?: number; /** victim path: frame, ahead, height */ path: [number, number, number][]; tick?: [number, number]; /** what the throw does on top of throwing */ ice?: number; boom?: number; chain?: number; leech?: number; /** a finisher: the throw at the end always puts them down */ fatal?: boolean; }
 export interface Skill {
   id: string; name: string; dur: number; cd: number; range: number;
   hits?: HitDef[]; shots?: Shot[]; blasts?: Blast[]; grab?: Grab;
@@ -168,3 +168,18 @@ export const FORGED: Partial<Record<CharId, Set4>> = {
 };
 /** The four specials a fighter has right now. */
 export const skillsOf = (f: { char: CharId; leak: { from: CharId } | null }): Set4 => (f.char === 6 && f.leak && FORGED[f.leak.from]) || KITS[f.char].skills;
+
+/** Finishers: one scene per fighter for two people, open to anyone standing next to somebody who is nearly done. */
+export const FIN_AT = 0.25;
+const fin = (c: CharId, name: string, dur: number, rel: number, kb: number, up: number, path: Grab['path']): Skill => ({ id: `fin${c}`, name, dur, cd: 0, range: 2.6, grab: { dur, rel, dmg: 30, kb, up, path, fatal: true } });
+export const FINISH: Record<CharId, Skill> = {
+  0: fin(0, 'Lights Out', 120, 86, 6, 17, [[0, 1.1, 0], [12, 0.95, 0.05], [24, 0.95, 0.42], [46, 0.95, 0.46], [56, 1.5, -2], [76, 1.6, -2.1], [86, 1.6, 0.2]]),
+  1: fin(1, 'Last Shift', 122, 74, 7, 9, [[0, 1.1, 0], [10, 0.85, 0], [22, 0.85, 0.02], [36, 0.66, 0.5], [58, 0.66, 0.56], [66, 0.72, 1], [74, 1.1, 0]]),
+  2: fin(2, 'Open Furnace', 120, 84, 21, 7, [[0, 1.1, 0], [12, 0.95, 0], [28, 0.95, 0.5], [72, 0.95, 0.56], [84, 1.05, 0.5]]),
+  3: fin(3, 'Already Cut', 124, 92, 11, 9, [[0, 1.2, 0], [10, 1.45, 0], [92, 1.5, 0]]),
+  4: fin(4, 'The Crown Collects', 124, 90, 5, 15, [[0, 1.1, 0], [12, 0.95, 0], [28, 0.95, 0.55], [80, 1, 0.62], [90, 1.9, 0.1]]),
+  5: fin(5, 'Ground Zero', 124, 90, 8, 11, [[0, 1.1, 0], [12, 1, 0], [30, 1.5, 0.95], [82, 1.6, 1.15], [90, 1.6, 0.2]]),
+  6: fin(6, 'The Other Half', 116, 80, 15, 9, [[0, 1.3, 0], [12, 1.05, 0], [18, 0.95, 0.05], [62, 0.95, 0.42], [80, 1.35, 0.4]]),
+  7: fin(7, 'Cold Case', 124, 92, 17, 5, [[0, 1.1, 0], [12, 0.95, 0], [34, 0.95, 0.1], [56, 1.35, 0], [92, 1.7, 0]]),
+  8: fin(8, 'No Such Day', 128, 96, 13, 15, [[0, 1.4, 0], [14, 1.7, 0.3], [40, 1.9, 0.75], [56, 1.9, 0.8], [90, 1.9, 1.5], [96, 1.9, 0.8]]),
+};
