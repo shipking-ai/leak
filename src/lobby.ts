@@ -89,7 +89,7 @@ export class Lobby {
   private makeAi(meChar: CharId): LobbyActor {
     // cycle through the full roster so every fighter type shows up, and alternate the mirror palettes
     // (Blastforge molten / ice-blue, Cipher green / magenta)
-    const folk = ROSTER.filter((k) => !ownerOnly(k)), n = folk.length, order: CharId[] = folk.map((k) => ((meChar + n - 1 + k) % n) as CharId);
+    const folk: CharId[] = ROSTER.filter((k) => !ownerOnly(k)), n = folk.length, me = Math.max(0, folk.indexOf(meChar)), order: CharId[] = folk.map((_, k) => folk[(me + n - 1 + k) % n]);
     const idx = this.roster++;
     const char = order[idx % n];
     const side: 0 | 1 = char >= 2 && Math.floor(idx / n) % 2 === 1 ? 1 : 0;

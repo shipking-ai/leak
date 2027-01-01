@@ -4,10 +4,11 @@ import { cleanLook, FOUND, LOOK0 } from './game/looks';
 import { cleanSave, DRIPS_ALL, RUN_PAR } from './plaza';
 
 /** What it takes to call each one out: knockouts on the roof, and anyone who has to fall first. */
-export const EARN: Partial<Record<CharId, { kos: number; after?: CharId; level: number; line: string }>> = {
+export const EARN: Partial<Record<CharId, { kos: number; after?: CharId; level: number; line: string; /** how the game talks about them */ her?: boolean }>> = {
   4: { kos: 20, level: 1, line: 'He only answers people who have cleared the roof.' },
   5: { kos: 40, after: 4, level: 2, line: 'He comes down for whoever took the crown.' },
   10: { kos: 30, after: 4, level: 2, line: 'He only fights people who have already bled a king.' },
+  15: { kos: 50, after: 10, level: 2, line: 'She only takes meetings with people who have cost her something.', her: true },
   8: { kos: 70, after: 5, level: 2, line: 'He does not notice anybody who has not earned it.' },
 };
 /** Knockouts needed to win a boss fight. */
@@ -39,7 +40,7 @@ class Unlocks {
   ko(): CharId | null { const all = Object.keys(EARN).map(Number) as CharId[], was = all.filter((c) => this.ready(c)); this.kos++; this.save(); return all.find((c) => this.ready(c) && !was.includes(c) && !this.earned(c)) ?? null; }
   win(c: CharId) { if (EARN[c] && !this.beat.includes(c)) { this.beat.push(c); this.save(); this.changed(); } }
   /** The line under a locked name. */
-  how(c: CharId) { if (ownerOnly(c)) return 'Only the owner of LEAK can play him.'; const n = this.needs(c), e = EARN[c]!; if (n.after !== null) return `Locked. Beat ${CHAR_NAMES[n.after]} first.`; if (n.kos) return `Locked. ${e.line} ${this.kos} of ${e.kos} knockouts.`; return `Beat him ${BOSS_GOAL} times in one fight and he is yours.`; }
+  how(c: CharId) { if (ownerOnly(c)) return 'Only the owner of LEAK can play him.'; const n = this.needs(c), e = EARN[c]!; if (n.after !== null) return `Locked. Beat ${CHAR_NAMES[n.after]} first.`; if (n.kos) return `Locked. ${e.line} ${this.kos} of ${e.kos} knockouts.`; return e.her ? `Beat her ${BOSS_GOAL} times in one fight and she is yours.` : `Beat him ${BOSS_GOAL} times in one fight and he is yours.`; }
   /** Why a piece of gear cannot be worn yet, or nothing if it can. */
   hidden(row: number, i: number): string | null { const f = FOUND.find((q) => q.row === row && q.i === i); if (!f || this.pass()) return null; return (row === 2 ? square.drips.length >= DRIPS_ALL : square.run > 0 && square.run <= RUN_PAR) ? null : f.how; }
   look(c: CharId) { return this.looks[c] ?? LOOK0; }

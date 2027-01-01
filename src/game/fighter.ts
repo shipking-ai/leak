@@ -15,13 +15,13 @@ import { hangGear } from './gearParts';
 const UP = new THREE.Vector3(0, 1, 0);
 const wrap = (d: number) => { while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
 
-export const CHAR_SCALE: Record<CharId, number> = [0.98, 1.09, 1.14, 1.05, 1.13, 1.04, 1.03, 1.11, 1.2, 1.0, 1.19, 1.24, 1.13];
+export const CHAR_SCALE: Record<CharId, number> = [0.98, 1.09, 1.14, 1.05, 1.13, 1.04, 1.03, 1.11, 1.2, 1.0, 1.19, 1.24, 1.13, 1.07, 0.99, 1.08];
 /** Ground speed each locomotion clip covers at rate 1, so feet stay planted. */
 const GAIT = { walk: 0.95, jog: 2.49, run: 3.21 };
-const GLOW: Record<CharId, [number, number, number]> = [[0.75, 0.6, 0.85], [0.6, 0.75, 0.9], [0.85, 0.36, 0.1], [0.3, 0.42, 0.34], [0.7, 0.2, 0.12], [0.35, 0.6, 1.1], [0.85, 0.4, 0.5], [0.5, 0.72, 0.95], [0.8, 0.62, 0.4], [0.95, 0.42, 0.12], [0.8, 0.26, 0.16], [0.28, 0.85, 1], [0.62, 0.36, 1.1]];
+const GLOW: Record<CharId, [number, number, number]> = [[0.75, 0.6, 0.85], [0.6, 0.75, 0.9], [0.85, 0.36, 0.1], [0.3, 0.42, 0.34], [0.7, 0.2, 0.12], [0.35, 0.6, 1.1], [0.85, 0.4, 0.5], [0.5, 0.72, 0.95], [0.8, 0.62, 0.4], [0.95, 0.42, 0.12], [0.8, 0.26, 0.16], [0.28, 0.85, 1], [0.62, 0.36, 1.1], [0.5, 0.56, 0.72], [0.42, 0.4, 0.95], [0.85, 0.3, 0.4]];
 /** How strong a warm colour can be and still count as skin, bone or gold that dye and mirror colours leave alone. */
-const KEEP: Record<CharId, number> = [0.66, 0.66, 0, 0, 1.2, 1.2, 0.66, 1.2, 1.2, 0.72, 0.9, 1.2, 0.9];
-const MIRROR_HUE: Record<CharId, number> = [2.35, -0.75, -2.55, 1.9, -2.3, 2.2, 2.6, -1.4, 1.2, 2.5, 2.2, 2.6, -1.5];
+const KEEP: Record<CharId, number> = [0.66, 0.66, 0, 0, 1.2, 1.2, 0.66, 1.2, 1.2, 0.72, 0.9, 1.2, 0.9, 0.66, 0.9, 0.9];
+const MIRROR_HUE: Record<CharId, number> = [2.35, -0.75, -2.55, 1.9, -2.3, 2.2, 2.6, -1.4, 1.2, 2.5, 2.2, 2.6, -1.5, 2.4, -1.6, 1.7];
 
 /** How each fighter carries themselves, layered over every relaxed or guarding pose. */
 interface Stance { idle: string; rate: number; bounce: number; bounceHz: number; sink: number; breath: number; breathHz: number; sway: number; add: Add; }
@@ -61,6 +61,15 @@ export const STANCE: Record<CharId, Stance> = [
   // WOCKEE: weight on one hip, chin up, sword hanging. There is no rush
   { idle: 'sword_idle', rate: 0.42, bounce: 0.008, bounceHz: 0.4, sink: 0, breath: 2.6, breathHz: 0.16, sway: 3.2,
     add: { spine_01: [-5, 0, 3], spine_02: [-5, 0, 3], Head: [4, 0, -7] } },
+  // CASSIAN: upright, tired, pistol low
+  { idle: 'fight_idle', rate: 0.7, bounce: 0.01, bounceHz: 0.6, sink: 0, breath: 2.2, breathHz: 0.24, sway: 1.8,
+    add: { spine_01: [-5, 0, 0], spine_02: [-4, 0, 0], Head: [5, 0, 0], upperarm_r: [14, 0, 8], lowerarm_r: [12, 0, 0] } },
+  // SILHOUETTE: low, and so still it is easy to miss her
+  { idle: 'sword_guard', rate: 0.4, bounce: 0.004, bounceHz: 0.3, sink: 0.05, breath: 1.2, breathHz: 0.2, sway: 1,
+    add: { spine_01: [10, 0, 0], spine_02: [6, 0, 0], Head: [-12, 0, 0] } },
+  // THE WIDOW: straight back, chin up, the legs do the worrying
+  { idle: 'foldarms', rate: 0.5, bounce: 0.008, bounceHz: 0.35, sink: 0, breath: 2, breathHz: 0.18, sway: 2.4,
+    add: { spine_01: [-4, 0, 0], spine_02: [-4, 0, 0], Head: [6, 0, 4] } },
 ];
 /** Fighters whose feet never touch the floor. */
 const floats = (c: CharId) => c === 3 || c === 8;
@@ -357,7 +366,7 @@ export class Fighter {
 
 // -------------------------------------------------------------------- loading
 const BASE = import.meta.env.BASE_URL;
-export const CHAR_FILES = ['rook', 'cable', 'blastforge', 'cipher', 'bloodking', 'voltstrike', 'halfsword', 'coldforge', 'epochus', 'lavaeyes', 'skullbash', 'shipking', 'wockee'];
+export const CHAR_FILES = ['rook', 'cable', 'blastforge', 'cipher', 'bloodking', 'voltstrike', 'halfsword', 'coldforge', 'epochus', 'lavaeyes', 'skullbash', 'shipking', 'wockee', 'cassian', 'silhouette', 'widow'];
 
 export class FighterAssets {
   lib!: PoseLib;

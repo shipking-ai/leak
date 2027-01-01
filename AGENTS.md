@@ -5,7 +5,7 @@ State of the project and open work: [`docs/AI-HANDOFF.md`](docs/AI-HANDOFF.md). 
 
 ## What LEAK is
 
-LEAK is a browser 3D fighting game: thirteen fighters (`ROOK`, `CABLE`, `BLASTFORGE`, `CIPHER`, `BLOOD KING`, `VOLTSTRIKE`, `HALF SWORD`, `COLDFORGE`, `EPOCHUS`, `LAVA EYES`, `SKULL BASH`, and `SHIP KING` and `WOCKEE` for the owner only), a 3D rooftop brawl (Battlegrounds), VS AI, local 2P, free-roam plaza lobby and online 1v1. Everything is client-side TypeScript with three.js 0.170 (WebGL2), built by Vite 7, plus one Cloudflare Worker (`server/worker.ts`) with a D1 database that acts as the authoritative online referee. Hosting is Freebuff Sites. No UI framework, no test runner, no linter.
+LEAK is a browser 3D fighting game: sixteen fighters (`ROOK`, `CABLE`, `BLASTFORGE`, `CIPHER`, `BLOOD KING`, `VOLTSTRIKE`, `HALF SWORD`, `COLDFORGE`, `EPOCHUS`, `LAVA EYES`, `SKULL BASH`, `CASSIAN`, `SILHOUETTE`, `THE WIDOW`, and `SHIP KING` and `WOCKEE` for the owner only), a 3D rooftop brawl (Battlegrounds), VS AI, local 2P, free-roam plaza lobby and online 1v1. Everything is client-side TypeScript with three.js 0.170 (WebGL2), built by Vite 7, plus one Cloudflare Worker (`server/worker.ts`) with a D1 database that acts as the authoritative online referee. Hosting is Freebuff Sites. No UI framework, no test runner, no linter.
 
 ## Layout
 

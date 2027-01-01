@@ -40,6 +40,10 @@ export const DIMS: Record<CharId, CharDims> = [
   { hipY: 1.06, torso: 0.62, neck: 0.11, headOff: 0.21, headR: 0.165, upperArm: 0.5, foreArm: 0.47, thigh: 0.53, shin: 0.53, shoulderZ: 0.3, hipZ: 0.14, shoulderDrop: 0.065, bodyR: 0.18 },
   // WOCKEE: long lines
   { hipY: 1.05, torso: 0.6, neck: 0.12, headOff: 0.2, headR: 0.158, upperArm: 0.47, foreArm: 0.45, thigh: 0.53, shin: 0.53, shoulderZ: 0.26, hipZ: 0.125, shoulderDrop: 0.06, bodyR: 0.155 },
+  // CASSIAN, SILHOUETTE, THE WIDOW
+  { hipY: 1.0, torso: 0.57, neck: 0.11, headOff: 0.19, headR: 0.152, upperArm: 0.44, foreArm: 0.42, thigh: 0.5, shin: 0.5, shoulderZ: 0.245, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.15 },
+  { hipY: 0.94, torso: 0.53, neck: 0.1, headOff: 0.18, headR: 0.146, upperArm: 0.41, foreArm: 0.39, thigh: 0.47, shin: 0.47, shoulderZ: 0.22, hipZ: 0.115, shoulderDrop: 0.06, bodyR: 0.14 },
+  { hipY: 1.0, torso: 0.56, neck: 0.11, headOff: 0.19, headR: 0.15, upperArm: 0.43, foreArm: 0.41, thigh: 0.5, shin: 0.5, shoulderZ: 0.235, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.148 },
 ];
 
 // 11 pose parameters + root vertical offset. Angles are absolute, measured from straight down, positive forward.
