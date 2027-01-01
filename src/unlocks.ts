@@ -6,6 +6,7 @@ import { cleanLook, LOOK0 } from './game/looks';
 export const EARN: Partial<Record<CharId, { kos: number; after?: CharId; level: number; line: string }>> = {
   4: { kos: 20, level: 1, line: 'He only answers people who have cleared the roof.' },
   5: { kos: 40, after: 4, level: 2, line: 'He comes down for whoever took the crown.' },
+  8: { kos: 70, after: 5, level: 2, line: 'He does not notice anybody who has not earned it.' },
 };
 /** Knockouts needed to win a boss fight. */
 export const BOSS_GOAL = 3;
@@ -18,7 +19,7 @@ class Unlocks {
   pass: () => boolean = () => false;
   changed: () => void = () => {};
   constructor() {
-    const p = read('leak.progress') as { kos?: unknown; beat?: unknown } | null; if (p && typeof p.kos === 'number' && p.kos >= 0) this.kos = Math.floor(p.kos); if (p && Array.isArray(p.beat)) this.beat = p.beat.filter((c): c is number => c === 4 || c === 5);
+    const p = read('leak.progress') as { kos?: unknown; beat?: unknown } | null; if (p && typeof p.kos === 'number' && p.kos >= 0) this.kos = Math.floor(p.kos); if (p && Array.isArray(p.beat)) this.beat = p.beat.filter((c): c is number => typeof c === 'number' && c in EARN);
     const l = read('leak.looks'); if (l && typeof l === 'object') for (const [k, v] of Object.entries(l)) this.looks[k] = cleanLook(v);
   }
   earned(c: CharId) { return !EARN[c] || this.beat.includes(c); }
@@ -27,7 +28,7 @@ class Unlocks {
   needs(c: CharId): { kos: number; after: CharId | null } { const e = EARN[c]; return { kos: e ? Math.max(0, e.kos - this.kos) : 0, after: e?.after !== undefined && !this.earned(e.after) ? e.after : null }; }
   ready(c: CharId) { const n = this.needs(c); return !n.kos && n.after === null; }
   /** One more knockout. Returns whoever can be challenged because of it. */
-  ko(): CharId | null { const was = ([4, 5] as CharId[]).filter((c) => this.ready(c)); this.kos++; this.save(); return ([4, 5] as CharId[]).find((c) => this.ready(c) && !was.includes(c) && !this.earned(c)) ?? null; }
+  ko(): CharId | null { const all = Object.keys(EARN).map(Number) as CharId[], was = all.filter((c) => this.ready(c)); this.kos++; this.save(); return all.find((c) => this.ready(c) && !was.includes(c) && !this.earned(c)) ?? null; }
   win(c: CharId) { if (EARN[c] && !this.beat.includes(c)) { this.beat.push(c); this.save(); this.changed(); } }
   /** The line under a locked name. */
   how(c: CharId) { const n = this.needs(c), e = EARN[c]!; if (n.after !== null) return `Locked. Beat ${CHAR_NAMES[n.after]} first.`; if (n.kos) return `Locked. ${e.line} ${this.kos} of ${e.kos} knockouts.`; return `Beat him ${BOSS_GOAL} times in one fight and he is yours.`; }

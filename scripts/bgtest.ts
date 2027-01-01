@@ -1,16 +1,16 @@
 // Headless checks for the Battlegrounds rules. Exits non-zero on failure.
-import { alive, BF, createWorld, EVADE_CD, Ev, idle, Inp, stepWorld, World, adminAct } from '../src/bg/sim';
+import { alive, BF, createWorld, EVADE_CD, Ev, idle, Inp, stepWorld, whole, World, adminAct } from '../src/bg/sim';
 import { CRANE, LOW, PADS, SOLIDS } from '../src/bg/map';
 import { craneAt, floorAt } from '../src/bg/sim';
 import { KITS } from '../src/bg/skills';
-import type { CharId } from '../src/game/moves';
+import { CHAR_NAMES, type CharId, ROSTER } from '../src/game/moves';
 let bad = 0; const ok = (n: string, c: boolean, x: unknown = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${n}${c ? '' : ' ' + JSON.stringify(x)}`); if (!c) bad++; };
 const duel = (a: CharId, b: CharId, gap = 1.3): World => { const w = createWorld([{ char: a, name: 'a', bot: false }, { char: b, name: 'b', bot: false }], 7, { training: true }); Object.assign(w.f[0], { x: 0, z: 0, yaw: 0, inv: 0 }); Object.assign(w.f[1], { x: 0, z: gap, yaw: Math.PI, inv: 0 }); return w; };
 const run = (w: World, n: number, p: (t: number, f: BF) => Partial<Inp> = () => ({}), q: (t: number, f: BF) => Partial<Inp> = () => ({})) => { const e: Ev[] = []; for (let t = 0; t < n; t++) e.push(...stepWorld(w, [{ ...idle(0), ...p(t, w.f[0]) }, { ...idle(Math.PI), ...q(t, w.f[1]) }])); return e; };
 const hits = (e: Ev[]) => e.filter((x) => x.k === 'hit').length;
 
-for (const c of [0, 1, 2, 3, 4, 5] as CharId[]) {
-  const n = ['ROOK', 'CABLE', 'BLASTFORGE', 'CIPHER', 'BLOOD KING', 'VOLTSTRIKE'][c];
+for (const c of ROSTER) {
+  const n = CHAR_NAMES[c];
   let w = duel(c, 0), e = run(w, 150, () => ({ atk: true })); ok(`${n} string lands four hits and ends in a knockback`, hits(e) >= 4 && w.f[1].z > 4, { h: hits(e), z: w.f[1].z });
   w = duel(c, 0); let top = 0; run(w, 150, (t) => ({ atk: true, jumpHeld: true }), () => { top = Math.max(top, w.f[1].y); return {}; }); ok(`${n} held jump turns the finisher into an uppercut`, top > 1.8, top);
   for (const s of [1, 2, 3, 4] as const) { const sk = KITS[c].skills[s - 1]; if (sk.counter) continue; w = duel(c, 0, sk.range > 5 ? 3.6 : 1.4); const hp = w.f[1].hp; run(w, 220, (t) => ({ skill: t === 0 ? s : 0 })); ok(`${n} ${sk.name} connects`, w.f[1].hp < hp - 3, w.f[1].hp); ok(`${n} ${sk.name} hands control back`, w.f[0].st === 'free', w.f[0].st); ok(`${n} ${sk.name} goes on cooldown`, w.f[0].cds[s - 1] > 0); }
@@ -27,6 +27,21 @@ w = duel(4, 0, 6); run(w, 40, (t) => ({ skill: t === 0 ? 1 : 0 })); ok('BLOOD KI
   w = duel(5, 1, 3.6); e = run(w, 160, (t) => ({ skill: t === 0 ? 2 : 0 })); ok('VOLTSTRIKE Ball Lightning hits more than once, then goes out', hits(e) >= 2 && hits(e) <= 8 && w.balls.length === 0, hits(e));
   w = duel(5, 1, 4); run(w, 16, (t) => ({ skill: t === 0 ? 3 : 0 })); ok('VOLTSTRIKE Thunderstep comes out behind them', w.f[0].z > w.f[1].z + 1, w.f[0].z);
   w = duel(5, 1, 1.4); let top = 0; run(w, 130, (t) => ({ skill: t === 0 ? 4 : 0 }), () => { top = Math.max(top, w.f[1].y - w.f[0].y); return {}; }); ok('VOLTSTRIKE Lightning Rod lifts them into the bolt', top > 2.8 && w.f[1].hp < KITS[1].hp - 12, { top, hp: w.f[1].hp });
+}
+{ // Half Sword: half a blade until he takes a power, which then completes it
+  const reach = (leak: boolean) => { let far = 0; for (let z = 1.5; z < 5; z += 0.05) { w = duel(6, 1, z); w.f[1].hp = 9999; if (leak) w.f[0].leak = { s: KITS[5].skills[0], from: 5, cd: 0 }; if (hits(run(w, 14, (t) => ({ atk: t === 0 })))) far = z; } return far; };
+  const short = reach(false), long = reach(true); ok('HALF SWORD reaches further once a power completes his blade', long > short + 0.3, [short, long]);
+  const cut = (leak: boolean) => { w = duel(6, 1); if (leak) w.f[0].leak = { s: KITS[5].skills[0], from: 5, cd: 0 }; run(w, 14, (t) => ({ atk: t === 0 })); return KITS[1].hp - w.f[1].hp; }; ok('and hits harder', cut(true) > cut(false) * 1.15, [cut(false), cut(true)]);
+  w = duel(6, 4, 1.4); ok('he starts with half a sword', !whole(w.f[0])); e = run(w, 60, (t) => ({ skill: t === 0 ? 3 : 0 }), (t) => ({ skill: t === 3 ? 3 : 0 })); ok('HALF SWORD Drink It In keeps the power that hit him', e.some((x) => x.k === 'drink') && w.f[0].leak?.s.id === 'gore' && whole(w.f[0]), w.f[0].leak?.s.id);
+  w = duel(6, 7, 6); e = run(w, 60, (t) => ({ skill: t === 10 ? 3 : 0 }), (t) => ({ skill: t === 0 ? 1 : 0 })); ok('he can drink a shot out of the air', w.f[0].leak?.s.id === 'icicles', w.f[0].leak);
+  w.f[0].hp = 1; w.f[0].inv = 0; Object.assign(w.f[1], { x: 0, z: 1.3 }); Object.assign(w.f[0], { x: 0, z: 0, st: 'free', skill: null }); run(w, 80, () => ({}), () => ({ atk: true })); ok('going down breaks the blade again', w.f[0].deaths === 1 && !whole(w.f[0]), w.f[0].deaths);
+  // Coldforge: the freeze holds, one hit breaks it
+  w = duel(7, 0, 1.8); run(w, 50, (t) => ({ skill: t === 0 ? 4 : 0 })); ok('COLDFORGE Flash Freeze locks them in ice', w.f[1].ice > 40 && w.f[1].st === 'stun', [w.f[1].ice, w.f[1].st]); const z0 = w.f[1].z; run(w, 20, () => ({}), () => ({ mz: 1, dash: true })); ok('and holds them still', Math.abs(w.f[1].z - z0) < 0.05 || w.f[1].evade > 0, w.f[1].z - z0);
+  w = duel(7, 0, 1.8); run(w, 66, (t) => ({ skill: t === 0 ? 4 : 0 })); e = run(w, 60, (t) => ({ atk: t === 0 })); ok('the next hit shatters it', e.some((x) => x.k === 'thaw' && x.hit) && w.f[1].ice === 0, w.f[1].ice);
+  w = duel(7, 0); e = run(w, 110, (t) => ({ skill: t === 0 ? 3 : 0 }), (t) => ({ atk: t === 6 })); ok('COLDFORGE Ice Sculpture leaves a copy and comes back behind', e.some((x) => x.k === 'counter') && e.some((x) => x.k === 'blink') && w.f[1].hp < 90, w.f[1].hp);
+  // Epochus: gravity
+  w = duel(8, 0, 6); w.f[1].x = 2.4; const d0 = 2.4; run(w, 90, (t) => ({ skill: t === 0 ? 1 : 0, aim: 0 })); ok('EPOCHUS Event Horizon drags people in', Math.abs(w.f[1].x) < d0 - 0.5 || w.f[1].hp < 100, w.f[1].x);
+  w = duel(8, 0, 4); let top = 0; run(w, 130, (t) => ({ skill: t === 0 ? 4 : 0 }), () => { top = Math.max(top, w.f[1].y); return {}; }); ok('EPOCHUS Weighed lifts them without a hand on them', top > 3.5 && w.f[1].hp < 75, [top, w.f[1].hp]);
 }
 w = duel(0, 1); e = run(w, 60, (t) => ({ atk: t === 14 }), () => ({ block: true })); ok('guard stops a jab', e.some((x) => x.k === 'block') && w.f[1].hp === KITS[1].hp);
 w = duel(0, 1); e = run(w, 30, (t) => ({ atk: t === 0 }), (t) => ({ block: t >= 5 })); ok('late guard is a perfect block and staggers the attacker', e.some((x) => x.k === 'perfect') && w.f[0].st === 'stun', w.f[0].st);
@@ -58,14 +73,14 @@ for (const [n, q] of PADS.entries()) { w = duel(0, 1); Object.assign(w.f[0], { x
   w = duel(0, 4, 3); w.f[0].leak = { s: KITS[4].skills[0], from: 4, cd: 0 }; const hp = w.f[1].hp; run(w, 60, (t) => ({ skill: t === 0 ? 6 : 0 })); ok('the taken power works in the new hands, then cools down', w.f[1].hp < hp && w.f[0].leak!.cd > 300, [w.f[1].hp, w.f[0].leak]);
   w = duel(0, 1, 1.3); w.f[1].leak = { s: KITS[5].skills[0], from: 5, cd: 90 }; w.f[1].hp = 1; run(w, 60, () => ({ atk: true })); ok('a power that was already taken moves on', w.f[0].leak?.s.id === 'arc' && w.f[0].leak.cd === 0 && !w.f[1].leak, w.f[0].leak);
   w = duel(0, 0, 1.3); w.f[1].hp = 1; run(w, 60, () => ({ atk: true })); ok('nothing leaks from your own double', !w.f[0].leak, w.f[0].leak);
-  for (const from of [0, 1, 2, 3, 4, 5] as CharId[]) for (let n = 0; n < 4; n++) { const s = KITS[from].skills[n], me = ((from + 1) % 6) as CharId; w = duel(me, 0, s.range > 5 ? 3.6 : 1.4); w.f[0].leak = { s, from, cd: 0 }; const hp = w.f[1].hp; run(w, 220, (t) => ({ skill: t === 0 ? 6 : 0 })); ok(`${s.name} works for somebody else`, (!!s.counter || w.f[1].hp < hp) && !['skill', 'grab'].includes(w.f[0].st), [w.f[1].hp, w.f[0].st]); } }
+  for (const from of ROSTER) for (let n = 0; n < 4; n++) { const s = KITS[from].skills[n], me = ((from + 1) % ROSTER.length) as CharId; w = duel(me, 0, s.range > 5 ? 3.6 : 1.4); w.f[0].leak = { s, from, cd: 0 }; const hp = w.f[1].hp; run(w, 220, (t) => ({ skill: t === 0 ? 6 : 0 })); ok(`${s.name} works for somebody else`, (!!s.counter || w.f[1].hp < hp) && !['skill', 'grab'].includes(w.f[0].st), [w.f[1].hp, w.f[0].st]); } }
 { w = duel(0, 1, 1.3); w.f[1].hp = 1; e = run(w, 60, () => ({ atk: true })); ok('one body is one knockout', e.filter((x) => x.k === 'ko').length === 1 && w.f[0].kills === 1, w.f[0].kills); }
 // earned fighters really are stronger
 { const win = [0, 0]; for (let n = 0; n < 12; n++) { w = createWorld([{ char: (n % 2 ? 4 : 5) as CharId, name: 'boss', bot: true, level: 1 }, { char: (n % 4) as CharId, name: 'b', bot: true, level: 1 }], 50 + n * 77, { minutes: 4, goal: 3, hazards: false }); let c = 0; while (!w.over && c++ < 15000) stepWorld(w, []); win[w.winner === 0 ? 0 : 1]++; } ok(`earned fighters beat the others most of the time (${win[0]} of 12)`, win[0] >= 9, win); }
 let garden = 0;
 // a whole match between bots must finish, stay in bounds and have real fights in it
 for (const seed of [1, 2, 3]) {
-  w = createWorld([0, 1, 2, 3, 4, 1].map((c, i) => ({ char: c as CharId, name: 'B' + i, bot: true, level: 1 })), seed * 991, { minutes: 5 }); const hist: Record<string, number> = {}; let kos = 0, rings = 0, nan = false, m = 0, skills = 0, n = 0, ev = 0, low = 0, all = 0; const t0 = Date.now();
+  w = createWorld([[0, 1, 2, 3, 4, 1], [6, 7, 8, 5, 0, 6], [7, 6, 2, 8, 3, 7]][seed - 1].map((c, i) => ({ char: c as CharId, name: 'B' + i, bot: true, level: 1 })), seed * 991, { minutes: 5 }); const hist: Record<string, number> = {}; let kos = 0, rings = 0, nan = false, m = 0, skills = 0, n = 0, ev = 0, low = 0, all = 0; const t0 = Date.now();
   while (!w.over && n++ < 20000) { for (const x of stepWorld(w, [])) { if (x.k === 'ko') { kos++; if (x.ring) rings++; } if (x.k === 'cast') skills++; if (x.k === 'evade') ev++; } for (const f of w.f) { if (!Number.isFinite(f.x + f.y + f.z + f.hp)) nan = true; hist[f.st] = (hist[f.st] ?? 0) + 1; if (f.st === 'free') if (f.ground && floorAt(f.x, f.z, f.y + 0.3) < -5 && f.y > -5 && !w.props.some((p) => Math.hypot(p.x - f.x, p.z - f.z) < 1.5)) m++; low += f.z > 19 ? 1 : 0; all++; } }
   console.log(`   seed ${seed}: ${Math.round((100 * low) / all)}% of time on the garden roof, ${(n / 60).toFixed(0)}s, ${kos} KOs, ${rings} ring-outs, ${skills} specials, ${ev} evades, ${((Date.now() - t0) / n).toFixed(3)} ms/tick, ${w.f.map((f) => f.name + ':' + f.char + ' ' + f.kills + '/' + f.deaths).join(' ')}`);
   if (kos < 20) console.log(JSON.stringify(hist), w.f.map((f) => [f.x.toFixed(1), f.y.toFixed(1), f.z.toFixed(1), f.st, f.ai.tgt, f.ai.wait.toFixed(0)].join()).join(' | '));

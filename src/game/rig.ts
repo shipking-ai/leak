@@ -26,6 +26,12 @@ export const DIMS: Record<CharId, CharDims> = [
   { hipY: 0.98, torso: 0.58, neck: 0.11, headOff: 0.21, headR: 0.165, upperArm: 0.46, foreArm: 0.44, thigh: 0.49, shin: 0.49, shoulderZ: 0.29, hipZ: 0.145, shoulderDrop: 0.065, bodyR: 0.17 },
   // VOLTSTRIKE: athletic, long coat
   { hipY: 1.0, torso: 0.58, neck: 0.105, headOff: 0.2, headR: 0.156, upperArm: 0.47, foreArm: 0.45, thigh: 0.505, shin: 0.505, shoulderZ: 0.255, hipZ: 0.13, shoulderDrop: 0.06, bodyR: 0.15 },
+  // HALF SWORD: lean, one shoulder armoured
+  { hipY: 0.99, torso: 0.58, neck: 0.105, headOff: 0.2, headR: 0.156, upperArm: 0.47, foreArm: 0.45, thigh: 0.5, shin: 0.5, shoulderZ: 0.25, hipZ: 0.13, shoulderDrop: 0.06, bodyR: 0.15 },
+  // COLDFORGE: full plate
+  { hipY: 0.98, torso: 0.58, neck: 0.11, headOff: 0.21, headR: 0.165, upperArm: 0.46, foreArm: 0.44, thigh: 0.49, shin: 0.49, shoulderZ: 0.29, hipZ: 0.145, shoulderDrop: 0.065, bodyR: 0.17 },
+  // EPOCHUS: tallest of them, robes over nothing much
+  { hipY: 1.04, torso: 0.6, neck: 0.11, headOff: 0.21, headR: 0.165, upperArm: 0.48, foreArm: 0.46, thigh: 0.52, shin: 0.52, shoulderZ: 0.29, hipZ: 0.14, shoulderDrop: 0.065, bodyR: 0.17 },
 ];
 
 // 11 pose parameters + root vertical offset. Angles are absolute, measured from straight down, positive forward.

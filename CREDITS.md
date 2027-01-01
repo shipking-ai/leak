@@ -11,6 +11,9 @@ All third-party models, textures and animation clips shipped by LEAK are self-ho
 | `public/assets/chars/blastforge.glb` | Same two packs: `Male_Ranger` outfit + `Superhero_Male` head, eyes, brows and hair | Quaternius | CC0 1.0 | Same merge/crop; outfit textures recolored to blackened iron and leather with bronze-orange accents, WebP |
 | `public/assets/chars/bloodking.glb` | Body and hands: **Universal Base Characters** (Standard). Armour, helm, horns, crown and cape are original, modelled in `scripts/blender/fighters_build.py` from the project owner's own character art | Quaternius (body) | CC0 1.0 (body) | Sculpted, baked and compressed |
 | `public/assets/chars/voltstrike.glb` | Body, face and hands: **Universal Base Characters** (Standard). Armour, hair, cowl, coat and storm ring are original, modelled in `scripts/blender/fighters_build.py` from the project owner's own character | Quaternius (body) | CC0 1.0 (body) | Sculpted, baked and compressed |
+| `public/assets/chars/halfsword.glb` | Body, face and hands: **Universal Base Characters** (Standard). Hair, scarf, coat, armour, shackle and broken sword are original, modelled in `scripts/blender/fighters_build.py` from the project owner's own character | Quaternius (body) | CC0 1.0 (body) | Sculpted, baked and compressed |
+| `public/assets/chars/coldforge.glb` | Body: **Universal Base Characters** (Standard). Armour, helm, ice and cape are original, modelled in `scripts/blender/fighters_build.py` from the project owner's own character | Quaternius (body) | CC0 1.0 (body) | Sculpted, baked and compressed |
+| `public/assets/chars/epochus.glb` | Body: **Universal Base Characters** (Standard). Skull, hood, antlers, mantle and coat are original, modelled in `scripts/blender/fighters_build.py` from the project owner's own character | Quaternius (body) | CC0 1.0 (body) | Sculpted, baked and compressed |
 | `public/assets/anim/clips.glb` | **Universal Animation Library** and **Universal Animation Library 2** (Standard) | Quaternius | CC0 1.0 | 17 named clips retargeted/trimmed onto the same skeleton (`idle`, `idle_ready`, `walk`, `jog`, `run`, `dash`, `block`, `light1`, `light2`, `light3`, `heavy`, `hit`, `knockback`, `ko`, `getup`, `awaken`, `awaken_idle`) |
 
 The fighter identity gear (hard hat, goggles, storm pack, cable coil, hooded mask, scarf, horned
@@ -41,7 +44,7 @@ License files:
 ## Battlegrounds roof, stages and interface
 
 - Rooftop props, surfaces and the sky and stage panoramas: Poly Haven (polyhaven.com), CC0.
-- Fighter animation clips: Mesh2Motion asset library, CC0.
+- Fighter animation clips, including the sword and casting clips: Mesh2Motion asset library, CC0.
 - Barlow Condensed typeface by Jeremy Tribby: SIL Open Font License 1.1 (via @fontsource/barlow-condensed).
 - Soundtrack: 14 beats arranged and mixed for the game by `scripts/music/flips.py` and `make_beats.py`. They are built on loops, stems and one-shots that other producers released as CC0 on freesound.org (open `freesound.org/s/<id>`).
   - Night Shift: melody 852266, drums 852273 and 852269 (holizna). Southeast: piano, organ and bass 841787, 841786, 841785 (NotMeat2020), drums 852273 (holizna). Blown Speaker: melody 852263, drums 852273 and 852269 (holizna).

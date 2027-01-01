@@ -1,6 +1,7 @@
 // One animated body. Controllers (the duel, the menu, the lobby, Battlegrounds) pick exactly one base source per
 // frame - a loop, a one-shot, a gait, a strike or a key-pose sequence - and this class adds everything that makes
 // it feel alive: stance, breathing, weight, recoil springs, head tracking, cloth, smears and impact flash.
+import { HalfBlade } from './halfBlade';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -14,11 +15,11 @@ import { hangGear } from './gearParts';
 const UP = new THREE.Vector3(0, 1, 0);
 const wrap = (d: number) => { while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
 
-export const CHAR_SCALE: Record<CharId, number> = [0.98, 1.09, 1.14, 1.05, 1.13, 1.04];
+export const CHAR_SCALE: Record<CharId, number> = [0.98, 1.09, 1.14, 1.05, 1.13, 1.04, 1.03, 1.11, 1.2];
 /** Ground speed each locomotion clip covers at rate 1, so feet stay planted. */
 const GAIT = { walk: 0.95, jog: 2.49, run: 3.21 };
-const GLOW: Record<CharId, [number, number, number]> = [[0.75, 0.6, 0.85], [0.6, 0.75, 0.9], [0.85, 0.36, 0.1], [0.3, 0.42, 0.34], [0.7, 0.2, 0.12], [0.35, 0.6, 1.1]];
-const MIRROR_HUE: Record<CharId, number> = [2.35, -0.75, -2.55, 1.9, -2.3, 2.2];
+const GLOW: Record<CharId, [number, number, number]> = [[0.75, 0.6, 0.85], [0.6, 0.75, 0.9], [0.85, 0.36, 0.1], [0.3, 0.42, 0.34], [0.7, 0.2, 0.12], [0.35, 0.6, 1.1], [0.85, 0.4, 0.5], [0.5, 0.72, 0.95], [0.8, 0.62, 0.4]];
+const MIRROR_HUE: Record<CharId, number> = [2.35, -0.75, -2.55, 1.9, -2.3, 2.2, 2.6, -1.4, 1.2];
 
 /** How each fighter carries themselves, layered over every relaxed or guarding pose. */
 interface Stance { idle: string; rate: number; bounce: number; bounceHz: number; sink: number; breath: number; breathHz: number; sway: number; add: Add; }
@@ -37,7 +38,18 @@ export const STANCE: Record<CharId, Stance> = [
   // VOLTSTRIKE: side on, weight on the balls of his feet, the live hand held low and open
   { idle: 'fight_idle', rate: 0.95, bounce: 0.016, bounceHz: 1.7, sink: 0.06, breath: 1.8, breathHz: 0.36, sway: 1.4,
     add: { spine_01: [4, 12, 0], spine_02: [2, 8, 0], Head: [6, -18, 0], upperarm_r: [40, 0, 20], lowerarm_r: [34, 0, 0], upperarm_l: [6, 0, -6] } },
+  // HALF SWORD: blade low and forward, free hand ready to catch something
+  { idle: 'sword_idle', rate: 0.9, bounce: 0.01, bounceHz: 1.3, sink: 0.0, breath: 1.7, breathHz: 0.34, sway: 1.3,
+    add: { spine_01: [4, 0, 0], Head: [-3, 0, 0] } },
+  // COLDFORGE: does not move unless it is worth it
+  { idle: 'fight_idle', rate: 0.42, bounce: 0.004, bounceHz: 0.5, sink: 0.02, breath: 2.6, breathHz: 0.17, sway: 0.8,
+    add: { spine_01: [-5, 0, 0], spine_02: [-4, 0, 0], Head: [7, 0, 0], upperarm_l: [34, 0, -18], upperarm_r: [34, 0, 18], lowerarm_l: [26, 0, 0], lowerarm_r: [26, 0, 0] } },
+  // EPOCHUS: hangs a little off the floor, hands open at his sides, looking down at you
+  { idle: 'levitate', rate: 0.5, bounce: 0, bounceHz: 0, sink: 0, breath: 2.2, breathHz: 0.14, sway: 2.2,
+    add: { spine_01: [-5, 0, 0], spine_02: [-4, 0, 0], Head: [13, 0, 0], upperarm_l: [0, 0, -8], upperarm_r: [0, 0, 8] } },
 ];
+/** Fighters whose feet never touch the floor. */
+const floats = (c: CharId) => c === 3 || c === 8;
 
 export interface StrikeOpts { limb?: string; hop?: number; spin?: number; flip?: number; lunge?: number; add?: Add; smear?: number; }
 type Src =
@@ -76,6 +88,8 @@ export class Fighter {
   private prevM: Float32Array | null = null; private warm = false;
   private fresh = true;
   private smearT = 0; private eyeK = 0;
+  /** Half Sword only: the missing half, made of whatever power he holds */
+  readonly blade: HalfBlade | null = null;
   private shake = 0; private shakeDir = new THREE.Vector3();
   private meshes: THREE.Mesh[] = [];
   private _v = new THREE.Vector3(); private _w = new THREE.Vector3(); private _iq = new THREE.Quaternion();
@@ -99,6 +113,7 @@ export class Fighter {
       const mat = src.clone(); mat.envMapIntensity = 1; m.material = mat; this.body = m;
       this.boxOf(m, this.u); patchBody(mat, this.u, !lite); this.u.uHeadBone.value = m.skeleton.bones.findIndex((b) => /^head$/i.test(b.name));
     });
+    if (char === 6) this.blade = new HalfBlade(model); // after the body: it is not part of it
   }
   private boxOf(m: THREE.Mesh, u: BodyUniforms) { const b = m.geometry.boundingBox!; u.uBox0.value.copy(b.min); b.getSize(u.uBox1.value).max(new THREE.Vector3(1e-4, 1e-4, 1e-4)); }
 
@@ -112,7 +127,7 @@ export class Fighter {
   win: { clip: string; loop: boolean } | null = null;
   dress(look: string | null | undefined) {
     look ??= LOOK0; if (look === this.look0) return; this.look0 = look; const [o, p, h, b, w] = parseLook(look), d = OUTFITS[o], k = POWERS[p], W = WINS[w], model = this.root.children[0];
-    this.u.uDye.value.set(d.c?.[0] ?? 0, d.c?.[1] ?? 0, d.c?.[2] ?? 0, d.c ? 0.94 : 0); this.u.uLift.value = d.lift; this.u.uKeep.value = [0.66, 0.66, 0, 0, 1.2, 1.2][this.char]; this.u.uInk.value.set(k.c?.[0] ?? 0, k.c?.[1] ?? 0, k.c?.[2] ?? 0, k.c ? 1 : 0);
+    this.u.uDye.value.set(d.c?.[0] ?? 0, d.c?.[1] ?? 0, d.c?.[2] ?? 0, d.c ? 0.94 : 0); this.u.uLift.value = d.lift; this.u.uKeep.value = [0.66, 0.66, 0, 0, 1.2, 1.2, 0.66, 1.2, 1.2][this.char]; this.u.uInk.value.set(k.c?.[0] ?? 0, k.c?.[1] ?? 0, k.c?.[2] ?? 0, k.c ? 1 : 0);
     this.win = W.clip ? { clip: W.clip, loop: !!W.loop } : null;
     for (const g of this.gear) if (g) { g.removeFromParent(); g.traverse((x) => { const m = x as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); }
     this.gear = [hangGear(model, this.char, 'head', h, p), hangGear(model, this.char, 'back', b, p)];
@@ -173,7 +188,7 @@ export class Fighter {
 
   // ------------------------------------------------------------------ per frame
   tick(dt: number, frozen = false) {
-    const u = this.u;
+    const u = this.u; this.blade?.tick(dt);
     if (this.shake > 0) this.shake = Math.max(0, this.shake - (dt || 1 / 60) * 5);
     const rx = this.shake > 0.01 ? (Math.random() - 0.5) * this.shake * 0.11 : 0;
     this.root.position.set(this.pos.x + this.shakeDir.x * rx, this.pos.y, this.pos.z + this.shakeDir.z * rx);
@@ -235,12 +250,13 @@ export class Fighter {
     const lk = (1 - Math.exp(-dt * 9)); this.lookY += (ly - this.lookY) * lk; this.lookX += (lx - this.lookX) * lk;
     const hk = s.k === 'loop' || s.k === 'gait' ? 1 : 0.35;
     P.rot('spine_03', 0, this.lookY * 0.2 * hk, 0); P.rot('neck_01', this.lookX * 0.4 * hk, this.lookY * 0.3 * hk, 0); P.rot('Head', this.lookX * 0.5 * hk, this.lookY * 0.4 * hk, 0);
-    if (this.char === 3 && !this.free) P.place.y += (0.13 + 0.035 * Math.sin(t * 1.9)) * (air ? 0.4 : 1);
+    if (floats(this.char) && !this.free) P.place.y += (0.13 + 0.035 * Math.sin(t * 1.9)) * (air ? 0.4 : 1);
 
     this.eyeK += ((this.eyes && (s.k === 'loop' || s.k === 'gait') && !air ? 1 : 0) - this.eyeK) * (1 - Math.exp(-dt * 10));
     if (this.fresh) P.snap();
+    if (this.char === 6) P.hold('sword_idle', 'r');
     P.solve(dt, this.free);
-    if (!air && this.char !== 3) {
+    if (!air && !floats(this.char)) {
       const bounce = st.bounce * (0.5 - 0.5 * Math.cos(t * st.bounceHz * Math.PI * 2)) * sk;
       P.crouch(clamp(st.sink * sk + bounce + this.dip.step(0, dt), -0.03, 0.34));
     } else this.dip.step(0, dt);
@@ -292,6 +308,8 @@ export class Fighter {
     if (this.char === 1) P.add({ spine_02: [6, 0, 0], upperarm_l: [0, 0, -10], upperarm_r: [0, 0, 10] }, 1);
     if (this.char === 4) P.add({ spine_01: [-5, 0, 0], spine_02: [-3, 0, 0], Head: [5, 0, 0], upperarm_l: [0, 0, -9], upperarm_r: [0, 0, 9] }, 1);
     if (this.char === 5) P.add({ spine_01: [6, 0, 0], Head: [-6, 0, 0], upperarm_l: [14, 0, -8], upperarm_r: [14, 0, 8] }, Math.min(1.4, sp / 5));
+    if (this.char === 6) P.add({ spine_01: [5, 0, 0], Head: [-5, 0, 0], upperarm_r: [-6, 0, 10], lowerarm_r: [-8, 0, 0] }, Math.min(1.2, sp / 5));
+    if (this.char === 7) P.add({ spine_01: [-4, 0, 0], Head: [4, 0, 0], upperarm_l: [0, 0, -10], upperarm_r: [0, 0, 10] }, 1);
     if (this.char === 2) P.add({ spine_01: [5, 0, 0], upperarm_l: [0, 0, -12], upperarm_r: [0, 0, 12] }, 1);
   }
 
@@ -314,7 +332,7 @@ export class Fighter {
 
 // -------------------------------------------------------------------- loading
 const BASE = import.meta.env.BASE_URL;
-export const CHAR_FILES = ['rook', 'cable', 'blastforge', 'cipher', 'bloodking', 'voltstrike'];
+export const CHAR_FILES = ['rook', 'cable', 'blastforge', 'cipher', 'bloodking', 'voltstrike', 'halfsword', 'coldforge', 'epochus'];
 
 export class FighterAssets {
   lib!: PoseLib;

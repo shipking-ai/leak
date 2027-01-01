@@ -982,6 +982,18 @@ kbd {
 .pick-info.c5 { --accent: #f0b33c; }
 .fpanel.p1.char5 .hp-track { border-left-color: #f0b33c; }
 .fpanel.p2.char5 .hp-track { border-right-color: #ff5a48; }
+.pick-btn[data-char="6"], .pick-btn[data-ochar="6"] { --c0: #ff6f93; }
+.pick-info.c6 { --accent: #ff6f93; }
+.fpanel.p1.char6 .hp-track { border-left-color: #ff6f93; }
+.fpanel.p2.char6 .hp-track { border-right-color: #8fe0b0; }
+.pick-btn[data-char="7"], .pick-btn[data-ochar="7"] { --c0: #a9e2ff; }
+.pick-info.c7 { --accent: #a9e2ff; }
+.fpanel.p1.char7 .hp-track { border-left-color: #a9e2ff; }
+.fpanel.p2.char7 .hp-track { border-right-color: #c0a4ff; }
+.pick-btn[data-char="8"], .pick-btn[data-ochar="8"] { --c0: #ffd27a; }
+.pick-info.c8 { --accent: #ffd27a; }
+.fpanel.p1.char8 .hp-track { border-left-color: #ffd27a; }
+.fpanel.p2.char8 .hp-track { border-right-color: #8fb8ff; }
 .fpanel.p1.char4 .hp-track { border-left-color: #e0432a; }
 .fpanel.p2.char4 .hp-track { border-right-color: #6f7dff; }
 
