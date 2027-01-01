@@ -1204,7 +1204,7 @@ function withSeededRandom<T>(seed: number, fn: () => T): T {
 }
 
 // 36. The story fighters play the 1v1 rules too: whole matches, and each light and heavy lands.
-for (const c of [6, 7, 8] as CharId[]) {
+for (const c of [6, 7, 8, 9, 10] as CharId[]) {
   const origRandom = Math.random, out: unknown[] = []; let fine = true;
   for (const [n, foe] of ([0, 3, 5, c] as CharId[]).entries()) {
     let s = (9400 + c * 10 + n) >>> 0; Math.random = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };

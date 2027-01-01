@@ -74,11 +74,11 @@ const FRAG_HEAD = /* glsl */`
   vec3 hueTurn(vec3 c, float a){ vec3 k = vec3(0.57735); float s = sin(a), o = cos(a); return max(vec3(0.0), c * o + cross(k, c) * s + k * dot(k, c) * (1.0 - o)); }
   uniform vec4 uDye, uInk; uniform float uLift, uKeep;
   // Dye: keep the folds and the wear, change the colour. Skin, bone and gold are warm and only mildly saturated, so they stay.
-  vec3 dyed(vec3 c) {
-    float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); vec3 s = sqrt(c); float hi = max(s.r, max(s.g, s.b)), lo = min(s.r, min(s.g, s.b)), sat = (hi - lo) / max(hi, 1e-3);
-    float warm = smoothstep(0.0, 0.05, s.r - s.g) * smoothstep(0.02, 0.09, (s.g - s.b) / max(hi, 1e-3)) * smoothstep(0.14, 0.24, sat) * (1.0 - smoothstep(uKeep - 0.08, uKeep, sat)) * smoothstep(0.16, 0.3, hi);
-    return mix(c, uDye.rgb * mix(l * 1.9, 0.05 + pow(l, 0.6) * 1.05, uLift), uDye.w * (1.0 - warm));
+  float skin(vec3 c) {
+    vec3 s = sqrt(c); float hi = max(s.r, max(s.g, s.b)), lo = min(s.r, min(s.g, s.b)), sat = (hi - lo) / max(hi, 1e-3);
+    return smoothstep(0.0, 0.05, s.r - s.g) * smoothstep(0.02, 0.09, (s.g - s.b) / max(hi, 1e-3)) * smoothstep(0.14, 0.24, sat) * (1.0 - smoothstep(uKeep - 0.08, uKeep, sat)) * smoothstep(0.16, 0.3, hi);
   }
+  vec3 dyed(vec3 c) { float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return mix(c, uDye.rgb * mix(l * 1.9, 0.05 + pow(l, 0.6) * 1.05, uLift), uDye.w * (1.0 - skin(c))); }
   vec3 inked(vec3 c) { return mix(c, uInk.rgb * max(c.r, max(c.g, c.b)) * 0.85, uInk.w); }`;
 
 /** Patch a loaded fighter material in place. */
@@ -91,7 +91,7 @@ export function patchBody(m: THREE.MeshStandardMaterial, u: BodyUniforms, smear:
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>\n${SWING}\n${smear ? SMEAR : ''}`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\n uniform float uEyes; varying float vHead, vCollar;\n${FRAG_HEAD}`)
-      .replace('#include <map_fragment>', eyes + '\n#include <map_fragment>\n if (uHue != 0.0) diffuseColor.rgb = hueTurn(diffuseColor.rgb, uHue); if (uDye.w > 0.0) diffuseColor.rgb = dyed(diffuseColor.rgb);')
+      .replace('#include <map_fragment>', eyes + '\n#include <map_fragment>\n if (uHue != 0.0) { float sk = uKeep < 1.0 ? skin(diffuseColor.rgb) : 0.0; diffuseColor.rgb = mix(hueTurn(diffuseColor.rgb, uHue), diffuseColor.rgb, sk); } if (uDye.w > 0.0) diffuseColor.rgb = dyed(diffuseColor.rgb);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= uGlow;\n if (uHue != 0.0) totalEmissiveRadiance = hueTurn(totalEmissiveRadiance, uHue);\n if (uInk.w > 0.0) totalEmissiveRadiance = inked(totalEmissiveRadiance);\n totalEmissiveRadiance *= uPower;')
       .replace('#include <opaque_fragment>', `
         float fres = pow(1.0 - saturate(dot(normalize(vViewPosition), normal)), 2.4);

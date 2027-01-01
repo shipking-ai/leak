@@ -30,8 +30,8 @@ export interface HitDef {
   leech?: number;
   w: number;
 }
-export interface Shot { at: number; speed: number; r: number; life: number; yaw?: number; dmg: number; stun: number; kb: number; up: number; boom?: number; /** passes through people and hits again every n frames */ every?: number; kind: 'slag' | 'shard' | 'orb' | 'edge' | 'ice' | 'void'; /** drags everybody within this distance toward it */ draw?: number; ice?: boolean; pull?: boolean; chain?: number; leech?: number; brk?: boolean; }
-export interface Blast { at: number; fwd: number; side?: number; r: number; dmg: number; stun: number; kb: number; up: number; brk?: boolean; seek?: boolean; kind: 'fire' | 'bolt' | 'glass' | 'shadow' | 'blood' | 'ice' | 'star'; }
+export interface Shot { at: number; speed: number; r: number; life: number; yaw?: number; dmg: number; stun: number; kb: number; up: number; boom?: number; /** passes through people and hits again every n frames */ every?: number; kind: 'slag' | 'shard' | 'orb' | 'edge' | 'ice' | 'void' | 'drake'; /** drags everybody within this distance toward it */ draw?: number; ice?: boolean; pull?: boolean; chain?: number; leech?: number; brk?: boolean; }
+export interface Blast { at: number; fwd: number; side?: number; r: number; dmg: number; stun: number; kb: number; up: number; brk?: boolean; seek?: boolean; kind: 'fire' | 'bolt' | 'glass' | 'shadow' | 'blood' | 'ice' | 'star' | 'lava' | 'drake'; }
 export interface Grab { dur: number; rel: number; dmg: number; kb: number; up: number; back?: boolean; run?: number; /** victim path: frame, ahead, height */ path: [number, number, number][]; tick?: [number, number]; /** what the throw does on top of throwing */ ice?: number; boom?: number; chain?: number; leech?: number; /** a finisher: the throw at the end always puts them down */ fatal?: boolean; }
 export interface Skill {
   id: string; name: string; dur: number; cd: number; range: number;
@@ -74,7 +74,7 @@ export const KITS: Record<CharId, Kit> = {
     super: { id: 'blackout', name: 'Blackout', dur: 130, cd: 0, range: 10, armor: [0, 110], blasts: [44, 54, 64, 74, 84].map((at, i) => ({ at, fwd: 3 + i, side: i % 2 ? 2 : -2, r: 2.5, dmg: 11, stun: 34, kb: 3, up: i === 4 ? 13 : 4, brk: true, seek: true, kind: 'bolt' as const })) } },
   2: { hp: 120, run: 4.8, sprint: 7.1, weight: 1.35, m1: [m(9, 3, 11, 5, 2.8), m(10, 3, 11, 6, 3.0), m(10, 3, 13, 6, 3.2), m(14, 4, 25, 11, 4, 1.25)],
     skills: [
-      { id: 'slag', name: 'Slag Shot', dur: 46, cd: 420, range: 15, shots: [{ at: 19, speed: 21, r: 0.55, life: 70, dmg: 12, stun: 26, kb: 10, up: 5.5, boom: 2.3, kind: 'slag' }] },
+      { id: 'slag', name: 'Slag Shot', dur: 46, cd: 0, range: 15, shots: [{ at: 19, speed: 21, r: 0.55, life: 70, dmg: 12, stun: 26, kb: 10, up: 5.5, boom: 2.3, kind: 'slag' }] },
       { id: 'fissure', name: 'Fissure', dur: 64, cd: 660, range: 9.5, blasts: [2.0, 4.2, 6.4, 8.6].map((fwd, i) => ({ at: 24 + i * 6, fwd, r: 1.6, dmg: 11, stun: 30, kb: 2, up: 11.5, brk: true, kind: 'fire' as const })) },
       { id: 'grip', name: 'Furnace Grip', dur: 42, cd: 840, range: 3.4, go: [[5, 18, 9]], hits: [h(11, 0.9, 1.05, 2, 30, 0, 0, 0.3, { to: 18, grab: true, brk: true })],
         grab: { dur: 84, rel: 54, dmg: 16, kb: 16, up: 6, tick: [10, 1], path: [[0, 0.8, 0], [14, 0.85, 0.55], [50, 0.85, 0.6], [54, 0.9, 0.6]] } },
@@ -134,6 +134,24 @@ export const KITS: Record<CharId, Kit> = {
         grab: { dur: 96, rel: 64, dmg: 20, kb: 9, up: 10, tick: [16, 2], path: [[0, 3, 0.6], [14, 2.4, 2.2], [46, 2.2, 4.4], [57, 2.2, 4.6], [64, 2.2, 0.1]] } },
     ],
     super: { id: 'collapse', name: 'Last Light', dur: 176, cd: 0, range: 12, inv: [10, 146], armor: [0, 150], hits: [h(40, 0, 11, 2.4, 22, -5, 0, 0.2, { to: 118, every: 12, radial: true, brk: true, otg: true }), h(138, 0, 11, 46, 50, 15, 16, 1.7, { to: 143, radial: true, brk: true, otg: true })] } },
+  9: { hp: 108, might: 1.05, run: 6.3, sprint: 9.3, weight: 0.94, m1: [m(6, 3, 8, 4, 3.4), m(7, 3, 9, 4.5, 3.5, 1.1), m(7, 3, 10, 5, 3.6), m(10, 4, 19, 8.5, 4.5, 1.2)],
+    skills: [
+      { id: 'glare', name: 'Hard Look', dur: 54, cd: 480, range: 9, hits: [h(16, 1, 0.75, 2.6, 24, 0.4, 0, 0.35, { to: 33, len: 8.8, every: 5 }), h(36, 1, 0.9, 5, 32, 10, 4.5, 0.9, { to: 39, len: 8.8 })] },
+      { id: 'meltline', name: 'Melt Line', dur: 56, cd: 660, range: 6, blasts: [0, -1, 1, -2, 2, -3, 3].map((i) => ({ at: 20 + Math.abs(i) * 3, fwd: 3.4 - Math.abs(i) * 0.25, side: i * 1.35, r: 1.25, dmg: 12, stun: 34, kb: 5, up: 10, brk: true, kind: 'lava' as const })) },
+      { id: 'schools', name: 'Every School', dur: 92, cd: 600, range: 4, go: [[4, 62, 3.6]], hits: [h(10, 1.1, 1.15, 2.2, 22, 0.6, 0, 0.3, { to: 55, every: 9 }), h(68, 1.3, 1.45, 9, 34, 15, 5.5, 1.15, { to: 72, brk: true })] },
+      { id: 'getaway', name: 'Getaway', dur: 58, cd: 780, range: 9, inv: [6, 30], blink: { a: 9, b: 17, how: 'through' }, hits: [h(19, -2.4, 1.3, 4, 44, 0, 0, 0.5, { to: 22, len: 3.4, brk: true })], blasts: [{ at: 34, fwd: -2.9, r: 2.5, dmg: 13, stun: 36, kb: 5, up: 11, brk: true, seek: true, kind: 'lava' }] },
+    ],
+    super: { id: 'toash', name: 'Burn It Down', dur: 146, cd: 0, range: 10, armor: [0, 132], hits: [h(40, 0, 7.5, 3.6, 30, -1.5, 0, 0.2, { to: 104, every: 12, radial: true, brk: true }), h(118, 0, 8.6, 30, 46, 17, 11, 1.6, { to: 123, radial: true, brk: true, otg: true })],
+      blasts: [52, 64, 76, 88, 100].map((at, i) => ({ at, fwd: 3 + i * 0.6, side: i % 2 ? 3 : -3, r: 2, dmg: 6, stun: 34, kb: 2, up: 3, brk: true, seek: true, kind: 'lava' as const })) } },
+  10: { hp: 160, might: 1.38, run: 5.0, sprint: 7.6, weight: 1.45, m1: [m(10, 3, 11, 6, 3.0, 1.15), m(10, 3, 12, 6, 3.1, 1.15), m(11, 3, 14, 7, 3.3, 1.1), m(15, 4, 25, 12, 4.4, 1.3)],
+    skills: [
+      { id: 'redfist', name: 'Red Dragon', dur: 60, cd: 540, range: 6.5, armor: [6, 32], go: [[20, 30, 19]], hits: [h(23, 0.9, 1.25, 17, 38, 18, 6, 1.35, { to: 31, len: 1.2, brk: true })] },
+      { id: 'greencoil', name: 'Green Dragon', dur: 70, cd: 600, range: 7.5, inv: [5, 20], go: [[6, 44, 10.5]], hits: [h(12, 0.4, 1.9, 3, 24, 1, 0, 0.4, { to: 42, every: 8, radial: true }), h(48, 0.6, 2.1, 8, 34, 3, 13, 1, { to: 52, brk: true })] },
+      { id: 'twins', name: 'Both of Them', dur: 62, cd: 720, range: 13, shots: [-1, 1].map((s, i) => ({ at: 22 + i * 5, speed: 15, yaw: s * 0.07, r: 1, life: 62, dmg: 12, stun: 30, kb: 9, up: 7, boom: 2.5, brk: true, kind: 'drake' as const })) },
+      { id: 'bash', name: 'Skull Bash', dur: 44, cd: 900, range: 4, armor: [4, 24], go: [[6, 20, 11]], hits: [h(12, 0.9, 1.15, 2, 30, 0, 0, 0.4, { to: 21, grab: true, brk: true })],
+        grab: { dur: 96, rel: 66, dmg: 19, kb: 19, up: 7, tick: [18, 3], path: [[0, 0.95, 0], [12, 0.85, 0.35], [17, 0.85, 0.35], [20, 1.05, 0.3], [32, 0.85, 0.38], [37, 1.08, 0.3], [56, 0.8, 0.45], [66, 1.15, 0.4]] } },
+    ],
+    super: { id: 'dragonbash', name: 'Dragon Bash', dur: 168, cd: 0, range: 12, armor: [0, 140], go: [[36, 74, 12]], hits: [h(38, 0.8, 2.2, 4, 26, 2, 0, 0.6, { to: 74, every: 9, brk: true }), h(84, 0.8, 2.6, 10, 50, 2, 15, 1.1, { to: 88, brk: true, otg: true }), h(122, 1.2, 6.2, 34, 48, 16, 12, 1.7, { to: 127, radial: true, brk: true, otg: true })] } },
 };
 /** Counter follow-up for Still Water. */
 export const RIPOSTE: Skill = { id: 'riposte', name: 'Still Water', dur: 46, cd: 0, range: 3, inv: [0, 16], hits: [h(13, 1.1, 1.6, 17, 40, 9, 9, 1.2, { to: 17, brk: true })] };
@@ -165,6 +183,10 @@ export const FORGED: Partial<Record<CharId, Set4>> = {
   7: forge('Frost', { ice: true, stun: 66, kb: 0, up: 0, speed: 15 }, { dur: 58, range: 8, blasts: line('ice', 3, {}) }, { dmg: 11, kb: 4, up: 0 }, { ice: 76, kb: 1 }),
   // gravity: a slow cut that pulls the room in, and stars that follow the point
   8: forge('Gravity', { speed: 5, life: 96, every: 14, draw: 4.6, dmg: 4, kb: 0.5, up: 0, stun: 24 }, { dur: 60, range: 9, blasts: [0, 1, 2].map((i) => ({ at: 24 + i * 6, fwd: 3 + i * 1.5, r: 1.9, dmg: 8, stun: 32, kb: 4, up: 8, brk: true, seek: true, kind: 'star' as const })) }, { dmg: 12 }, { boom: 2.6, up: 12 }),
+  // lava: the cut crawls and keeps burning whatever it passes through, and the thrust leaves a wall behind it
+  9: forge('Lava', { speed: 9, life: 54, every: 9, dmg: 4.5, kb: 1, up: 0, stun: 24 }, { dur: 60, range: 7, blasts: [-1, 0, 1].map((i) => ({ at: 26 + Math.abs(i) * 4, fwd: 3.4, side: i * 1.5, r: 1.5, dmg: 8, stun: 34, kb: 3, up: 11, brk: true, kind: 'lava' as const })) }, { dmg: 12, kb: 3, up: 0 }, { tick: [7, 2], boom: 2.2 }),
+  // dragon: two cuts that go off, and a thrust nobody can stand in front of
+  10: forge('Dragon', [-0.1, 0.1].map((yaw, i) => ({ at: 15 + i * 5, yaw, dmg: 8, boom: 2, kb: 9, up: 6, speed: 19 })), { armor: [4, 24], go: [[15, 24, 22]], range: 7.5 }, { dmg: 19, kb: 19, up: 6, r: 1.1 }, { dmg: 17, kb: 18, up: 9 }),
 };
 /** The four specials a fighter has right now. */
 export const skillsOf = (f: { char: CharId; leak: { from: CharId } | null }): Set4 => (f.char === 6 && f.leak && FORGED[f.leak.from]) || KITS[f.char].skills;
@@ -182,4 +204,6 @@ export const FINISH: Record<CharId, Skill> = {
   6: fin(6, 'The Other Half', 116, 80, 15, 9, [[0, 1.3, 0], [12, 1.05, 0], [18, 0.95, 0.05], [62, 0.95, 0.42], [80, 1.35, 0.4]]),
   7: fin(7, 'Cold Case', 124, 92, 17, 5, [[0, 1.1, 0], [12, 0.95, 0], [34, 0.95, 0.1], [56, 1.35, 0], [92, 1.7, 0]]),
   8: fin(8, 'No Such Day', 128, 96, 13, 15, [[0, 1.4, 0], [14, 1.7, 0.3], [40, 1.9, 0.75], [56, 1.9, 0.8], [90, 1.9, 1.5], [96, 1.9, 0.8]]),
+  9: fin(9, 'Eye Contact', 124, 90, 13, 9, [[0, 1.2, 0], [12, 1.16, 0], [30, 1.14, 0.04], [82, 1.16, 0.1], [90, 1.45, 0.2]]),
+  10: fin(10, 'Use Your Head', 128, 94, 20, 9, [[0, 1.1, 0], [12, 1, 0], [24, 1.15, 0.1], [30, 0.95, 0], [42, 1.15, 0.15], [54, 0.88, 0.45], [84, 0.84, 0.5], [94, 1.2, 0.4]]),
 };

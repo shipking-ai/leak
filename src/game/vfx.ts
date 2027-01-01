@@ -7,7 +7,7 @@ import type { Fighter } from './fighter';
 import { clamp, lerp } from './anim';
 
 const MAX = 1500, TRAILS = 14, SPIKES = 90, TPTS = 22, DEBRIS = 260, DECALS = 26;
-export const enum K { Dust, Smoke, Spark, Star, Ring, Fire, Shadow, Glint, Bolt, Wave, Blood }
+export const enum K { Dust, Smoke, Spark, Star, Ring, Fire, Shadow, Glint, Bolt, Wave, Blood, Beam }
 type V = THREE.Vector3;
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const rnd = (a = 1, b?: number) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
@@ -21,8 +21,10 @@ let INK0: typeof INK | null = null;
 /** Signature palette: [body, hot core]. Used sparingly on trails and special moves. */
 export const INK: Record<CharId, [number, number, number][]> = [
   [[0.17, 0.07, 0.36], [0.62, 0.36, 1.25]], [[0.3, 0.55, 0.85], [1.1, 1.5, 2.1]], [[1.5, 0.42, 0.06], [3.2, 1.6, 0.4]], [[0.05, 0.42, 0.3], [0.5, 1.6, 1.15]], [[0.42, 0.012, 0.008], [1.5, 0.12, 0.05]], [[0.16, 0.4, 1.15], [0.8, 1.5, 3.1]],
-  [[1.15, 0.14, 0.36], [2.9, 0.7, 1.25]], [[0.34, 0.66, 0.92], [1.3, 2.0, 2.6]], [[0.26, 0.1, 0.6], [2.7, 1.9, 0.85]],
+  [[1.15, 0.14, 0.36], [2.9, 0.7, 1.25]], [[0.34, 0.66, 0.92], [1.3, 2.0, 2.6]], [[0.26, 0.1, 0.6], [2.7, 1.9, 0.85]], [[1.45, 0.34, 0.04], [3.4, 1.25, 0.24]], [[1.5, 0.14, 0.07], [3.0, 0.55, 0.3]],
 ];
+/** SKULL BASH carries two dragons: the red one is in his palette, this is the other. */
+export const DRAKE: [number, number, number][] = [[2.1, 0.13, 0.05], [0.03, 1.3, 0.3]];
 
 const VERT = /* glsl */`
   attribute vec4 aPos; attribute vec4 aDir; attribute vec4 aCol; attribute vec4 aInfo; // aPos: xyz,size  aDir: stretch dir xyz,rotation  aInfo: kind, age, seed, length
@@ -34,6 +36,9 @@ const VERT = /* glsl */`
     if (k == 4) { // ring faces its direction
       vec3 n = normalize(aDir.xyz + vec3(1e-4)); vec3 a = normalize(cross(n, abs(n.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0))), b = cross(n, a);
       gl_Position = projectionMatrix * viewMatrix * vec4(aPos.xyz + (a * position.x + b * position.y) * s, 1.0); return; }
+    if (k == 11) { // a beam is a real line through the world, turned to face the eye, so it can run straight away from you
+      vec3 d = normalize(aDir.xyz + vec3(1e-6)), w = aPos.xyz + d * position.y * aInfo.w, q = cross(d, normalize(cameraPosition - w)); float l = length(q); w += (l > 1e-3 ? q / l : vec3(0.0, 1.0, 0.0)) * position.x * s;
+      vCol.a = aCol.a * smoothstep(0.15, 0.8, length(cameraPosition - w)); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); return; }
     vec2 p = position.xy;
     if (aInfo.w > 0.001) { vec2 d = (viewMatrix * vec4(aDir.xyz, 0.0)).xy; float l = length(d); d = l > 1e-4 ? d / l : vec2(1.0, 0.0); mv.xy += d * p.y * (s + aInfo.w * min(1.0, l)) + vec2(-d.y, d.x) * p.x * s; }
     else { float c = cos(aDir.w), n = sin(aDir.w); mv.xy += mat2(c, n, -n, c) * p * s; }
@@ -57,7 +62,7 @@ const FRAG = /* glsl */`
     else if (k == 4 || k == 9) { float e = fbm(vec2(atan(vUv.y, vUv.x) * 2.6 + sd, r * 3.0 - age)); float w = mix(0.2, 0.035, age); float d = abs(r - 0.9 + w + (e - 0.5) * 0.1);
       a = smoothstep(w, w * 0.2, d) * smoothstep(age, age + 0.3, e + 0.25) * vCol.a; if (k == 9) { a *= 0.8; c *= uLight; } else add = 0.35; }
     else if (k == 5) { vec2 q = vUv * vec2(1.25, 0.95); float f = fbm(q * 2.1 + sd - vec2(0.0, uTime * 0.9 + age * 2.2)); float d = 1.0 - length(q * vec2(1.0, q.y > 0.0 ? 0.72 : 1.1)); float t = d * 1.15 + f * 0.95 - 0.55 - age * 0.95;
-      a = smoothstep(0.0, 0.16, t) * vCol.a; c = mix(vec3(0.5, 0.03, 0.0), vec3(1.9, 0.4, 0.04), smoothstep(0.0, 0.32, t)); c = mix(c, vec3(2.9, 1.45, 0.42), smoothstep(0.32, 0.75, t)); add = 0.55; }
+      a = smoothstep(0.0, 0.16, t) * vCol.a; c = mix(vec3(0.5, 0.03, 0.0), vec3(1.9, 0.4, 0.04), smoothstep(0.0, 0.32, t)); c = mix(c, vec3(2.9, 1.45, 0.42), smoothstep(0.32, 0.75, t)); if (min(vCol.r, min(vCol.g, vCol.b)) < 0.99) c = vCol.rgb * (0.1 + 0.5 * dot(c, vec3(0.42, 0.34, 0.1))) + vec3(0.16) * smoothstep(0.6, 1.0, t); add = 0.55; }
     else if (k == 6) { // living shadow: black, ragged, violet only where it tears
       float f = fbm(vUv * 2.4 + sd - vec2(0.0, age * 1.6)); float t = 1.0 - r + (f - 0.5) * 1.1 - age * 0.95; a = smoothstep(0.0, 0.07, t) * vCol.a; float rim = smoothstep(0.2, 0.02, t); c = mix(vec3(0.006, 0.004, 0.012), vCol.rgb, rim); add = rim * 0.55; }
     else if (k == 7) { vec2 q = abs(vUv); float d = q.x * 1.9 + q.y; a = step(d, 1.0) * vCol.a; float s = smoothstep(0.2, 0.9, sin(uTime * 14.0 + sd * 3.0 + vUv.y * 2.0)); c *= 0.35 + 2.0 * s; add = 0.5; }
@@ -65,6 +70,7 @@ const FRAG = /* glsl */`
     else if (k == 10) { // thick ink-dark blood: a wet bead that pulls into threads
       float f = n(vUv * 2.6 + sd); float t = 1.0 - r + (f - 0.5) * 0.85 - age * age * 0.9; a = smoothstep(0.0, 0.05, t) * vCol.a; float lit = smoothstep(0.62, 0.95, n(vUv * 1.7 + sd + 3.0) + vUv.y * 0.35);
       c = mix(vec3(0.045, 0.001, 0.002), vCol.rgb * 0.42, smoothstep(0.4, 0.0, t)) + vec3(0.55, 0.2, 0.16) * smoothstep(0.75, 1.0, lit) * smoothstep(0.2, 0.5, t); add = 0.0; }
+    else if (k == 11) { float u = vUv.y * vInfo.w, f = fbm(vec2(vUv.x * 1.6, u * 2.2 - uTime * 26.0) + sd), x = abs(vUv.x) + (f - 0.5) * 0.5; float core = smoothstep(0.34, 0.1, x), halo = smoothstep(1.0, 0.1, x); a = clamp(core + halo * 0.6, 0.0, 1.0) * vCol.a; c = c * (0.35 + halo + core) + c * vec3(0.5, 0.9, 0.9) * core + min(1.0, max(c.r, max(c.g, c.b))) * 0.3 * core; add = 0.75; }
     if (a < 0.004) discard; gl_FragColor = vec4(c * a, a * (1.0 - add));
     #include <tonemapping_fragment>
   }`.replace('    #include <tonemapping_fragment>\n', '');
@@ -102,7 +108,7 @@ export class VFX {
   private geo = new THREE.InstancedBufferGeometry(); private mat: THREE.ShaderMaterial;
   private aPos: THREE.InstancedBufferAttribute; private aDir: THREE.InstancedBufferAttribute; private aCol: THREE.InstancedBufferAttribute; private aInfo: THREE.InstancedBufferAttribute;
   private trails: Trail[] = []; private tGeo = new THREE.BufferGeometry(); private tPos = new Float32Array(TRAILS * (TPTS - 1) * 18); private tCol = new Float32Array(TRAILS * (TPTS - 1) * 24); private tUv = new Float32Array(TRAILS * (TPTS - 1) * 12); private tMat: THREE.ShaderMaterial;
-  private spikes: { p: V; q: THREE.Quaternion; h: number; w: number; t: number; life: number; ice?: boolean }[] = []; private sMesh: THREE.InstancedMesh; private iMesh: THREE.InstancedMesh;
+  private spikes: { p: V; q: THREE.Quaternion; h: number; w: number; t: number; life: number; ice?: boolean; rock?: boolean }[] = []; private sMesh: THREE.InstancedMesh; private iMesh: THREE.InstancedMesh; private rMesh: THREE.InstancedMesh;
   private chunks: Chunk[] = []; private cMesh: THREE.InstancedMesh;
   private decals: { m: THREE.Mesh; t: number; life: number; a: THREE.BufferAttribute }[] = []; private dNext = 0; private dMat: THREE.ShaderMaterial;
   private lights: Light[] = [];
@@ -125,6 +131,18 @@ export class VFX {
     for (let i = 0; i < sp.count; i++) { const y = sp.getY(i), a = Math.atan2(sp.getZ(i), sp.getX(i)), r = Math.hypot(sp.getX(i), sp.getZ(i)) * (0.8 + 0.3 * Math.sin(a * 2 + y * 5)); sp.setXYZ(i, Math.cos(a + y * 0.7) * r + Math.sin(y * 4.2) * 0.22 * y, y, Math.sin(a + y * 0.7) * r + (Math.cos(y * 3.1) - 1) * 0.16 * y); } sg.computeVertexNormals();
     { const c = new Float32Array(sp.count * 3); for (let i = 0; i < sp.count; i++) { const y = clamp(sp.getY(i), 0, 1), k = 0.12 + 1.5 * y * y + 0.25 * Math.sin(i * 7.3); c.set([k, k * (0.5 + y * 0.5), k * (0.5 + y * 0.4)], i * 3); } sg.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
     this.sMesh = new THREE.InstancedMesh(sg, new THREE.MeshStandardMaterial({ color: 0x5c0405, roughness: 0.13, metalness: 0.25, vertexColors: true, emissive: 0x4a0402, emissiveIntensity: 0.22 }), SPIKES); this.iMesh = new THREE.InstancedMesh(sg, new THREE.MeshStandardMaterial({ color: 0xd8f0fb, roughness: 0.05, metalness: 0.15, emissive: 0x2a6c90, emissiveIntensity: 0.2, transparent: true, opacity: 0.88, flatShading: true }), SPIKES); this.iMesh.count = 0; this.iMesh.frustumCulled = false; this.iMesh.castShadow = !this.lite; this.group.add(this.iMesh); this.sMesh.count = 0; this.sMesh.frustumCulled = false; this.sMesh.castShadow = !this.lite; this.group.add(this.sMesh);
+    // a slab of floor with the melt still running in its cracks
+    const rg = new THREE.BoxGeometry(1, 1, 0.46, 3, 4, 1).translate(0, 0.5, 0).toNonIndexed(), rp = rg.getAttribute('position');
+    for (let i = 0; i < rp.count; i++) { const x = rp.getX(i), y = rp.getY(i), z = rp.getZ(i), h = Math.sin(x * 9.1 + y * 5.7 + z * 13) * 0.5 + Math.sin(x * 4.3 - y * 8.9) * 0.5; rp.setXYZ(i, x * (1 - y * 0.22) + h * 0.07, y > 0.9 ? y + h * 0.17 : y, z * (1 - y * 0.35) + h * 0.05); } rg.computeVertexNormals();
+    const rm = new THREE.MeshStandardMaterial({ color: 0x2b2420, roughness: 0.92, flatShading: true }); rm.onBeforeCompile = (q) => {
+      q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL = position;');
+      q.fragmentShader = q.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vL; float lh(vec3 p){ p = fract(p * vec3(0.1031, 0.103, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+        float ln(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(mix(lh(i), lh(i+vec3(1,0,0)), f.x), mix(lh(i+vec3(0,1,0)), lh(i+vec3(1,1,0)), f.x), f.y), mix(mix(lh(i+vec3(0,0,1)), lh(i+vec3(1,0,1)), f.x), mix(lh(i+vec3(0,1,1)), lh(i+vec3(1,1,1)), f.x), f.y), f.z); }`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float vein = smoothstep(0.075 - vL.y * 0.035, 0.0, abs(ln(vL * vec3(4.2, 3.4, 5.0) + 20.0) - 0.5)) + smoothstep(0.24, 0.0, vL.y) * ln(vL * 9.0 + 4.0);
+        totalEmissiveRadiance += mix(vec3(1.3, 0.16, 0.01), vec3(3.0, 1.1, 0.2), clamp(vein - 0.35, 0.0, 1.0)) * clamp(vein, 0.0, 1.3);`); };
+    this.rMesh = new THREE.InstancedMesh(rg, rm, 36); this.rMesh.count = 0; this.rMesh.frustumCulled = false; this.rMesh.castShadow = !this.lite; this.group.add(this.rMesh);
     // broken concrete, not cubes
     const cg = new THREE.IcosahedronGeometry(0.5, 0), cp = cg.getAttribute('position'); const seen = new Map<string, number>();
     for (let i = 0; i < cp.count; i++) { const k = `${cp.getX(i).toFixed(2)}${cp.getY(i).toFixed(2)}${cp.getZ(i).toFixed(2)}`; if (!seen.has(k)) seen.set(k, rnd(0.62, 1.15)); const s = seen.get(k)!; cp.setXYZ(i, cp.getX(i) * s, cp.getY(i) * s, cp.getZ(i) * s); } cg.computeVertexNormals();
@@ -204,6 +222,8 @@ export class VFX {
     if (char === 6) { this.sparks(p, d, Math.round(4 + w * 12), 9, [2.8, 2.3, 1.9], 0.5); for (let i = 0; i < 1 + w * 2; i++) { const a = rnd(6.28), s = v3(Math.cos(a) * 0.6, Math.sin(a) * 0.9, Math.sin(a) * 0.6).multiplyScalar(0.5 + w * 0.8); this.bolt(p.clone().sub(s), p.clone().add(s), 0.035 + w * 0.025, rnd(0.07, 0.14), c[1]); } }
     if (char === 7) { this.frost(p, d, Math.round(4 + w * 9), 3 + w * 4, 0.05 + w * 0.05); for (let i = 0; i < 1 + w * 2; i++) this.smoke(p, 0.28 + w * 0.3, [0.72, 0.86, 0.95], 0.2, 0.3); }
     if (char === 8) { for (let i = 0; i < n; i++) this.add(K.Shadow, p, { x: d.x * rnd(0.5, 3) + sgn() * 1.6, y: sgn() * 1.6, z: d.z * rnd(0.5, 3) + sgn() * 1.6 }, rnd(0.25, 0.5), 0.1, rnd(0.2, 0.26 + w * 0.36), c[0], 0.95, { drag: 4 }); this.motes(p, Math.round(3 + w * 12), 2.5 + w * 4); if (w > 0.6) this.ring(p, d, 1.2 + w * 1.5, 0.3, c[1], 0.7); }
+    if (char === 9) { this.flame(p, d, 2.4 + w * 2, 0.2 + w * 0.26, Math.round(2 + w * 4)); this.lava(p, d, Math.round(4 + w * 12), 4 + w * 4); if (w > 0.6) this.smoke(p, 0.5 + w * 0.3, [0.12, 0.1, 0.09], 0.3, 1.4); }
+    if (char === 10) { for (const k of [0, 1]) { const s = v3(sgn() * 0.3, 0.2, sgn() * 0.3).add(d).normalize(); this.flame(p, s, 2.6 + w * 3, 0.2 + w * 0.24, Math.round(1 + w * 3), DRAKE[k]); this.sparks(p, d, Math.round(3 + w * 7), 6 + w * 4, DRAKE[k], 0.9); } }
     if (char === 4) { this.gore(p, d, 3.5 + w * 4, 0.1 + w * 0.09, Math.round(6 + w * 20)); this.sparks(p, d, Math.round(2 + w * 5), 5, [2.6, 0.5, 0.16], 0.9); }
   }
   /** One small breath of a fighter's element: what comes off a blade that is only being held. */
@@ -211,10 +231,18 @@ export class VFX {
     const c = INK[char], up = { x: sgn() * 0.25, y: rnd(0.25, 0.9), z: sgn() * 0.25 };
     if (char === 2) this.add(K.Fire, p, up, rnd(0.18, 0.34), 0.07, 0.11, [1, 1, 1], 0.9, { drag: 1.5, vr: 0, rot: 0 });
     else if (char === 0 || char === 8) { this.add(K.Shadow, p, up, rnd(0.2, 0.4), 0.05, 0.12, c[0], 0.9, { drag: 2 }); if (char === 8) this.add(K.Glint, p, up, rnd(0.4, 0.8), 0.025, 0.006, c[1], 1, { drag: 1 }); }
+    else if (char === 9) { this.add(K.Fire, p, up, rnd(0.16, 0.3), 0.05, 0.09, [1, 1, 1], 0.9, { drag: 1.5, vr: 0, rot: 0 }); this.lava(p, v3(0, -1, 0), 1, 0.6); }
+    else if (char === 10) this.add(K.Fire, p, up, rnd(0.18, 0.34), 0.06, 0.11, DRAKE[Math.random() < 0.5 ? 0 : 1], 0.9, { drag: 1.5, vr: 0, rot: 0 });
     else if (char === 4) this.add(K.Blood, p, { x: 0, y: -0.2, z: 0 }, rnd(0.3, 0.6), 0.035, 0.02, [0.5, 0.01, 0.015], 1, { grav: 7, drag: 0.3 });
     else if (char === 5 || char === 1) this.bolt(p, p.clone().add(v3(sgn(), sgn(), sgn()).multiplyScalar(0.2)), 0.018, rnd(0.05, 0.1), c[1]);
     else this.add(K.Glint, p, { x: up.x, y: char === 7 ? -0.3 : up.y * 0.5, z: up.z }, rnd(0.3, 0.7), 0.03, 0.008, c[1], 1, { drag: 1 });
   }
+  /** Gobs of melted rock: bright, heavy, and they drop. */
+  lava(p: V, d: V, n: number, speed: number) { if (this.lite) n = Math.ceil(n * 0.6); for (let i = 0; i < n; i++) { const s = speed * rnd(0.3, 1); this.add(K.Spark, p, { x: (d.x + sgn() * 0.5) * s, y: (d.y + sgn() * 0.4 + 0.25) * s, z: (d.z + sgn() * 0.5) * s }, rnd(0.35, 0.8), rnd(0.03, 0.075), 0.02, INK[9][1], 1, { grav: 15, drag: 0.7, len: 0.05 }); } }
+  /** A straight solid beam from a to b. */
+  beam(a: V, b: V, w: number, life: number, c: readonly number[]) { const m = a.clone().lerp(b, 0.5), d = b.clone().sub(a), l = d.length(); d.normalize(); this.add(K.Beam, m, v3(), life, w, w * 0.7, c, 1, { vx: d.x * 1e-3, vy: d.y * 1e-3, vz: d.z * 1e-3, len: l / 2, drag: 0, vr: 0 }); }
+  /** A body of fire along a curve: fat at the front, thin at the tail. at(0) is the head. */
+  serpent(at: (u: number) => V, n: number, w: number, c: readonly number[], life = 0.085) { if (this.lite) n = Math.ceil(n * 0.6); const dim = [c[0] * 0.24, c[1] * 0.24, c[2] * 0.24]; let a = at(0); for (let i = 1; i <= n; i++) { const u = i / n, b = at(u), over = b.clone().addScaledVector(b.clone().sub(a), 0.25); this.beam(a, over, w * (1 - u * 0.82), life, dim); if (i % 3 === 1 && Math.random() < 0.3) this.flame(a, v3(0, 1, 0), 0.8, w * 1.3 * (1 - u * 0.6), 1, c); a = b; } }
   /** Heavy droplets thrown along d; they fall. */
   gore(p: V, d: V, speed: number, size: number, n = 1) { if (this.lite) n = Math.ceil(n * 0.6); for (let i = 0; i < n; i++) { const s = speed * rnd(0.3, 1.1); this.add(K.Blood, p, { x: (d.x + sgn() * 0.45) * s, y: (d.y + sgn() * 0.4 + 0.2) * s, z: (d.z + sgn() * 0.45) * s }, rnd(0.3, 0.65), size * rnd(0.2, 0.55), size * rnd(0.25, 0.7), INK[4][0], 1, { grav: 13, drag: 1.2, len: 0.03 }); } }
   /** Splinters of ice: cold glints that fall and chunks that stay a moment. */
@@ -232,12 +260,14 @@ export class VFX {
     if (this.spikes.length >= SPIKES) this.spikes.shift(); const up = v3(lean.x, 1, lean.z).normalize();
     this.spikes.push({ p: p.clone(), q: new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), up).multiply(new THREE.Quaternion().setFromAxisAngle(v3(0, 1, 0), rnd(6.28))), h: h * rnd(0.85, 1.12), w: h * rnd(0.085, 0.13), t: -delay, life });
   }
+  /** A slab of half-melted floor shoved up out of the ground. */
+  slab(at: V, h: number, life = 1.4, delay = 0) { if (this.spikes.length >= SPIKES) this.spikes.shift(); const p = v3(at.x, Math.max(this.floorAt(at.x, at.z), at.y - 3) - 0.06, at.z); this.spikes.push({ p, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(sgn() * 0.16, rnd(6.28), sgn() * 0.16)), h: h * rnd(0.85, 1.1), w: h * rnd(0.62, 0.8), t: -delay, life, rock: true }); }
   /** A thicket of lances around a point. */
   thicket(at: V, r: number, h: number, n: number, life = 0.8, spread = 0) { const p = v3(at.x, Math.max(this.floorAt(at.x, at.z), at.y - 3), at.z); this.spike(p, h * 1.15, v3(sgn() * 0.12, 0, sgn() * 0.12), life); for (let i = 1; i < n; i++) { const a = (i / (n - 1)) * 6.283 + rnd(0.5), q = r * rnd(0.55, 1); this.spike(v3(p.x + Math.cos(a) * q, p.y, p.z + Math.sin(a) * q), h * rnd(0.45, 0.85), v3(Math.cos(a) * 0.45, 0, Math.sin(a) * 0.45), life * rnd(0.8, 1.1), (q / Math.max(r, 0.1)) * spread); } }
   guard(p: V, d: V, w: number) { this.sparks(p, d.clone().negate(), Math.round(8 + w * 10), 7, [2.6, 2.1, 1.2], 0.8); this.ring(p, d, 0.75 + w * 0.5, 0.2, [1.2, 1.15, 1.05], 0.5); this.light(p, [1, 0.9, 0.7], 0.5, 0.1); this.shake = Math.min(1, this.shake + 0.1 + w * 0.12); }
   parry(p: V, d: V) { this.add(K.Star, p, v3(), 0.22, 0.4, 1.6, [2.6, 2.6, 2.5], 1, { vr: 0 }); this.ring(p, d, 2.2, 0.36, [2, 1.95, 1.8], 0.9); this.ring(p, d, 1.2, 0.24, [2, 1.95, 1.8], 0.9); this.sparks(p, d.clone().negate(), 26, 11, [2.8, 2.6, 2.1], 0.9); this.light(p, [1, 0.97, 0.9], 1.9, 0.24, 10); this.shake = Math.min(1.3, this.shake + 0.5); this.punch = 0.9; }
   step(p: V, w: number) { this.puff(p, Math.round(1 + w * 2), 0.2 + w * 0.2, 0.7 + w, 0.25, this.dust, 0.3, 0.5); }
-  dash(p: V, d: V, char: CharId) { this.puff(p, 6, 0.42, 1.5, 0.3, this.dust, 0.5); const q = p.clone(); q.y += 0.9; this.ring(q, d, 1.1, 0.22, [0.9, 0.88, 0.84], 0.32); if (char === 0) this.sign(q, d.clone().negate(), 0, 0.7); if (char === 3) this.sign(q, d.clone().negate(), 3, 0.5); if (char === 4) this.gore(q, d.clone().negate(), 4, 0.16, 8); if (char === 7) this.frost(q, d.clone().negate(), 8, 3.5, 0.06); if (char === 8) { this.sign(q, d.clone().negate(), 8, 0.5); this.infall(q, 1.4, 6); } if (char === 6) this.bolt(q, q.clone().addScaledVector(d, 2), 0.05, 0.14, INK[6][1]); if (char === 5) for (let i = 0; i < 3; i++) this.fork(q.clone().add(v3(0, sgn() * 0.7, 0)), q.clone().add(v3(d.x * 2.4, sgn() * 0.8, d.z * 2.4)), 0.07, 0.16, 1); }
+  dash(p: V, d: V, char: CharId) { this.puff(p, 6, 0.42, 1.5, 0.3, this.dust, 0.5); const q = p.clone(); q.y += 0.9; this.ring(q, d, 1.1, 0.22, [0.9, 0.88, 0.84], 0.32); if (char === 0) this.sign(q, d.clone().negate(), 0, 0.7); if (char === 3) this.sign(q, d.clone().negate(), 3, 0.5); if (char === 4) this.gore(q, d.clone().negate(), 4, 0.16, 8); if (char === 7) this.frost(q, d.clone().negate(), 8, 3.5, 0.06); if (char === 9 || char === 10) this.sign(q, d.clone().negate(), char, 0.4); if (char === 8) { this.sign(q, d.clone().negate(), 8, 0.5); this.infall(q, 1.4, 6); } if (char === 6) this.bolt(q, q.clone().addScaledVector(d, 2), 0.05, 0.14, INK[6][1]); if (char === 5) for (let i = 0; i < 3; i++) this.fork(q.clone().add(v3(0, sgn() * 0.7, 0)), q.clone().add(v3(d.x * 2.4, sgn() * 0.8, d.z * 2.4)), 0.07, 0.16, 1); }
   land(p: V, w: number) { this.puff(p, Math.round(3 + w * 6), 0.35 + w * 0.35, 1.6 + w * 2.6, 0.3); if (w > 0.5) { this.wave(p, 1.4 + w * 1.6, 0.35); this.shake = Math.min(1.2, this.shake + w * 0.3); } }
   slam(at: V, r: number, char: CharId, w = 1) {
     const p = v3(at.x, Math.min(at.y, Math.max(this.floorAt(at.x, at.z), at.y - 3)), at.z);
@@ -249,6 +279,8 @@ export class VFX {
     if (char === 6) { const a0 = rnd(6.28); for (let i = 0; i < 3; i++) { const a = a0 + i * 1.05, s = v3(Math.cos(a) * r, 0.06, Math.sin(a) * r); this.bolt(q.clone().sub(s), q.clone().add(s), 0.09, 0.22, INK[6][1]); } }
     if (char === 7) { this.spires(p, r * 0.85, 0.7 + r * 0.4, Math.round(6 + r * 3), 1.1, 0.07); this.wave(p, r * 1.7, 0.5, INK[7][1], 0.7); for (let i = 0; i < 6; i++) this.smoke(v3(p.x + sgn() * r, p.y + 0.2, p.z + sgn() * r), 0.6 + r * 0.15, [0.75, 0.88, 0.96], 0.3, 0.4); }
     if (char === 8) { this.wave(p, r * 2.4, 0.6, INK[8][1], 0.8); this.ring(q, v3(0, 1, 0), r * 1.8, 0.4, INK[8][1], 0.6); this.motes(q, 26, 4 + r); this.infall(q, r * 1.6, 14); }
+    if (char === 9) { this.crack(p, r * 1.5, 11, 1); for (let i = 0; i < 10 + r * 3; i++) { const a = rnd(6.28), s = rnd(r); this.add(K.Fire, { x: p.x + Math.cos(a) * s, y: p.y + 0.1, z: p.z + Math.sin(a) * s }, { x: Math.cos(a), y: rnd(1.2, 3.4), z: Math.sin(a) }, rnd(0.4, 0.8), 0.2, rnd(0.35, 0.8), [1, 1, 1], 1, { drag: 1.4, vr: 0, rot: 0, delay: rnd(0.1) }); } this.lava(q, v3(0, 1, 0), 26, 6 + r); }
+    if (char === 10) for (let i = 0; i < 16 + r * 4; i++) { const a = (i / (16 + r * 4)) * 12.57, s = r * (0.25 + 0.75 * ((i * 0.37) % 1)); this.add(K.Fire, { x: p.x + Math.cos(a) * s, y: p.y + 0.1, z: p.z + Math.sin(a) * s }, { x: -Math.sin(a) * 3, y: rnd(2, 5), z: Math.cos(a) * 3 }, rnd(0.4, 0.85), 0.22, rnd(0.45, 0.95), DRAKE[i % 2], 1, { drag: 1.4, vr: 0, rot: 0, delay: rnd(0.12) }); }
     if (char === 4) this.thicket(p, r * 0.85, 0.7 + r * 0.42, Math.round(6 + r * 3), 0.95, 0.07);
     this.shake = Math.min(2, this.shake + 0.7 * w); this.punch = Math.min(1, this.punch + 0.4 * w);
   }
@@ -269,10 +301,12 @@ export class VFX {
     else if (f.char === 7) { this.add(K.Smoke, p, { x: sgn() * 0.25, y: rnd(-0.5, 0.15), z: sgn() * 0.25 }, rnd(0.6, 1.1), 0.1, rnd(0.3, 0.55), [0.72, 0.87, 0.96], 0.28, { drag: 0.7 }); if (Math.random() < 0.4) this.add(K.Glint, p, { x: sgn() * 0.3, y: -0.2, z: sgn() * 0.3 }, rnd(0.5, 1), 0.035, 0.01, INK[7][1], 1, { grav: 1, drag: 0.8 }); }
     else if (f.char === 8) { this.add(K.Shadow, p, { x: sgn() * 0.25, y: rnd(0.2, 0.9), z: sgn() * 0.25 }, rnd(0.5, 0.9), 0.08, rnd(0.16, 0.34), INK[8][0], 0.9, { drag: 0.6 }); this.motes(p, 1, 0.7); if (Math.random() < 0.3) this.infall(f.joint('spine_03', v3()), 1.3, 2); }
     else if (f.char === 2) this.add(K.Fire, p, { x: sgn() * 0.3, y: rnd(1, 2.2), z: sgn() * 0.3 }, rnd(0.3, 0.6), 0.1, rnd(0.16, 0.3), [1, 1, 1], 0.9, { drag: 0.5, vr: 0, rot: 0 });
+    else if (f.char === 9) { f.joint('Head', p); p.y += 0.08; this.add(K.Fire, p, { x: sgn() * 0.3, y: rnd(0.9, 2), z: sgn() * 0.3 }, rnd(0.3, 0.6), 0.08, rnd(0.14, 0.26), [1, 1, 1], 0.9, { drag: 0.5, vr: 0, rot: 0 }); this.lava(f.joint(J[Math.floor(rnd(J.length))], v3()), v3(0, 0.2, 0), 1, 1); }
+    else if (f.char === 10) { const g = Math.random() < 0.5 ? 1 : 0; f.joint(Math.random() < 0.55 ? (g ? 'hand_l' : 'hand_r') : g ? 'lowerarm_l' : 'upperarm_r', p); this.add(K.Fire, p, { x: sgn() * 0.3, y: rnd(0.9, 2.2), z: sgn() * 0.3 }, rnd(0.3, 0.6), 0.1, rnd(0.18, 0.34), DRAKE[g], 0.95, { drag: 0.5, vr: 0, rot: 0 }); }
     else if (f.char === 4) { this.add(K.Blood, p, { x: sgn() * 0.25, y: rnd(0.7, 1.6), z: sgn() * 0.25 }, rnd(0.35, 0.7), 0.05, rnd(0.07, 0.15), INK[4][0], 1, { drag: 0.5, len: 0.03 }); if (Math.random() < 0.4) this.sparks(p, v3(0, 1, 0), 1, 1.6, [2.4, 0.4, 0.12], 0.4, -2); }
     else this.add(K.Glint, p, { x: sgn() * 0.5, y: rnd(0.2, 1), z: sgn() * 0.5 }, rnd(0.6, 1.2), rnd(0.02, 0.06), 0.01, INK[3][1], 1, { drag: 0.6, vr: sgn() * 6 });
   }
-  flame(p: V, d: V, speed: number, size: number, n = 1) { for (let i = 0; i < n; i++) this.add(K.Fire, p, { x: d.x * speed + sgn() * speed * 0.14, y: d.y * speed + sgn() * speed * 0.1 + 0.4, z: d.z * speed + sgn() * speed * 0.14 }, rnd(0.3, 0.55), size * 0.3, size * rnd(0.8, 1.3), [1, 1, 1], 1, { drag: 2, vr: 0, rot: 0 }); }
+  flame(p: V, d: V, speed: number, size: number, n = 1, c: readonly number[] = [1, 1, 1]) { for (let i = 0; i < n; i++) this.add(K.Fire, p, { x: d.x * speed + sgn() * speed * 0.14, y: d.y * speed + sgn() * speed * 0.1 + 0.4, z: d.z * speed + sgn() * speed * 0.14 }, rnd(0.3, 0.55), size * 0.3, size * rnd(0.8, 1.3), c, 1, { drag: 2, vr: 0, rot: 0 }); }
   shade(p: V, d: V, speed: number, size: number, n = 1, life = 1) { for (let i = 0; i < n; i++) this.add(K.Shadow, p, { x: d.x * speed + sgn(), y: d.y * speed + sgn(), z: d.z * speed + sgn() }, rnd(0.3, 0.6) * life, size * 0.45, size * rnd(0.8, 1.3), INK[0][1], 0.95, { drag: 3 }); }
   smoke(p: V, size: number, c: readonly number[] = [0.12, 0.115, 0.11], a = 0.5, up = 1.2) { this.add(K.Smoke, p, { x: sgn() * 0.3, y: up, z: sgn() * 0.3 }, rnd(1, 1.9), size * 0.5, size * 1.6, c, a, { drag: 0.8 }); }
 
@@ -292,7 +326,7 @@ export class VFX {
       if (n >= MAX) continue; const u = p.t / p.life, e = 1 - (1 - u) ** 2.6, s = lerp(p.s0, p.s1, e), sp = Math.hypot(p.vx, p.vy, p.vz), k = p.k;
       const a = k === K.Spark || k === K.Glint ? 1 - u * u : k === K.Bolt ? (u < 0.5 || Math.random() < 0.5 ? 1 : 0.2) : 1;
       aPos.setXYZW(n, p.x, p.y, p.z, s); const il = sp > 1e-6 ? 1 / sp : 0; aDir.setXYZW(n, p.vx * il, p.vy * il, p.vz * il, p.rot);
-      aCol.setXYZW(n, p.r, p.g, p.b, p.a * a); aInfo.setXYZW(n, k, u, p.seed, k === K.Bolt ? p.len : p.len * sp); n++;
+      aCol.setXYZW(n, p.r, p.g, p.b, p.a * a); aInfo.setXYZW(n, k, u, p.seed, k === K.Bolt || k === K.Beam ? p.len : p.len * sp); n++;
     }
     this.ps.length = w; this.geo.instanceCount = n; for (const a of [aPos, aDir, aCol, aInfo]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; }
     this.drawTrails(dt); this.drawChunks(dt); this.drawSpikes(dt);
@@ -316,9 +350,9 @@ export class VFX {
   private _m = new THREE.Matrix4(); private _s = v3(); private _dq = new THREE.Quaternion();
   private drawSpikes(dt: number) {
     let w = 0;
-    let ic = 0, bl = 0; for (const s of this.spikes) { s.t += dt; if (s.t > s.life) { if (s.ice) this.frost(v3(s.p.x, s.p.y + s.h * 0.45, s.p.z), v3(0, 0.3, 0), 4, 2.4, 0.07); else this.gore(v3(s.p.x, s.p.y + s.h * 0.45, s.p.z), v3(0, 0.3, 0), 2, 0.12, 2); continue; } const i = w++; this.spikes[i] = s;
-      const u = clamp(s.t / 0.07, 0, 1), over = u < 1 ? u : 1 + 0.12 * Math.exp(-(s.t - 0.07) * 18), out = clamp((s.life - s.t) / 0.22, 0, 1), k = Math.max(0.001, over * (0.15 + 0.85 * out)); this._s.set(s.w * (0.4 + 0.6 * out), s.h * k, s.w * (0.4 + 0.6 * out)); if (s.t <= 0) this._s.setScalar(0.0001); this._m.compose(s.p, s.q, this._s); if (s.ice) this.iMesh.setMatrixAt(ic++, this._m); else this.sMesh.setMatrixAt(bl++, this._m); }
-    this.spikes.length = w; this.sMesh.count = bl; this.iMesh.count = ic; if (bl) this.sMesh.instanceMatrix.needsUpdate = true; if (ic) this.iMesh.instanceMatrix.needsUpdate = true;
+    let ic = 0, bl = 0, rk = 0; for (const s of this.spikes) { s.t += dt; if (s.t > s.life) { if (s.rock) this.rubble(v3(s.p.x, s.p.y + s.h * 0.2, s.p.z), 3, 0.12, 2.4); else if (s.ice) this.frost(v3(s.p.x, s.p.y + s.h * 0.45, s.p.z), v3(0, 0.3, 0), 4, 2.4, 0.07); else this.gore(v3(s.p.x, s.p.y + s.h * 0.45, s.p.z), v3(0, 0.3, 0), 2, 0.12, 2); continue; } const i = w++; this.spikes[i] = s;
+      const u = clamp(s.t / 0.07, 0, 1), over = u < 1 ? u : 1 + 0.12 * Math.exp(-(s.t - 0.07) * 18), out = clamp((s.life - s.t) / 0.22, 0, 1), k = Math.max(0.001, over * (0.15 + 0.85 * out)); this._s.set(s.w * (0.4 + 0.6 * out), s.h * k, s.w * (0.4 + 0.6 * out)); if (s.rock) this._s.set(s.w, s.h * k, s.w); if (s.t <= 0) this._s.setScalar(0.0001); this._m.compose(s.p, s.q, this._s); if (s.rock) { if (rk < 36) this.rMesh.setMatrixAt(rk++, this._m); } else if (s.ice) this.iMesh.setMatrixAt(ic++, this._m); else this.sMesh.setMatrixAt(bl++, this._m); }
+    this.spikes.length = w; this.sMesh.count = bl; this.iMesh.count = ic; this.rMesh.count = rk; if (rk) this.rMesh.instanceMatrix.needsUpdate = true; if (bl) this.sMesh.instanceMatrix.needsUpdate = true; if (ic) this.iMesh.instanceMatrix.needsUpdate = true;
   }
   private drawChunks(dt: number) {
     let w = 0; const col = this.cMesh.instanceColor!;

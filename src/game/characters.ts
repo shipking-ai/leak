@@ -91,10 +91,28 @@ export const STRIKES: Record<CharId, Record<MoveId, StrikeDef>> = [
     throw: { clip: 'blast', at: 0.45, limb: 'hand_l', lunge: 0.2 },
     air: { clip: 'overhead', at: 0.52, limb: 'hand_r' },
   },
+  { // LAVA EYES: no two strikes from the same school. Boxing, then a low kick, then a spinning heel.
+    light1: { clip: 'jab_l', at: 0.5, limb: 'hand_l', lunge: 0.2, add: { spine_01: [4, -12, 0] } },
+    light2: { clip: 'kick_side', at: 0.32, limb: 'foot_r', lunge: 0.2 },
+    light3: { clip: 'kick_round', at: 0.44, limb: 'foot_r', lunge: 0.28, spin: 360, hop: 0.16 },
+    heavy: { clip: 'jump_attack', at: 0.54, limb: 'hand_r', lunge: 0.4, hop: 0.5, spin: 360 },
+    launcher: { clip: 'kick_front', at: 0.42, limb: 'foot_r', lunge: 0.2, hop: 0.34, flip: -360 },
+    throw: { clip: 'dual_cross', at: 0.39, limb: 'hand_r', lunge: 0.22 },
+    air: { clip: 'kick_side', at: 0.32, limb: 'foot_r', add: { pelvis: [18, 0, 0] } },
+  },
+  { // SKULL BASH: red arm breaks the guard, green arm finds the gap, and then the head comes down.
+    light1: { clip: 'hook', at: 0.64, limb: 'hand_r', lunge: 0.18, add: { spine_01: [8, 16, 0], spine_02: [6, 12, 0] } },
+    light2: { clip: 'hook', at: 0.29, limb: 'hand_l', lunge: 0.2, add: { spine_01: [6, -16, 0], spine_02: [4, -12, 0] } },
+    light3: { clip: 'dual_cross', at: 0.65, limb: 'hand_r', lunge: 0.34, hop: 0.06, add: { spine_01: [20, 0, 0], spine_02: [16, 0, 0], Head: [22, 0, 0] } },
+    heavy: { clip: 'overhead', at: 0.56, limb: 'hand_r', lunge: 0.34, hop: 0.24, add: { spine_01: [20, 0, 0], spine_02: [14, 0, 0] } },
+    launcher: { clip: 'dual_combo', at: 1.35, limb: 'hand_l', lunge: 0.2, hop: 0.14, add: { spine_01: [-16, 0, 0], spine_02: [-12, 0, 0] } },
+    throw: { clip: 'dual_cross', at: 0.65, limb: 'hand_r', lunge: 0.26 },
+    air: { clip: 'overhead', at: 0.52, limb: 'hand_r', add: { spine_01: [22, 0, 0] } },
+  },
 ];
-export const WIN_CLIP: Record<CharId, string> = ['foldarms', 'victory2', 'victory', 'greet', 'foldarms', 'victory2', 'sword_guard', 'foldarms', 'levitate'];
-export const INTRO_CLIP: Record<CharId, string> = ['shakeoff', 'angry', 'power_up', 'power_burst', 'foldarms', 'awaken', 'sword_idle', 'foldarms', 'power_burst'];
-export const AIR_CLIP: Record<CharId, string> = ['nin_idle', 'jump_air', 'jump_air', 'levitate', 'jump_air', 'nin_idle', 'jump_air', 'jump_air', 'levitate'];
+export const WIN_CLIP: Record<CharId, string> = ['foldarms', 'victory2', 'victory', 'greet', 'foldarms', 'victory2', 'sword_guard', 'foldarms', 'levitate', 'victory2', 'victory'];
+export const INTRO_CLIP: Record<CharId, string> = ['shakeoff', 'angry', 'power_up', 'power_burst', 'foldarms', 'awaken', 'sword_idle', 'foldarms', 'power_burst', 'nin_idle', 'awaken'];
+export const AIR_CLIP: Record<CharId, string> = ['nin_idle', 'jump_air', 'jump_air', 'levitate', 'jump_air', 'nin_idle', 'jump_air', 'jump_air', 'levitate', 'nin_idle', 'jump_air'];
 const EMOTE_CLIP: Record<EmoteId, string> = { wave: 'greet', taunt: 'shakeoff', sit: 'sit', cheer: 'dance2' };
 const HIT_CLIP: Record<MoveId, string> = { light1: 'hit', light2: 'hit_head', light3: 'knockback', heavy: 'knockback', launcher: 'knockback', throw: 'knockback', air: 'hit_head' };
 /** recoil strength and how much of it whips the head */

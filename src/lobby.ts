@@ -38,6 +38,7 @@ export interface LobbyActor {
   // remote interpolation targets
   rx: number; rz: number; ryaw: number;
   /** somewhere it has been told to be, such as behind the ball */ job?: { x: number; z: number; v: number } | null;
+  /** walking round something in the way: how long it has been held up, and which side it is trying */ held?: number; turn?: number; round?: number;
   /** a move being played once, newest number wins */ act?: { n: number; clip: string; t: number } | null;
 }
 
@@ -233,7 +234,10 @@ export class Lobby {
       a.emoteCd = Math.max(0, a.emoteCd - step); if (a.act && (a.act.t -= step) <= 0) a.act = null;
       if (a.job) {
         const jx = a.job.x - a.x, jz = a.job.z - a.z, jd = Math.hypot(jx, jz), v = a.act ? 0 : Math.min(a.job.v, jd * 6), k = 1 - Math.exp(-step * 8); a.emote = null; a.mode = 'idle'; a.wait = 0.5;
-        a.vx += ((jd > 0.02 ? (jx / jd) * v : 0) - a.vx) * k; a.vz += ((jd > 0.02 ? (jz / jd) * v : 0) - a.vz) * k; [a.x, a.z] = slide(a.x + a.vx * step, a.z + a.vz * step); a.speed = Math.hypot(a.vx, a.vz); if (a.speed > 0.5) a.yawT = Math.atan2(a.vx, a.vz);
+        let ux = jd > 0.02 ? jx / jd : 0, uz = jd > 0.02 ? jz / jd : 0; if ((a.round ?? 0) > 0) { a.round! -= step; const c = Math.cos(1.75), q = Math.sin(1.75) * (a.turn ?? 1); [ux, uz] = [ux * c - uz * q, ux * q + uz * c]; }
+        a.vx += (ux * v - a.vx) * k; a.vz += (uz * v - a.vz) * k; const x0 = a.x, z0 = a.z; [a.x, a.z] = slide(a.x + a.vx * step, a.z + a.vz * step); a.speed = Math.hypot(a.vx, a.vz);
+        const won = (x0 - a.job.x) * (x0 - a.job.x) + (z0 - a.job.z) * (z0 - a.job.z) - (a.x - a.job.x) * (a.x - a.job.x) - (a.z - a.job.z) * (a.z - a.job.z); // is it actually getting any closer?
+        if (v > 1 && (a.round ?? 0) <= 0) { a.held = won < jd * v * step * 0.5 ? (a.held ?? 0) + step : Math.max(0, (a.held ?? 0) - step * 2); if (a.held > 0.35) { a.held = 0; a.turn = this.rng() < 0.5 ? 1 : -1; a.round = 0.35 + this.rng() * 0.75; } } if (a.speed > 0.5) a.yawT = Math.atan2(a.vx, a.vz);
       } else if (a.emote) {
         a.emoteT += step;
         a.vx *= Math.exp(-step * 10); a.vz *= Math.exp(-step * 10);

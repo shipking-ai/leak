@@ -1,6 +1,6 @@
 """Build LEAK's fighters in Blender from CC0 parts.
 
-    blender -b -P scripts/blender/fighters_build.py -- <ubc dir> <fabric dir> <out dir> [rook cable forge cipher king volt halfsword coldforge epochus]
+    blender -b -P scripts/blender/fighters_build.py -- <ubc dir> <fabric dir> <out dir> [rook cable forge cipher king volt halfsword coldforge epochus lavaeyes skullbash]
 
 Bodies, faces and hair: Quaternius Universal Base Characters (CC0). Fabric and leather: Poly Haven (CC0).
 Every surface is a procedural material (weave, wear on edges, dirt in recesses, cracks, scars) that Cycles bakes into
@@ -12,7 +12,7 @@ from mathutils import Vector, Matrix, noise
 from mathutils.bvhtree import BVHTree
 
 UBC, FAB, OUT, *ONLY = sys.argv[sys.argv.index('--') + 1:]
-ONLY = ONLY or ['rook', 'cable', 'forge', 'cipher', 'king', 'volt', 'halfsword', 'coldforge', 'epochus']
+ONLY = ONLY or ['rook', 'cable', 'forge', 'cipher', 'king', 'volt', 'halfsword', 'coldforge', 'epochus', 'lavaeyes', 'skullbash']
 GODOT = f'{UBC}/Base Characters/Godot - UE'
 HAIR = f'{UBC}/Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)'
 TEX = f'{UBC}/Base Characters/Textures'
@@ -40,7 +40,7 @@ def img(path, data=False, size=None, grey=False):
     return i
 
 
-def mat(name, color, kind='cloth', rough=.8, metal=0., wear=None, dirt=.75, dust=0., fab=None, bump=1., tex=None, nor=None, emit=None, cracks=None, double=False, var=.22):
+def mat(name, color, kind='cloth', rough=.8, metal=0., wear=None, dirt=.75, dust=0., fab=None, bump=1., tex=None, nor=None, emit=None, cracks=None, double=False, var=.22, relief=None, scorch=None):
     """kind: cloth leather paint metal skin rock glass glow. cracks=(scale, width, colour, strength, mask) where mask is
     None or (centre, radius): glowing fractures fading out from a point."""
     m = D.materials.new(name); m.use_nodes = True; nt = m.node_tree; N, L = nt.nodes, nt.links; b = N['Principled BSDF']; m['kind'] = kind
@@ -123,9 +123,20 @@ def mat(name, color, kind='cloth', rough=.8, metal=0., wear=None, dirt=.75, dust
         q = n('Bump'); q.inputs['Distance'].default_value = .006 if kind == 'rock' else .002; L.new(ramp(math_('DIVIDE', d0, math_('MAXIMUM', wdn, .0005)), .2, 3), q.inputs['Height'])
         if nrm: L.new(nrm, q.inputs['Normal'])
         nrm = q.outputs[0]
+    if relief:  # sculpted height from relief(): deep parts darken and blush, crests catch light, and all of it lands in the normal map
+        im, depth, low, high, *seam = relief; t = n('TexImage', image=im); L.new(uvn, t.inputs[0]); ht = t.outputs[0]
+        col = mix(math_('MULTIPLY', ramp(ht, .5, .2), .62), col, rgb(linear(low))); col = mix(math_('MULTIPLY', ramp(ht, .58, .95), .5), col, rgb(linear(high)))
+        q = n('Bump'); q.inputs['Strength'].default_value = 1; q.inputs['Distance'].default_value = depth; L.new(ht, q.inputs['Height'])
+        if nrm: L.new(nrm, q.inputs['Normal'])
+        nrm = q.outputs[0]
+        if seam: es = seam[1]; em = mix(math_('MULTIPLY', ramp(ht, .36, .2), ramp(noise(7, 3), .36, .6)), rgb((0, 0, 0)), rgb(linear(seam[0])))
+    if scorch:  # burnt from a height downwards: brown, then char, with the burn line still glowing
+        z0, z1, cc, es = scorch; sx = n('SeparateXYZ'); L.new(pos, sx.inputs[0]); zz = math_('ADD', sx.outputs[2], math_('MULTIPLY', math_('SUBTRACT', noise(11, 7), .5), (z1 - z0) * 1.5)); k = ramp(zz, z1, z0)
+        col = mix(math_('MULTIPLY', ramp(k, .02, .3), .7), col, rgb((.13, .05, .018))); col = mix(ramp(k, .3, .52), col, rgb((.012, .009, .008)))
+        line = math_('MULTIPLY', math_('MULTIPLY', ramp(k, .36, .46), ramp(k, .62, .5)), ramp(noise(17, 3), .42, .62)); em = mix(line, rgb((0, 0, 0)), rgb(linear(cc)))
     L.new(col, b.inputs['Base Color']); L.new(r, b.inputs['Roughness']); L.new(me, b.inputs['Metallic']); L.new(em, b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = es
     if nrm: L.new(nrm, b.inputs['Normal'])
-    m['es'] = es if (emit or cracks) else 0.
+    m['es'] = es if (emit or cracks or scorch or (relief and len(relief) > 4)) else 0.
     o = n('CombineColor'); o.name = 'ORM'; L.new(math_('ADD', math_('MULTIPLY', occ, .8), .2), o.inputs[0]); L.new(math_('MAXIMUM', math_('MINIMUM', r, 1.), .06), o.inputs[1]); L.new(me, o.inputs[2]); return m
 
 
@@ -169,6 +180,12 @@ class Body:
             for _ in range(build['soft']):
                 new = [v.co.lerp(sum((me.vertices[j].co for j in adj[i]), Vector()) / max(1, len(adj[i])), .5 * min(1, sum(parts[i].values()))) for i, v in enumerate(me.vertices)]
                 for v, c in zip(me.vertices, new): v.co = c
+        if build.get('mould'):  # free-form push, in world space (the import carries no transform worth keeping apart)
+            for v, n in zip(me.vertices, nrm): v.co += build['mould'](self.obj.matrix_world @ v.co, n)
+        if build.get('cut'):  # deepen the lines between muscles: what a strong blur removes, put back harder
+            far = [v.co.copy() for v in me.vertices]
+            for _ in range(14): far = [far[i].lerp(sum((far[j] for j in adj[i]), Vector()) / max(1, len(adj[i])), .6) for i in range(len(far))]
+            for i, v in enumerate(me.vertices): n = nrm[i]; d = (v.co - far[i]).dot(n); v.co += n * max(-.012, min(.014, d * build['cut'])) * min(1, sum(parts[i].values()))
         mw = self.obj.matrix_world
         self.co = [mw @ v.co for v in self.obj.data.vertices]
         names = {g.index: g.name for g in self.obj.vertex_groups}
@@ -286,9 +303,18 @@ def finish(B, ob, material, thick=.006, uv=.35, clear=.004, relax=1, trim=None):
             if d < clear and hit[3] < .06: v.co = hit[0] + hit[1] * clear
     hem(bm, 6); loops = edge_loops(bm) if trim else []; bm.to_mesh(ob.data); bm.free()
     for lp in loops:
-        if len(lp) > 8: t = tube('Piping', [c + n * thick * .6 for c, n in lp], trim[1], 6, True); weights_from(B, t); box_uv(t, .1); bind(B, t, trim[0])
+        if len(lp) > 8: t = tube('Piping', [c + n * thick * .6 for c, n in lp], trim[1], 6, True); weights_like(ob, t); box_uv(t, .1); bind(B, t, trim[0])
     if thick: apply(ob, 'SOLIDIFY', thickness=thick, offset=1, use_rim=True)
     box_uv(ob, uv); bind(B, ob, material)
+
+
+def weights_like(src, ob):
+    """Skin ob like the garment it is sewn to, so a hem never borrows weights from the other leg."""
+    from mathutils.kdtree import KDTree
+    vs = src.data.vertices; kd = KDTree(len(vs)); [kd.insert(v.co, i) for i, v in enumerate(vs)]; kd.balance(); ob.vertex_groups.clear(); gs = [ob.vertex_groups.new(name=g.name) for g in src.vertex_groups]
+    for v in ob.data.vertices:
+        for g in vs[kd.find(v.co)[1]].groups:
+            if g.weight > 0: gs[g.group].add([v.index], g.weight, 'REPLACE')
 
 
 def edge_loops(bm):
@@ -1436,10 +1462,340 @@ def bake_atlas(name, arm):
 PEAK = 8.
 
 
+# ------------------------------------------------------------------ sculpting tools
+def relief(ob, fn, level=3, size=2048, span=.006):
+    """Sculpt at high resolution without paying for it in triangles. The mesh is subdivided in secret, fn(P, N) says how
+    high every point stands (metres), and the result is baked to a height image in the mesh's own UVs for mat(relief=)."""
+    import numpy as np
+    hi = ob.copy(); hi.data = ob.data.copy(); bpy.context.collection.objects.link(hi); hi.modifiers.clear(); hi.data.materials.clear()
+    for _ in range(level): apply(hi, 'SUBSURF', levels=1, subdivision_type='SIMPLE')
+    me = hi.data; n = len(me.vertices); P = np.empty(n * 3, 'f'); N = np.empty(n * 3, 'f'); me.vertices.foreach_get('co', P); me.vertices.foreach_get('normal', N)
+    h = np.clip(np.asarray(fn(P.reshape(-1, 3), N.reshape(-1, 3))) / span * .5 + .5, 0, 1).astype('f'); c = np.repeat(h[:, None], 4, 1); c[:, 3] = 1
+    for a in [a.name for a in me.color_attributes]: me.color_attributes.remove(me.color_attributes[a])
+    me.color_attributes.new('H', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', c.ravel())
+    m = D.materials.new('H'); m.use_nodes = True; nt = m.node_tree; at = nt.nodes.new('ShaderNodeAttribute'); at.attribute_name = 'H'; e = nt.nodes.new('ShaderNodeEmission'); nt.links.new(at.outputs[0], e.inputs[0]); nt.links.new(e.outputs[0], nt.nodes['Material Output'].inputs[0])
+    im = D.images.new(ob.name + '_relief', size, size, float_buffer=True, is_data=True); t = nt.nodes.new('ShaderNodeTexImage'); t.image = im; nt.nodes.active = t; me.materials.append(m); me.uv_layers.active = me.uv_layers['UVMap']
+    for p in me.polygons: p.material_index = 0
+    sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 1; sc.render.bake.margin = 8; sc.render.bake.use_clear = True; sc.render.bake.use_selected_to_active = False
+    bpy.ops.object.select_all(action='DESELECT'); hi.select_set(True); bpy.context.view_layer.objects.active = hi; bpy.ops.object.bake(type='EMIT'); im.pack(); D.objects.remove(hi); return im
+
+
+def veins(B, paths, r=.0045, h=.0042, seed=3):
+    """Raised veins along rough paths: each is pulled onto the skin, made to wander, and allowed to fork."""
+    import random
+    from mathutils.kdtree import KDTree
+    rnd = random.Random(seed); pts = []
+    def run(p, w):
+        p = smoothpath([Vector(q) for q in p], 2); ln = 0
+        for i in range(len(p) - 1):
+            a, b = p[i], p[i + 1]; d = b - a; sd = d.cross(V3(.3, .5, .8)).normalized(); k = max(2, int(d.length / .0025))
+            for j in range(k): q = a + d * (j / k); ln += d.length / k; q = q + sd * .008 * noise.noise(V3(ln * 24, seed, w * 100)); x = B.bvh.find_nearest(q); pts.append((x[0], w * (.75 + .5 * abs(noise.noise(V3(ln * 9, 2, seed))))))
+    for p in paths:
+        run(p, r); k = rnd.randrange(1, len(p) - 1); a, b = Vector(p[k]), Vector(p[min(len(p) - 1, k + 1)]); run([a, a.lerp(b, .5) + V3(rnd.uniform(-.02, .02), rnd.uniform(-.02, .02), rnd.uniform(-.035, .035)), b + V3(rnd.uniform(-.02, .02), 0, rnd.uniform(-.04, .04))], r * .62)
+    kd = KDTree(len(pts)); [kd.insert(q, i) for i, (q, _) in enumerate(pts)]; kd.balance()
+    def at(c): q, i, d = kd.find(c); w = pts[i][1]; return h * w / r * math.exp(-(d / w) ** 2 * 1.3) if d < w * 3 else 0.
+    return at
+
+
+def along(B, a, b):
+    """Coordinates on a limb: fraction along a->b and angle round it."""
+    ax = (b - a); L = ax.length; ax.normalize(); u = ax.cross(V3(0, 0, 1)).normalized(); v = ax.cross(u)
+    def f(c): d = c - a; return d.dot(ax) / L, math.atan2(d.dot(v), d.dot(u))
+    return f
+
+
+def scales(t, a, rows, cols, h=.005):
+    """Overlapping dragon scales: each row tucks under the next, rounded tip, keel down the middle."""
+    best = 0.
+    for k in (0, 1):
+        y = t * rows + k; r = math.floor(y); fy = y - r; x = (a / (2 * math.pi) * cols + (r - k) * .5) % 1. - .5; w = .56 * math.sqrt(max(0., 1 - max(0., (fy + k * 0 - .0)) ** 2.4)) if k == 0 else .56
+        if k == 0 and abs(x) < w: best = max(best, h * (.35 + .65 * fy) * (1 - .55 * (x / .56) ** 2) + h * .3 * math.exp(-(x / .06) ** 2) * fy)
+    return best - h * .5
+
+
+def clay(name, add, cut=(), voxel=.005, smooth=4, tris=9000, fillet=0.):
+    """Model by lumps: fuse everything in add into one skin, carve out everything in cut, then settle the surface."""
+    with bpy.context.temp_override(active_object=add[0], object=add[0], selected_objects=add, selected_editable_objects=add): bpy.ops.object.join()
+    o = add[0]; o.name = name; apply(o, 'REMESH', mode='VOXEL', voxel_size=voxel)
+    if fillet:  # swell until the creases close, settle, shrink back: lumps end up growing out of each other
+        for _ in range(2): apply(o, 'DISPLACE', strength=fillet / 2, mid_level=0); apply(o, 'REMESH', mode='VOXEL', voxel_size=voxel); apply(o, 'SMOOTH', factor=.5, iterations=3)
+        for _ in range(2): apply(o, 'DISPLACE', strength=-fillet / 2, mid_level=0); apply(o, 'SMOOTH', factor=.5, iterations=2)
+        apply(o, 'REMESH', mode='VOXEL', voxel_size=voxel)
+    apply(o, 'SMOOTH', factor=.5, iterations=smooth)
+    for c in cut: apply(o, 'BOOLEAN', operation='DIFFERENCE', object=c, solver='EXACT'); D.objects.remove(c)
+    if cut: apply(o, 'REMESH', mode='VOXEL', voxel_size=voxel); apply(o, 'SMOOTH', factor=.5, iterations=max(1, smooth // 2))
+    k = sum(len(p.vertices) - 2 for p in o.data.polygons)
+    if k > tris: apply(o, 'DECIMATE', ratio=tris / k)
+    for p in o.data.polygons: p.use_smooth = True
+    return o
+
+
+def girdle(B, z, height, pad, over=(), n=72):
+    """A smooth path round the body that clears everything under it: for belts that should not look shrink-wrapped."""
+    ts = tree_of(B, over); R = []
+    for k in range(n):
+        a = 2 * math.pi * k / n; d = V3(math.cos(a), math.sin(a), 0); R.append(max((h[0] - V3(0, 0, h[0].z)).length for t in ts for q in (-.5, 0, .5) for h in [t.ray_cast(V3(0, 0, z + height * q) + d, -d)] if h[0]))
+    for _ in range(12): R = [max(R[i] * .5 + R[i - 1] * .25 + R[(i + 1) % n] * .25, R[i] - .004) for i in range(n)]
+    for _ in range(3): R = [R[i] * .5 + R[i - 1] * .25 + R[(i + 1) % n] * .25 for i in range(n)]
+    return [V3(math.cos(2 * math.pi * k / n) * (R[k] + pad), math.sin(2 * math.pi * k / n) * (R[k] + pad), z) for k in range(n)]
+
+
+def belt(B, path, height, thick, material):
+    n = len(path); V = []; prof = ((0, -.5), (1, -.44), (1.15, 0), (1, .44), (0, .5))
+    for q in path: d = V3(q.x, q.y, 0).normalized(); V += [q + d * thick * a + V3(0, 0, height * b) for a, b in prof]
+    o = mesh('Belt', V, [[k * 5 + j, ((k + 1) % n) * 5 + j, ((k + 1) % n) * 5 + (j + 1) % 5, k * 5 + (j + 1) % 5] for k in range(n) for j in range(5)]); bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free(); sharp(soft(B, o, material), 50); box_uv(o, .25); return o
+
+
+def twist(B, path, r, material, turns=26, strands=3):
+    """Rope: strands wound round a closed path."""
+    n = len(path) * 4; f = lambda u: path[int(u) % len(path)].lerp(path[(int(u) + 1) % len(path)], u % 1)
+    for s in range(strands):
+        pts = []
+        for k in range(n): c = f(k / 4); d = V3(c.x, c.y, 0).normalized(); a = 2 * math.pi * (turns * k / n + s / strands); pts.append(c + d * math.cos(a) * r * .55 + V3(0, 0, math.sin(a) * r * .55))
+        soft(B, tube('Strand', pts, r * .62, 6, True), material)
+
+
+def own_uv(ob):
+    """An unwrap with no overlaps, which relief() needs."""
+    if 'UVMap' not in ob.data.uv_layers: ob.data.uv_layers.new(name='UVMap')
+    ob.data.uv_layers.active = ob.data.uv_layers['UVMap']; bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=.004); bpy.ops.object.mode_set(mode='OBJECT'); return ob
+
+
+def lock(name, pts, nrm, w, h):
+    """One lock of hair: a tapered leaf section swept along pts, lying flat against nrm."""
+    V = []; F = []; n = len(pts)
+    for i, c in enumerate(pts):
+        u = i / (n - 1); t = (pts[min(n - 1, i + 1)] - pts[max(0, i - 1)]).normalized(); z = (nrm[i] - t * nrm[i].dot(t)).normalized(); x = t.cross(z); k = (min(1, .45 + u * 3) * (1 - u) ** .55 + .02)
+        V += [c - x * w * k, c - x * w * .45 * k + z * h * k, c + z * h * 1.25 * k, c + x * w * .45 * k + z * h * k, c + x * w * k, c - z * h * .5 * k]
+    for i in range(n - 1): F += [[i * 6 + j, i * 6 + (j + 1) % 6, i * 6 + 6 + (j + 1) % 6, i * 6 + 6 + j] for j in range(6)]
+    o = mesh(name, V, F + [[5, 4, 3, 2, 1, 0], [(n - 1) * 6 + j for j in range(6)]]); bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free(); return o
+
+
+def hairdo(B, c0, pick, n, flow, length, width, mats, seed=1, lift=.012, steps=9, wild=.25):
+    """Grow layered locks from the scalp. pick(dir) says where hair grows, flow(root, u) which way it is combed."""
+    import random
+    r = random.Random(seed)
+    for k in range(n):
+        z = 1 - 2 * (k + .5) / n; a = 2.39996 * k; d = V3(math.cos(a) * math.sqrt(1 - z * z), math.sin(a) * math.sqrt(1 - z * z), z)
+        if not pick(d): continue
+        q = B.bvh.ray_cast(c0 + d * .4, -d)
+        if not q[0]: continue
+        p = q[0] - d * .004; L = length(d) * r.uniform(.75, 1.2); dr = (d * .5 + flow(p, 0)).normalized(); pts = []; ns = []; ly = lift * r.uniform(.25, 1); ph = r.uniform(0, 6)
+        for i in range(steps):
+            u = i / (steps - 1); pts.append(p.copy()); x = B.bvh.find_nearest(p); ns.append((x[1] * .7 + (p - c0).normalized() * .5).normalized()); g = flow(p, u) + V3(math.sin(ph + u * 5), math.cos(ph * 1.7 + u * 4), math.sin(ph * 2.3 + u * 3)) * wild * u
+            dr = (dr + g.normalized() * .9).normalized(); p = p + dr * L / (steps - 1); x = B.bvh.find_nearest(p); gap = (p - x[0]).dot(x[1]); need = ly * min(1, u * 3) + .002
+            if gap < need: p = p + x[1] * (need - gap)
+        rigid(B, lock('Lock', pts, ns, width * r.uniform(.75, 1.25), width * .34), 'Head', mats[1] if len(mats) > 1 and r.random() < mats[2] else mats[0])
+
+
+def chain(B, pts, size, material, over=(), lift=.004, bone=None, hang=False):
+    """Linked chain lying on the body along pts."""
+    p = smoothpath([Vector(q) for q in pts], 3); t = tree_of(B, over); q = []; acc = 0.; step = size * 1.45
+    for a, b in zip(p, p[1:]):
+        d = (b - a).length
+        while acc <= d: q.append(a.lerp(b, acc / d)); acc += step
+        acc -= d
+    P = []; N = []
+    for c in q:  # the outermost layer under each point wins
+        x = max((h for h in (k.find_nearest(c, .12) for k in t) if h[0]), key=lambda h: (h[0] - B.bvh.find_nearest(h[0])[0]).length, default=None); P.append(x[0] + x[1] * lift if x else c); N.append(x[1] if x else V3(0, -1, 0))
+    if hang:  # a necklace spans hollows instead of sinking into them
+        for i, c in enumerate(P):
+            x = B.bvh.ray_cast(V3(q[i].x, -1, q[i].z), V3(0, 1, 0))
+            if x[0] and q[i].y < -.08: P[i] = x[0] + x[1] * lift; N[i] = x[1]
+        for _ in range(8):
+            for i in range(1, len(P) - 1): P[i].y = min(P[i].y, (P[i - 1].y + P[i + 1].y) / 2)
+    for i in range(len(P) - 1):
+        ax = (P[i + 1] - P[i]).normalized(); n = (N[i] - ax * N[i].dot(ax)).normalized(); sd = ax.cross(n); w = (n * .35 + sd).normalized() if i % 2 else (sd * .55 + n).normalized(); m = P[i].lerp(P[i + 1], .5)
+        o = tube('Link', [m + ax * math.cos(a) * size + w * math.sin(a) * size * .62 for a in [2 * math.pi * k / 10 for k in range(10)]], size * .24, 5, True)
+        if bone: rigid(B, o, bone, material)
+        else: soft(B, o, material)
+
+
+def lavaeyes():
+    """Jewel thief who knows every fighting style. They blindfolded him with steel; he looked straight through it."""
+    B = Body('light', dict(arm=.004, fore=.002, torso=.002, leg=.001, cut=.9), (21, .02, 'ff5a12', 6., (V3(0, -.1, 1.66), .3))); bone, sh, elbow, wrist, waist, ank, neck, hd = marks(B); X, Y, Z = V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1); c0 = hd + V3(0, -.012, .092)
+    ey = [o for o in B.face if 'eye' in o.data.materials[0].name.lower() and not o.name.startswith('Eyebrow')][0]; ev = [ey.matrix_world @ v.co for v in ey.data.vertices]; ex = sum(abs(v.x) for v in ev) / len(ev); ez = sum(v.z for v in ev) / len(ev); eyy = min(v.y for v in ev)
+    for o in B.face: D.objects.remove(o)
+    B.face = []; u, e, h = bone['upperarm_l'][0], bone['lowerarm_l'][0], bone['hand_l'][0]
+    vn = veins(B, [[V3(s * x, y, z) for x, y, z in P] for s in (1, -1) for P in (((u.x + .03, -.05, u.z + .05), (elbow - .07, -.06, e.z + .03), (elbow + .05, -.05, e.z + .03), (wrist - .03, -.03, h.z + .03)), ((elbow - .12, .0, e.z + .06), (elbow + .06, .02, e.z + .05), (wrist, .02, h.z + .03), (wrist + .07, .01, h.z + .03)), ((.06, -.2, neck - .02), (.1, -.2, neck - .1), (.16, -.14, neck - .08)), ((.05, -.2, waist + .02), (.07, -.2, waist + .1), (.06, -.2, waist + .16)))], .0036, .003, 5)
+    fl = along(B, u, h)
+    def skin(P, N):
+        out = []
+        for c in P:
+            c = Vector(c); k = vn(c); f = noise.noise(c * 130) * .0006 + noise.noise(c * 38) * .0008
+            if sh - .02 < abs(c.x) < wrist: t, a = fl(V3(abs(c.x), c.y, c.z)); f += .0007 * (1 - abs(noise.noise(V3(t * 5, math.cos(a) * 9, math.sin(a) * 9))) * 2)
+            elif waist - .05 < c.z < neck - .03 and c.y < 0: f += .0006 * (1 - abs(noise.noise(V3(c.x * 16, 0, c.z * 75))) * 2)
+            out.append(k + f)
+        return out
+    m = B.obj.data.materials[0]; im = relief(B.obj, skin, 3); B.obj.data.materials.clear()
+    B.obj.data.materials.append(mat('Skin', 'f0d3bd', 'skin', .6, cracks=(21, .02, 'ff5a12', 6., (V3(0, eyy, ez - .02), .25)), var=.06, bump=1.25, tex=img(f'{TEX}/T_Superhero_Male_Ligh.png', size=2048), nor=img(f'{TEX}/T_Superhero_Male_Normal.png', True, 2048), relief=(im, .012, '8a3a26', 'f6d9c2')))
+    coat = mat('Coat', 'd8ccb4', 'cloth', .82, wear='fff6e2', dirt=.9, fab='cotton_jersey', bump=1.3, scorch=(ank + .32, ank + .62, 'ff6a14', 5.)); vestm = mat('Vest', 'd8ccb4', 'cloth', .8, wear='fff6e2', dirt=.9, fab='cotton_jersey', bump=1.3); line = mat('Lining', '8e1d14', 'cloth', .6, wear='d6482c', fab='cotton_jersey', bump=1.1); jog = mat('Trousers', '1d1c22', 'cloth', .88, wear='5d5a66', dust=.5, fab='denim_fabric', bump=1.2)
+    wrap = mat('Wraps', '3a2f2a', 'cloth', .95, wear='a08a70', fab='rough_linen', bump=1.6, scorch=(-1, -.9, 'ff6a14', 0)); gold = mat('Gold', 'c98a26', 'metal', .26, 1., wear='ffe9a8', dirt=.9); steel = mat('Steel', '54575f', 'metal', .36, .95, wear='d5dae2', dirt=.9); lea = mat('Leather', '1b1514', 'leather', .5, wear='7d6454', fab='fabric_leather_02', bump=1.2); hair = mat('Hair', '1a1113', 'cloth', .42, var=.35, wear='5d3a34'); ember = mat('Ember', '3a0f08', 'cloth', .5, wear='ff8a4a', emit=('ff4a10', 2.2)); hot = mat('Hot', 'ffc070', 'glow', .4, emit=('ff7a1c', 9.)); cool = mat('Cooling', '2a1410', 'rock', .5, wear='ff8a3a', cracks=(60, .05, 'ff5a12', 7., None)); ruby = mat('Ruby', '7a0618', 'glass', .08, .1, wear='ff6a7a', emit=('d0102c', 1.2))
+    p = shell(B, 'Trousers', lambda c, i: ank + .15 < c.z < waist + .05 and leg(B, i) > .3, lambda c, i: .014 + .046 * max(0, min(1, (waist - .1 - c.z) / .3)) * max(.1, min(1, (c.z - ank - .15) / .14)), 4, hems=6)
+    drape(B, p, 28, .15, lambda c: 1 if c.z > waist - .01 or c.z < ank + .18 else 0, bend=.12); finish(B, p, jog, .005, .3, trim=(jog, .005))
+    # the coat: no sleeves, open to the sash, tails burnt off at the knee
+    v = shell(B, 'Coat', lambda c, i: waist - .02 < c.z < neck + .02 and abs(c.x) < sh + .012 and headw(B, i) < .5 and not (c.y < 0 and abs(c.x) < .06 + .06 * max(0, (c.z - waist) / .4)), .018, 3, hems=10, cover=False)
+    drape(B, v, 22, .05, lambda c: 1 if c.z > neck - .1 or c.z < waist + .03 else 0, bend=1.6, stiff=10); finish(B, v, vestm, .008, .3, .012, trim=(line, .0075))
+    tails = []
+    for nm, a0, a1 in (('TailL', -58, 84), ('TailR', 96, 238)): before = set(D.objects); skirt(B, nm, coat, waist + .03, a0, a1, lambda q: ank + .36 + .035 * math.sin(q * 23) + .02 * math.sin(q * 51), .2, clear=.03, folds=20, wave=.03); tails += [o for o in D.objects if o not in before and o.type == 'MESH']
+    col = [V3(sx * .0 + math.cos(a) * .088, hd.y + .01 + math.sin(a) * .088, neck + .045 + .02 * math.sin(a)) for sx in (1,) for a in [math.radians(-50 + 280 * k / 17) for k in range(18)]]
+    V = [q + V3(0, 0, -.045) for q in col] + [q + (q - V3(0, hd.y, q.z)).normalized() * .006 + V3(0, 0, .02) for q in col] + [q + (q - V3(0, hd.y, q.z)).normalized() * .03 + V3(0, 0, .052) for q in col]; o = mesh('Collar', V, [[r * 18 + k, r * 18 + k + 1, (r + 1) * 18 + k + 1, (r + 1) * 18 + k] for r in range(2) for k in range(17)]); apply(o, 'SUBSURF', levels=1); apply(o, 'SOLIDIFY', thickness=.006, offset=0); soft(B, o, vestm); box_uv(o, .3)
+    # sash with two tails, and what he took from the last shop
+    belt(B, girdle(B, waist + .03, .06, .004, [p, v] + tails), .062, .012, line); belt(B, [q + V3(0, 0, .022 * math.sin(math.atan2(q.y, q.x) * 1)) for q in girdle(B, waist + .012, .05, .012, [p, v] + tails)], .034, .009, line)
+    k0 = V3(-.11, -1, waist + .005); k0 = max((h[0] for h in (q.ray_cast(k0, Y) for q in tree_of(B, [p, v] + tails)) if h[0]), key=lambda q: -q.y) + V3(0, -.026, 0); rigid(B, blob('Knot', k0, (.032, .024, .03), 2.2), 'pelvis', line)
+    for dx, L in ((-.03, .36), (.012, .28)): q = [k0 + V3(dx * t * 2 + .014 * math.sin(t * 7), -.01 - .012 * math.sin(t * 5), -L * t) for t in [j / 9 for j in range(10)]]; o = lock('SashTail', q, [V3(0, -1, 0)] * 10, .032, .005); soft(B, o, line)
+    for dz, dy in ((.0, 0), (.055, .01)): chain(B, [V3(-.085, .03, neck + .0 + dz * .2), V3(-.1, -.1, neck - .05 - dz), V3(-.055, -.19, neck - .12 - dz * 1.6), V3(0, -.21, neck - .155 - dz * 1.9), V3(.055, -.19, neck - .12 - dz * 1.6), V3(.1, -.1, neck - .05 - dz), V3(.085, .03, neck + .0 + dz * .2)], .0085 if dz else .0068, gold, (), .0085, None, True)
+    g = B.bvh.ray_cast(V3(0, -1, neck - .285), Y)[0] + V3(0, -.014, 0); flat(rigid(B, blob('Gem', g, (.019, .012, .024), 1.5, seg=8, rows=6), 'spine_03', ruby)); rigid(B, tube('GemRing', [g + V3(math.cos(a) * .022, 0, math.sin(a) * .027) for a in [2 * math.pi * k / 20 for k in range(20)]], .0042, 6, True), 'spine_03', gold)
+    chain(B, [V3(.1, -.19, waist - .02), V3(.15, -.2, waist - .1), V3(.2, -.12, waist - .12), V3(.2, 0, waist - .03)], .0095, gold, [p], .012, 'pelvis')
+    for s in 'lr':
+        sg = 1 if s == 'l' else -1; bandage(B, s, .3, .98, wrap, 7); hw = shell(B, 'HandWrap', lambda c, i, sg=sg: wrist - .02 < c.x * sg < bone['middle_01_l'][1].x - .004 and armw(B, i) > .5, .0042, 1, cover=False, hems=4); finish(B, hw, wrap, .003, .14, .002, 0, trim=(line, .003))
+        for f in ('index', 'ring') if s == 'l' else ('middle',): a, b = bone[f'{f}_01_{s}']; d = (b - a).normalized(); uu = d.orthogonal().normalized(); vv = d.cross(uu); rigid(B, tube('Ring', [a.lerp(b, .55) + (uu * math.cos(q) + vv * math.sin(q)) * .0112 for q in [2 * math.pi * k / 14 for k in range(14)]], .0028, 6, True), f'{f}_01_{s}', gold)
+        kn, ft = bone['calf_' + s][0], bone['foot_' + s][0]
+        for k in range(7): strap(B, limb_ring(ft, kn, .1 + .083 * k, .12), .046, wrap, [], .006 + .0015 * (k % 2), .004, True, reach=.08)
+        a = bone['upperarm_' + s][0].lerp(bone['lowerarm_' + s][0], .55); st, pt = strap(B, limb_ring(bone['upperarm_' + s][0], bone['lowerarm_' + s][0], .6, .09), .02, line if s == 'l' else gold, (), .003, .005, True, reach=.06)
+    shoes(B, lea, mat('Sole', '8e1d14', 'cloth', .7, wear='d6482c', dirt=.9), .12, .012, .03)
+    # the blindfold, two holes melted through it, and what comes out of them
+    bf = shell(B, 'Blindfold', lambda c, i: headw(B, i) > .8 and abs(c.z - ez) < .03, .0075, 3, cover=False, hems=14); finish(B, bf, steel, .005, .2, .005, 1, trim=(steel, .0032)); lay = tree_of(B, [bf])
+    class t: ray_cast = staticmethod(lambda o, d: min((h for h in (k.ray_cast(o, d) for k in lay) if h[0]), key=lambda h: h[3]))
+    for sx in (1, -1):
+        q = t.ray_cast(V3(sx * ex, -1, ez), Y); c = q[0]; n = q[1]; rt = n.cross(Z).normalized(); up = rt.cross(n)
+        rg = [c + n * .0015 + (rt * math.cos(a) * .019 + up * math.sin(a) * .0135) * (1 + .16 * math.sin(a * 3 + sx) + .1 * math.sin(a * 5)) for a in [2 * math.pi * k / 22 for k in range(22)]]; rigid(B, tube('Melt', rg, lambda w: .0042 + .0016 * math.sin(w * 19), 7, True), 'Head', cool); rigid(B, blob('Eye', c - n * .001, (.0165, .006, .0115), 2), 'Head', hot)
+        for dx, L, r in ((-.007, .085, .0036), (.006, .05, .0028), (.012, .028, .0022)):
+            pts = []
+            for k in range(12): w = k / 11; f = t.ray_cast(V3(c.x + dx * sx + .004 * math.sin(w * 6 + dx * 300), -1, ez - .009 - L * w), Y); pts.append(f[0] + f[1] * .0022)
+            rigid(B, tube('Tear', pts, lambda w, r=r: r * (.62 + .25 * math.sin(w * 11)) + (r * .75 if w > .9 else 0), 7), 'Head', hot if dx < 0 else cool)
+    rv = t.ray_cast(V3(0, 1, ez), -Y)[0]; rigid(B, box('Lock', rv + V3(0, .012, 0), (.045, .02, .04), bevel=.005), 'Head', steel); rigid(B, box('Keyhole', rv + V3(0, .023, .002), (.007, .004, .018), bevel=.001), 'Head', B.black)
+    top = max(c.z for c in B.co)
+    hairdo(B, c0, lambda d: d.z > .12 - .5 * max(0, d.y) and not (d.y < -.55 and d.z < .62) and not (abs(d.x) > .8 and d.y < .1 and d.z < .3), 330, lambda q, w: V3((q.x - c0.x) * 2.2, 1., .32 - 1.25 * w), lambda d: .1 + .07 * max(0, d.z) + .05 * max(0, d.y), .0135, (hair, ember, .1), 4, .03, 9, .5)
+    B.obj.name = 'Body'; B.scale = dict(hand_l=1.02, hand_r=1.02); return B
+
+
+def skullbash():
+    """Seven feet of muscle with a bare skull for a face. The sacred Dragon Fighting Style lives in his arms: red for force, green for grace."""
+    def mould(c, n):
+        g = lambda x, y, z, r: math.exp(-(((abs(c.x) - x) / r[0]) ** 2 + ((c.y - y) / r[1]) ** 2 + ((c.z - z) / r[2]) ** 2)); d = V3(0, 0, 0); sg = 1 if c.x > 0 else -1
+        d += V3(sg * .012, .01, .05) * g(.1, .03, 1.5, (.075, .08, .07))           # traps up to the jaw
+        d += V3(sg * .014, -.034, .0) * g(.1, -.14, 1.36, (.1, .07, .08))          # chest
+        d += V3(sg * .042, .02, 0) * g(.19, .05, 1.24, (.07, .11, .13))            # lats
+        d += V3(sg * .018, 0, .03) * g(.25, 0, 1.45, (.08, .1, .07))               # shoulders
+        d += -n * .03 * math.exp(-((c.z - 1.08) / .1) ** 2) * (1 if abs(c.x) < .24 else 0)   # waist, so the back can look wide
+        return d
+    B = Body('dark', dict(arm=.036, fore=.032, torso=.038, leg=.024, mould=mould, cut=1.15)); bone, sh, elbow, wrist, waist, ank, neck, hd = marks(B); X, Y, Z = V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1); c0 = hd + V3(0, -.022, .088)
+    for o in B.face: D.objects.remove(o)
+    B.face = []; u, e, h = bone['upperarm_l'][0], bone['lowerarm_l'][0], bone['hand_l'][0]; fl = along(B, u, h)
+    vn = veins(B, [[V3(s * x, y, z) for x, y, z in P] for s in (1, -1) for P in (((sh - .05, -.16, neck - .08), (sh + .05, -.1, u.z + .05), (elbow - .07, -.09, e.z + .04), (elbow + .03, -.08, e.z + .03)), ((.05, -.26, neck - .1), (.12, -.25, neck - .15), (.2, -.17, neck - .08)), ((.04, -.1, neck + .05), (.07, -.13, neck), (.1, -.2, neck - .06)), ((.05, -.26, waist + .0), (.09, -.25, waist + .1), (.07, -.26, waist + .2)), ((.17, -.1, waist + .1), (.2, -.05, waist + .22), (.22, .0, waist + .34)))], .0058, .0052, 9)
+    scar = smoothpath([V3(-.14, -.28, neck - .09), V3(-.04, -.29, neck - .17), V3(.05, -.28, neck - .28), V3(.1, -.26, waist + .08)], 3)
+    from mathutils.kdtree import KDTree
+    me = B.obj.data; adj = [[] for _ in B.co]; [(adj[e.vertices[0]].append(e.vertices[1]), adj[e.vertices[1]].append(e.vertices[0])) for e in me.edges]; far = [c.copy() for c in B.co]
+    for _ in range(18): far = [far[i].lerp(sum((far[j] for j in adj[i]), V3(0, 0, 0)) / max(1, len(adj[i])), .6) for i in range(len(far))]
+    curve = [(B.co[i] - far[i]).dot(v.normal) for i, v in enumerate(me.vertices)]
+    for _ in range(2): curve = [curve[i] * .5 + .5 * sum(curve[j] for j in adj[i]) / max(1, len(adj[i])) for i in range(len(curve))]
+    vk = KDTree(len(B.co)); [vk.insert(c, i) for i, c in enumerate(B.co)]; vk.balance()
+    pb = neck - .235; gr = lambda d, w: math.exp(-(d / w) ** 2)
+    def lines(c):  # the cuts a light ash skin would otherwise wash out
+        ax = abs(c.x); wob = noise.noise(c * 22) * .006
+        if c.y > -.06: return -.0035 * gr(ax, .012) * (waist < c.z < neck - .02) if c.y > .05 else 0
+        q = gr(ax + wob * .4, .008) * (waist - .03 < c.z < neck - .06)
+        if .012 < ax < .22: q = max(q, 1.15 * gr(c.z - (pb + 1.5 * (ax - .09) ** 2) + wob, .009))
+        if ax < .1:
+            for z in (pb - .062, pb - .125, pb - .192): q = max(q, .9 * gr(c.z - z - .1 * ax + wob, .0075) * (1 - gr(ax - .1, .02)))
+        if waist - .02 < c.z < pb - .01: q = max(q, .8 * gr(ax - .1 - .03 * (c.z - waist) + wob, .009))
+        if .12 < ax < .24 and waist + .04 < c.z < pb: q = max(q, .6 * gr(((c.z + ax * .9 + wob) % .05) - .025, .008))
+        return -.0042 * q
+    def muscle(c): h = vk.find_n(c, 4); w = [1 / (q[2] + .002) for q in h]; return max(-.0028, min(.0016, sum(curve[q[1]] * a for q, a in zip(h, w)) / sum(w) * .55)) + lines(c)
+    def skin(P, N):
+        out = []
+        for c in P:
+            c = Vector(c); k = vn(c) + muscle(c) + noise.noise(c * 110) * .0006 + noise.noise(c * 30) * .0006
+            if sh - .05 < abs(c.x): t, a = fl(V3(abs(c.x), c.y, c.z)); k += .0014 * (1 - abs(noise.noise(V3(t * 6, math.cos(a) * 8, math.sin(a) * 8))) * 2)
+            elif c.z > waist - .05 and c.y < 0: an = math.atan2(c.z - (neck - .1), sh - abs(c.x)); k += .0013 * (1 - abs(noise.noise(V3(an * 14, 3, abs(c.x) * 5))) * 2)
+            elif c.z > waist: k += .0013 * (1 - abs(noise.noise(V3(c.x * 9, c.z * 34 - abs(c.x) * 30, 1))) * 2)
+            d = min((c - q).length for q in scar) if c.y < -.1 else 1
+            if d < .02: k += .004 * math.exp(-(d / .006) ** 2) - .003 * math.exp(-((d - .011) / .004) ** 2)
+            out.append(k)
+        return out
+    im = relief(B.obj, skin, 3); B.obj.data.materials.clear(); B.obj.data.materials.append(mat('Skin', '8d8f9c', 'leather', .56, wear='b9b4b4', var=.16, dirt=.5, bump=1.2, tex=img(f'{TEX}/T_Superhero_Male_Ligh.png', size=2048, grey=True), nor=img(f'{TEX}/T_Superhero_Male_Normal.png', True, 2048), relief=(im, .016, '1d1418', 'a9a2a4')))
+    jog = mat('Trousers', '2b2624', 'cloth', .92, wear='4c433b', dust=.7, fab='denim_fabric', bump=1.5); lea = mat('Leather', '3a2417', 'leather', .6, wear='a87a52', fab='brown_leather', bump=1.5); iron = mat('Iron', '3c3b3f', 'metal', .5, .9, wear='b9bcc2', dirt=.9); brass = mat('Brass', '93621f', 'metal', .38, .95, wear='f4c775', dirt=.95); rope = mat('Rope', '8d1a16', 'cloth', .85, wear='d8584a', fab='rough_linen', bump=1.8); black = mat('Soot', '141316', 'leather', .6, wear='5c5860')
+    pal = {'r': ('4a0f0d', 'ff3a1c', 'e0503a', 'ff2a12'), 'l': ('0c3320', '35ff7a', '55c488', '1cff66')}
+    p = shell(B, 'Trousers', lambda c, i: ank + .27 < c.z < waist + .03 and leg(B, i) > .3, lambda c, i: .014 + .03 * max(0, min(1, (waist - .12 - c.z) / .3)), 4, hems=2)
+    drape(B, p, 26, .13, lambda c: 1 if c.z > waist - .03 or c.z < ank + .31 else 0, bend=.2); finish(B, p, jog, .006, .3, trim=(jog, .006))
+    # arms: scaled skin over the whole forearm, red up to the shoulder, green to the elbow
+    for s in 'rl':
+        sg = 1 if s == 'l' else -1; base, hotc, edge, glow = pal[s]; st = sh + .05 if s == 'r' else elbow - .05; uu, ee, hh = bone['upperarm_' + s][0], bone['lowerarm_' + s][0], bone['hand_' + s][0]; fa = along(B, uu, hh)
+        a = shell(B, 'DragonArm_' + s, lambda c, i, sg=sg, st=st: c.x * sg > st and armw(B, i) > .5, lambda c, i, sg=sg: .006 + .012 * math.exp(-((c.x * sg - elbow - .1) / .1) ** 2), 1, sub=0, hems=3); own_uv(a)
+        im = relief(a, lambda P, N, fa=fa: [(lambda q: scales(q[0], q[1], 26, 15, .0052) if q[0] < .93 else scales(q[0], q[1], 60, 30, .002))(fa(Vector(c))) + noise.noise(Vector(c) * 90) * .0006 for c in P], 3, 2048)
+        dm = mat('Dragon_' + s, base, 'leather', .38, .15, wear=edge, relief=(im, .02, '050303', edge, hotc, 5.), bump=1.); bind(B, a, dm); horn = mat('Claw_' + s, '1a1412', 'rock', .3, .1, wear=edge, cracks=(30, .03, hotc, 4.5, None)); hot = mat('Hot_' + s, 'ffffff', 'glow', .4, emit=(glow, 7.))
+        for j, t in enumerate((.56, .645, .73, .815, .9) if s == 'l' else (.16, .25, .34, .43, .56, .645, .73, .815, .9)):  # raised scales along the top of the arm, pointing back
+            for k in range(-2, 3):
+                q = math.radians(90 + 31 * k + (15 if j % 2 else 0)); c = uu.lerp(hh, t); d = V3(0, math.cos(q), math.sin(q)); x = B.bvh.ray_cast(c + d * .3, -d)
+                if x[0]: L = (.085 if k == 0 else .07) * (1.15 - .4 * abs(t - .6)); r0 = x[0] + d * .01 + V3(sg * .025, 0, 0); flat(rigid(B, shard('Scale', r0, r0 + V3(-sg * L, 0, 0) + d * L * (.46 if abs(k) < 2 else .3), .024, .009, d.cross(X), .42), ('upperarm_' if t < .5 else 'lowerarm_') + s, horn if (j + k) % 3 else dm))
+        for f in ('thumb', 'index', 'middle', 'ring', 'pinky'): a0, b0 = bone[f + '_03_' + s]; d = (b0 - a0).normalized(); flat(rigid(B, shard('Claw', a0 + d * .004, a0 + d * .072 - Z * .012, .013, .011, (0, 0, 1), .25), f + '_03_' + s, horn))
+        for f in ('index', 'middle', 'ring', 'pinky'): a0, b0 = bone[f + '_01_' + s]; flat(rigid(B, shard('Knuckle', a0 + V3(-sg * .03, 0, .02), a0 + V3(sg * .03, 0, .05), .016, .014, (0, 1, 0), .5), 'hand_' + s, horn))
+        rigid(B, blob('Seal', hh + V3(sg * .045, 0, .03), (.021, .021, .009), 2), 'hand_' + s, hot); rigid(B, tube('SealRing', [hh + V3(sg * .045 + math.cos(q) * .029, math.sin(q) * .029, .032) for q in [2 * math.pi * k / 20 for k in range(20)]], .005, 6, True), 'hand_' + s, brass)
+    # green side wears the chain he was held with
+    cu = bone['upperarm_l'][0]; ce = bone['lowerarm_l'][0]
+    for k in range(3): r = limb_ring(cu, ce, .34 + .15 * k, .13); chain(B, r + [r[0]], .015, iron, (), .011, 'upperarm_l')
+    # belt: wide hide, a rope over it, a dragon's eye for a buckle
+    gp = girdle(B, waist - .035, .09, .008, [p]); belt(B, gp, .09, .014, lea); fr = [gp[54] + V3(0, -.012, 0)]; twist(B, girdle(B, waist + .028, .03, .016, [p]), .017, rope)
+    for j in range(0, 72, 6):
+        if j != 54: d = V3(gp[j].x, gp[j].y, 0).normalized(); rigid(B, blob('Stud', gp[j] + d * .018, (.011, .011, .011), 2, seg=10, rows=6), 'pelvis', brass)
+    bk = clay('Buckle', [blob('a', fr[0] + V3(0, -.014, 0), (.062, .018, .05), 2.4), tube('b', [fr[0] + V3(math.cos(q) * .06, -.022, math.sin(q) * .047) for q in [2 * math.pi * k / 26 for k in range(26)]], .009, 8, True)], [blob('c', fr[0] + V3(0, -.034, 0), (.04, .016, .017), 1.6)], .004, 2, 1800); rigid(B, bk, 'pelvis', brass); rigid(B, blob('Iris', fr[0] + V3(0, -.024, 0), (.034, .008, .014), 1.6), 'pelvis', mat('IrisHot', 'ffffff', 'glow', .4, emit=('ffb020', 6.))); rigid(B, box('Slit', fr[0] + V3(0, -.033, 0), (.006, .006, .024), bevel=.002), 'pelvis', black)
+    for dx, L in ((.2, .34), (.23, .26)): x = B.bvh.ray_cast(V3(dx * .55, -1, waist - .03), Y)[0]; q = [x + V3(.012 * math.sin(t * 6 + dx * 20) + .02 * t, -.035 - .01 * t, .03 - L * t) for t in [j / 9 for j in range(10)]]; soft(B, tube('RopeEnd', q, lambda w: .011 if w < .9 else .017, 8), rope)
+    for a, w, l in ((-90, .15, .36), (90, .17, .3)):  # loincloth front and back
+        q = math.radians(a); d = V3(math.cos(q), math.sin(q), 0); V = []; n = 9
+        for j in range(n):
+            t = j / (n - 1); z = waist - .07 - l * t; x = B.bvh.ray_cast(V3(0, d.y * .6, z), -d); y = max(abs(x[0].y) if x[0] else .1, .14) + .035 + .02 * math.sin(t * 3)
+            for i in range(7): f = i / 6 - .5; V.append(V3(f * w * (1 - .25 * t) * (1 if d.y < 0 else -1), d.y * (y + .008 * math.sin(f * 14 + t * 3)), z - (.03 * abs(math.sin(f * 19)) if j == n - 1 else 0)))
+        o = mesh('Loin', V, [[j * 7 + i, j * 7 + i + 1, j * 7 + 8 + i, j * 7 + 7 + i] for j in range(n - 1) for i in range(6)]); apply(o, 'SUBSURF', levels=1); apply(o, 'SOLIDIFY', thickness=.006, offset=0); soft(B, o, rope); box_uv(o, .3)
+    for s in 'lr':
+        kn, ft = bone['calf_' + s][0], bone['foot_' + s][0]; boot(B, s, black, iron, brass, .15, 1.34, 0, iron); g = shell(B, 'Greave' + s, lambda c, i, s=s: (c.x > 0) == (s == 'l') and ft.z + .1 < c.z < kn.z - .05 and leg(B, i) > .5 and c.y < ft.y + .02 and abs(c.x) > abs(ft.x) - .07, .03, 2, cover=False, hems=14); finish(B, g, iron, .01, .3, .03, trim=(brass, .006))
+        pass
+        gt = tree_of(B, [g])[1]; sx = 1 if s == 'l' else -1
+        for q, L in ((.62, .1), (.4, .075)): c = ft.lerp(kn, q); x = gt.ray_cast(V3(c.x + sx * .01, -1, c.z), Y)[0]; x and flat(rigid(B, shard('Horn', x + V3(0, .012, -.02), x + V3(sx * .01, -L * .75, L), .03, .022, (1, 0, 0), .35), 'calf_' + s, iron))
+    # the skull
+    P = lambda x, y, z: c0 + V3(x, y, z); add = [blob('s', P(0, .026, .048), (.085, .108, .084), 2.1), blob('s', P(0, -.05, .05), (.066, .05, .05), 2.2), blob('s', P(0, -.078, -.056), (.037, .034, .03), 2.5), blob('s', P(0, -.06, -.02), (.046, .04, .045), 2.3), blob('s', P(0, .03, -.03), (.06, .066, .055), 2), blob('s', P(0, -.084, -.118), (.032, .024, .019), 2.8)]
+    for sx in (1, -1):
+        add += [tube('s', [P(sx * .002, -.099, .014), P(sx * .02, -.106, .022), P(sx * .046, -.098, .041), P(sx * .067, -.074, .052), P(sx * .077, -.04, .05)], lambda w: .0185 * (1 - .5 * w), 12), tube('s', [P(sx * .02, -.098, -.034), P(sx * .048, -.096, -.032), P(sx * .075, -.066, -.018), P(sx * .085, -.02, -.006), P(sx * .078, .03, .0)], lambda w: .0175 - .008 * w, 12),
+                tube('s', [P(sx * .074, .022, -.01), P(sx * .073, .012, -.055), P(sx * .067, -.008, -.092), P(sx * .046, -.055, -.112), P(sx * .016, -.085, -.117)], lambda w: .0115 + .006 * w, 12), blob('s', P(sx * .066, -.0, -.088), (.014, .026, .024), 2.4), blob('s', P(sx * .019, -.099, -.128), (.015, .012, .013), 2.3)]
+    cut = []
+    for sx in (1, -1):
+        cut += [blob('c', P(sx * .04, -.108, .0), (.031, .058, .0245), 2.3, Matrix.Rotation(-sx * .42, 3, 'Y')), blob('c', P(sx * .0105, -.122, -.034), (.0105, .038, .019), 2, Matrix.Rotation(sx * .32, 3, 'Y')), blob('c', P(sx * .1, -.045, .02), (.022, .045, .032), 2), blob('c', P(sx * .075, -.042, -.058), (.03, .05, .026), 2.2)]
+    cut += [blob('c', P(0, -.055, -.0895), (.04, .06, .012), 3)]
+    sk = own_uv(clay('Skull', add, cut, .004, 3, 11000, .016))
+    crk = [smoothpath([V3(*q) + c0 for q in Q], 3) for Q in (((.05, -.09, .07), (.03, -.075, .1), (.045, -.03, .135), (.02, .03, .145), (.035, .08, .12)), ((-.06, -.08, .05), (-.085, -.03, .08), (-.07, .02, .12)), ((.03, -.075, .1), (-.005, -.06, .12), (-.02, -.02, .14)), ((.06, -.08, -.03), (.066, -.06, -.06), (.07, -.02, -.1)))]
+    from mathutils.kdtree import KDTree
+    bm = bmesh.new(); bm.from_mesh(sk.data); st = BVHTree.FromBMesh(bm); bm.free(); crk = [[st.find_nearest(q)[0] for q in c] for c in crk]
+    ks = [q for c in crk for a, b in zip(c, c[1:]) for q in [a.lerp(b, j / 6) for j in range(6)]]; kd = KDTree(len(ks)); [kd.insert(q, i) for i, q in enumerate(ks)]; kd.balance()
+    def bone_h(P, N):
+        out = []
+        for c in P: c = Vector(c); w = c + V3(noise.noise(c * 60), noise.noise(c * 60 + V3(9, 0, 0)), noise.noise(c * 60 + V3(0, 9, 0))) * .005; d = kd.find(w)[2]; out.append(-.0055 * math.exp(-(d / .0016) ** 2) + .0012 * math.exp(-((d - .004) / .002) ** 2) + noise.noise(c * 45) * .0014 + noise.noise(c * 170) * .0008 - .003 * max(0, noise.noise(c * 95) - .42) * 4)
+        return out
+    bn = mat('Bone', 'b5a078', 'rock', .62, wear='efe3c6', dirt=1., var=.4, relief=(relief(sk, bone_h, 2, 1024), .012, '2a170c', 'e6d8b8'), bump=1.); rigid(B, sk, 'Head', bn, uv=0) if False else None
+    for g in list(sk.vertex_groups): sk.vertex_groups.remove(g)
+    sk.vertex_groups.new(name='Head').add(range(len(sk.data.vertices)), 1, 'REPLACE'); bind(B, sk, bn); tooth = mat('Tooth', 'c9b98e', 'rock', .35, wear='f2ead2', dirt=.95)
+    rigid(B, blob('Throat', P(0, -.04, -.09), (.04, .045, .02), 2.4), 'Head', black); rigid(B, blob('Inside', P(0, .012, -.03), (.056, .06, .09), 2.4), 'Head', black); rigid(B, tube('NeckCore', [P(0, .02, -.05), P(0, .025, -.13), P(0, .03, -.2)], .05, 14), 'neck_01', black)
+    for up in (1, -1):
+        for j in range(11):
+            a = (j - 5) * .2; x = math.sin(a) * .046; y = -.11 + .05 * (1 - math.cos(a)) * 1.5 + (.006 if up < 0 else 0); w = .0046 if abs(j - 5) < 2 else .0042; fang = abs(j - 5) == (2 if up > 0 else 3); L = .017 if fang else .0095; z = -.0845 + up * .0052 - (up * .007 if fang else 0)
+            o = tube('Tooth', [P(x, y + .002, z + up * L), P(x, y - .001, z + up * L * .2), P(x, y, z - up * L * .55)], (lambda t, w=w: w * (1.15 - t * .25)) if not fang else (lambda t, w=w: w * 1.45 * (1 - t) ** .6 + .0008), 8); rigid(B, o, 'Head', tooth)
+    for sx, s in ((1, 'l'), (-1, 'r')): rigid(B, blob('EyeFire', P(sx * .039, -.06, .001), (.0135, .007, .0068), 2, Matrix.Rotation(-sx * .5, 3, 'Y'), seg=14, rows=8), 'Head', mat('EyeHot' + s, 'ffffff', 'glow', .4, emit=(pal[s][3], 10.)))
+    # a dragon's crest grows out of the back of it and down his spine
+    horn = mat('Crest', '1d1715', 'rock', .75, 0, wear='6b5a4c', cracks=(22, .03, 'ff7a1c', 4., None))
+    q = [V3(0, -.045, .118), V3(0, .03, .132), V3(0, .1, .105), V3(0, .128, .05), V3(0, .125, -.0)]
+    for j in range(8):
+        t = j / 7 * 4; i = min(3, int(t)); c = c0 + q[i].lerp(q[i + 1], t - i); d = (c - (c0 + V3(0, .03, .03))).normalized(); L = .075 + .075 * math.sin(.5 + j * .33); flat(rigid(B, shard('Crest', c - d * .02, c + d * L * .8 + V3(0, L * .75, 0), .03 + L * .1, .014, (0, d.z, -d.y), .34), 'Head', horn))
+    for j in range(6):
+        z = neck - .01 - .078 * j; x = B.bvh.ray_cast(V3(0, 1, z), -Y)[0]; L = .17 - .018 * j; flat(rigid(B, shard('Crest', x - Y * .02, x + V3(0, L * .9, L * .5), .042 - .003 * j, .02, (0, 0, 1), .34), 'spine_03' if j < 4 else 'spine_02', horn))
+    for o in D.objects:
+        if o.type == 'MESH' and o.data.vertices: xs = [v.co.x for v in o.data.vertices if v.co.z < .5]; print('BRIDGE', o.name, min(xs), max(xs)) if xs and min(xs) < -.03 and max(xs) > .03 and o is not B.obj else None
+    B.obj.name = 'Body'; B.covered |= {p.index for p in B.obj.data.polygons if all(headw(B, v) > .6 and B.co[v].z > hd.z - .03 for v in p.vertices)}; B.scale = dict(hand_l=1.25, hand_r=1.25, Head=.93); return B
+
+
 # ------------------------------------------------------------------ run
 for name in ONLY:
     bpy.ops.wm.read_factory_settings(use_empty=True); D = bpy.data
-    B = {'rook': rook, 'cable': cable, 'forge': forge, 'cipher': cipher, 'king': king, 'volt': volt, 'halfsword': halfsword, 'coldforge': coldforge, 'epochus': epochus}[name]()
+    B = {'rook': rook, 'cable': cable, 'forge': forge, 'cipher': cipher, 'king': king, 'volt': volt, 'halfsword': halfsword, 'coldforge': coldforge, 'epochus': epochus, 'lavaeyes': lavaeyes, 'skullbash': skullbash}[name]()
     strip_covered(B)
     count = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons)
     cloth = [o for o in D.objects if o.type == 'MESH' and count(o) > 2500 and o is not B.obj and o.name not in ('Eyes', 'Brows') and not o.name.startswith('Sigil')]; total = sum(count(o) for o in cloth); rest = 34000 / max(1, total)
