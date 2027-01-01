@@ -38,6 +38,8 @@ export const DIMS: Record<CharId, CharDims> = [
   { hipY: 0.97, torso: 0.6, neck: 0.09, headOff: 0.21, headR: 0.17, upperArm: 0.48, foreArm: 0.46, thigh: 0.49, shin: 0.49, shoulderZ: 0.33, hipZ: 0.16, shoulderDrop: 0.06, bodyR: 0.2 }, 
   // SHIP KING: tall, and carries it
   { hipY: 1.06, torso: 0.62, neck: 0.11, headOff: 0.21, headR: 0.165, upperArm: 0.5, foreArm: 0.47, thigh: 0.53, shin: 0.53, shoulderZ: 0.3, hipZ: 0.14, shoulderDrop: 0.065, bodyR: 0.18 },
+  // WOCKEE: long lines
+  { hipY: 1.05, torso: 0.6, neck: 0.12, headOff: 0.2, headR: 0.158, upperArm: 0.47, foreArm: 0.45, thigh: 0.53, shin: 0.53, shoulderZ: 0.26, hipZ: 0.125, shoulderDrop: 0.06, bodyR: 0.155 },
 ];
 
 // 11 pose parameters + root vertical offset. Angles are absolute, measured from straight down, positive forward.

@@ -818,7 +818,7 @@ function animate(dt: number, time: number) {
   });
 }
 // ------- weather and music -------
-let rainNow = true, rainOn = true; try { rainOn = localStorage.getItem('leak.rain') !== '0'; } catch { /* private window */ }
+let rainT = 0, rainNow = true, rainOn = true; try { rainOn = localStorage.getItem('leak.rain') !== '0'; } catch { /* private window */ }
 function setRain(on: boolean) { rainOn = on; ui.setRain(on); try { localStorage.setItem('leak.rain', on ? '1' : '0'); } catch { /* private window */ } }
 let boltT = 0, boltAt = 14, boltAge = 9;
 /** Distant lightning: one soft pulse every half minute or so, with the thunder a couple of seconds behind it. */
@@ -846,7 +846,7 @@ function render(now: number) {
   };
   const me = mode === 'bg' ? battle.world?.f[0] : null, bg: [number, number] | null = me ? [me.x, me.z] : null;
   const env: FrameEnv = {
-    time, camera: cam, aspect,
+    time, rainTime: (rainT += dispDt * (mode === 'bg' ? battle.still : 1)), camera: cam, aspect,
     flash: 0, flashColor: [1, 1, 1],
     shadows: bg ? [bg[0], 999] : mode === 'roam' ? [roam.x, 999] : [view.f[0].x, view.f[1].x],
     shadowY: bg ? [bg[1], 999] : mode === 'roam' ? [roam.z, 999] : [clamp(view.f[0].rag?.joints.pelvis[2] ?? 0, -1.2, 1.2), clamp(view.f[1].rag?.joints.pelvis[2] ?? 0, -1.2, 1.2)],

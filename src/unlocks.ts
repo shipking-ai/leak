@@ -1,5 +1,5 @@
 // Earned fighters and how each player has dressed everybody. Kept in this browser; admins start with everyone.
-import { type CharId, CHAR_NAMES, OWNER_CHAR } from './game/moves';
+import { type CharId, CHAR_NAMES, ownerOnly } from './game/moves';
 import { cleanLook, FOUND, LOOK0 } from './game/looks';
 import { cleanSave, DRIPS_ALL, RUN_PAR } from './plaza';
 
@@ -30,16 +30,16 @@ class Unlocks {
     const p = read('leak.progress') as { kos?: unknown; beat?: unknown } | null; if (p && typeof p.kos === 'number' && p.kos >= 0) this.kos = Math.floor(p.kos); if (p && Array.isArray(p.beat)) this.beat = p.beat.filter((c): c is number => typeof c === 'number' && c in EARN);
     const l = read('leak.looks'); if (l && typeof l === 'object') for (const [k, v] of Object.entries(l)) this.looks[k] = cleanLook(v);
   }
-  earned(c: CharId) { return c !== OWNER_CHAR && (!EARN[c] || this.beat.includes(c)); }
-  owns(c: CharId) { return c === OWNER_CHAR ? this.owner() : this.earned(c) || this.pass(); }
+  earned(c: CharId) { return !ownerOnly(c) && (!EARN[c] || this.beat.includes(c)); }
+  owns(c: CharId) { return ownerOnly(c) ? this.owner() : this.earned(c) || this.pass(); }
   /** Knockouts still to go, and who has to be beaten first. */
   needs(c: CharId): { kos: number; after: CharId | null } { const e = EARN[c]; return { kos: e ? Math.max(0, e.kos - this.kos) : 0, after: e?.after !== undefined && !this.earned(e.after) ? e.after : null }; }
-  ready(c: CharId) { if (c === OWNER_CHAR) return false; const n = this.needs(c); return !n.kos && n.after === null; }
+  ready(c: CharId) { if (ownerOnly(c)) return false; const n = this.needs(c); return !n.kos && n.after === null; }
   /** One more knockout. Returns whoever can be challenged because of it. */
   ko(): CharId | null { const all = Object.keys(EARN).map(Number) as CharId[], was = all.filter((c) => this.ready(c)); this.kos++; this.save(); return all.find((c) => this.ready(c) && !was.includes(c) && !this.earned(c)) ?? null; }
   win(c: CharId) { if (EARN[c] && !this.beat.includes(c)) { this.beat.push(c); this.save(); this.changed(); } }
   /** The line under a locked name. */
-  how(c: CharId) { if (c === OWNER_CHAR) return 'Only the owner of LEAK can play him.'; const n = this.needs(c), e = EARN[c]!; if (n.after !== null) return `Locked. Beat ${CHAR_NAMES[n.after]} first.`; if (n.kos) return `Locked. ${e.line} ${this.kos} of ${e.kos} knockouts.`; return `Beat him ${BOSS_GOAL} times in one fight and he is yours.`; }
+  how(c: CharId) { if (ownerOnly(c)) return 'Only the owner of LEAK can play him.'; const n = this.needs(c), e = EARN[c]!; if (n.after !== null) return `Locked. Beat ${CHAR_NAMES[n.after]} first.`; if (n.kos) return `Locked. ${e.line} ${this.kos} of ${e.kos} knockouts.`; return `Beat him ${BOSS_GOAL} times in one fight and he is yours.`; }
   /** Why a piece of gear cannot be worn yet, or nothing if it can. */
   hidden(row: number, i: number): string | null { const f = FOUND.find((q) => q.row === row && q.i === i); if (!f || this.pass()) return null; return (row === 2 ? square.drips.length >= DRIPS_ALL : square.run > 0 && square.run <= RUN_PAR) ? null : f.how; }
   look(c: CharId) { return this.looks[c] ?? LOOK0; }
@@ -53,12 +53,12 @@ export class Careers {
   private k: Record<string, number> = {};
   constructor() { const p = read('leak.careers'); if (p && typeof p === 'object') for (const [n, v] of Object.entries(p)) if (typeof v === 'number' && v >= 0) this.k[n] = Math.floor(v); }
   kos(name: string) { return this.k[name] ?? 0; }
-  has(name: string, c: CharId) { return c !== OWNER_CHAR && (!EARN[c] || this.kos(name) >= EARN[c]!.kos); }
+  has(name: string, c: CharId) { return !ownerOnly(c) && (!EARN[c] || this.kos(name) >= EARN[c]!.kos); }
   /** One more knockout for this bot. Returns a fighter it has just earned. */
   ko(name: string): CharId | null { const n = (this.k[name] = this.kos(name) + 1); write('leak.careers', this.k); return (Object.keys(EARN).map(Number) as CharId[]).find((c) => EARN[c]!.kos === n) ?? null; }
   /** Who each bot brings: the newest fighter it has earned about half the time, otherwise somebody nobody else took. */
   draft(names: string[], all: readonly CharId[], r = Math.random): CharId[] {
-    const open = all.filter((c) => c !== OWNER_CHAR && !EARN[c]), used = new Set<CharId>();
+    const open = all.filter((c) => !ownerOnly(c) && !EARN[c]), used = new Set<CharId>();
     return names.map((n) => { const own = all.filter((c) => EARN[c] && this.has(n, c) && !used.has(c)), free = open.filter((c) => !used.has(c)), from = own.length && r() < 0.55 ? [own[own.length - 1]] : free.length ? free : open, c = from[Math.floor(r() * from.length)]; used.add(c); return c; });
   }
 }

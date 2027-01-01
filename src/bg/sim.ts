@@ -1,5 +1,6 @@
 // Battlegrounds rules: a free-for-all in full 3D on one rooftop. Fixed 60 Hz, seeded, no rendering code, so it
 // runs headless in tests. Combat data lives in skills.ts and the level in map.ts.
+import { SECRET } from './awaken';
 import type { CharId } from '../game/moves';
 import { ArenaMap, BALLAST, BRIDGE, CRANE, Link, MapId, MAPS, PROP, PropDef, Solid, STOP, TRAIN } from './map';
 import { Blast, HitDef, KITS, skillsOf, RIPOSTE, Shot, Skill, FIN_AT, finishOf } from './skills';
@@ -196,7 +197,7 @@ export function strike(w: World, a: BF | null, v: BF, dx: number, dz: number, h:
   if (a?.adm?.auto && dmg >= v.hp && v.spared !== v.deaths && !h.src.startsWith('fin') && v.st !== 'held' && Math.hypot(a.x - v.x, a.z - v.z) < 12) { v.spared = v.deaths; dmg = Math.max(0, v.hp - 1); h = { ...h, kb: Math.min(h.kb, 2), up: 0, stun: 90 }; }
   if (v.net && dmg >= v.hp) dmg = Math.max(0, v.hp - 1); // whether that was the last of them is for their machine to say
   v.hp -= dmg; v.calm = 0; const back = a ? Math.max(h.leech ?? 0, h.src !== 'm1' ? kit(a).leech ?? 0 : 0) : 0; if (a && back && a.hp > 0) a.hp = Math.min(kit(a).hp, a.hp + dmg * back); v.meter = Math.min(100, v.meter + dmg * 0.55);
-  if (a) { a.dmg += dmg; a.comboDmg += dmg; if (a.ult <= 0) a.meter = Math.min(100, a.meter + dmg * 0.95); v.lastHit = a.id; v.lastHitT = 600; }
+  if (a) { a.dmg += dmg; a.comboDmg += dmg; if (a.ult <= 0 && a.skill !== SECRET[a.char]) a.meter = Math.min(100, a.meter + dmg * 0.95); v.lastHit = a.id; v.lastHitT = 600; }
   w.ev.push({ k: 'hit', a: a?.id ?? -1, v: v.id, x, y, z, dx, dz, up: h.up, w: h.w, dmg, combo: a?.combo ?? 1, src: h.src });
   const stop = Math.round(3 + h.w * 6); v.fz = Math.max(v.fz, stop); if (a && !h.src.startsWith('shot')) a.fz = Math.max(a.fz, stop);
   const iced = v.ice > 0; if (iced) { v.ice = 0; w.ev.push({ k: 'thaw', v: v.id, hit: true }); }
@@ -230,7 +231,7 @@ function hurt(v: BF) { v.skill = null; v.m1T = 0; v.m1 = 0; v.leapTo = null; v.s
 function ko(w: World, v: BF, a: BF | null, ring: boolean) {
   a ??= v.lastHitT > 0 && v.lastHit >= 0 ? w.f[v.lastHit] : null; if (a === v) a = null;
   if (w.over) return; if (v.bot && w.map === 'plaza') v.peace = true;
-  v.deaths++; v.streak = 0; v.ult = 0; if (a) { a.kills++; a.streak++; a.best = Math.max(a.best, a.streak); a.meter = Math.min(100, a.meter + 14); if (a.hp > 0) a.hp = Math.min(kit(a).hp, a.hp + 18); }
+  v.deaths++; v.streak = 0; v.ult = 0; if (a) { a.kills++; a.streak++; a.best = Math.max(a.best, a.streak); if (a.skill !== SECRET[a.char]) a.meter = Math.min(100, a.meter + 14); if (a.hp > 0) a.hp = Math.min(kit(a).hp, a.hp + 18); }
   w.ev.push({ k: 'ko', a: a?.id ?? -1, v: v.id, ring, x: v.x, y: v.y, z: v.z, streak: a?.streak ?? 0 });
   // The leak: whatever they were carrying, or else the last power they used, pours into whoever put them down.
   const got = v.leak && a && v.leak.from !== a.char ? v.leak : v.char !== a?.char ? { s: kit(v).skills[v.last], from: v.char, cd: 0 } : null; v.leak = null;
@@ -307,7 +308,8 @@ function stepFighter(w: World, f: BF, i: Inp) {
   const prey = f.finB > 0 && canAct(f) ? finishable(w, f) ?? finishable(w, f, i.aim) : null;
   if (prey) { f.finB = 0; startFinish(w, f, prey); }
   else if (canAct(f)) {
-    if (i.skill === 5 && f.meter >= 100 && f.ult <= 0) { f.ult = AWAKEN_T; f.superUsed = false; f.cds = [0, 0, 0, 0]; f.inv = 54; f.hp = Math.min(K.hp, f.hp + 20); f.vx = f.vz = 0; set(f, 'awaken', 52); w.ev.push({ k: 'awaken', id: f.id }); }
+    if (i.skill === 5 && i.block && f.meter >= 100 && f.ult <= 0 && f.ground) { f.meter = 0; startSkill(w, f, SECRET[f.char], 4, i); }
+    else if (i.skill === 5 && f.meter >= 100 && f.ult <= 0) { f.ult = AWAKEN_T; f.superUsed = false; f.cds = [0, 0, 0, 0]; f.inv = 54; f.hp = Math.min(K.hp, f.hp + 20); f.vx = f.vz = 0; set(f, 'awaken', 52); w.ev.push({ k: 'awaken', id: f.id }); }
     else if (i.skill === 5 && f.ult > 0 && !f.superUsed && f.ground) { f.superUsed = true; w.ev.push({ k: 'super', id: f.id }); startSkill(w, f, K.super, 4, i); }
     else if (i.skill >= 1 && i.skill <= 4 && f.cds[i.skill - 1] <= 0) { const s = skillsOf(f)[i.skill - 1]; f.cds[i.skill - 1] = s.cd; f.last = i.skill - 1; startSkill(w, f, s, i.skill - 1, i); }
     else if (i.skill === 6 && f.leak && f.leak.cd <= 0) { f.leak.cd = f.leak.s.cd; startSkill(w, f, f.leak.s, 5, i); }
