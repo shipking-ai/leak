@@ -2,6 +2,7 @@
 const mem = new Map<string, string>(); (globalThis as Record<string, unknown>).localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
 import type { CharId } from '../src/game/moves';
 import { cleanLook, LOOK0 } from '../src/game/looks';
+import { bodyUniforms } from '../src/game/fighterMat';
 let bad = 0; const ok = (n: string, c: boolean, x: unknown = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${n}${c ? '' : ' ' + JSON.stringify(x)}`); if (!c) bad++; };
 void (async () => {
   const { unlocks: u, EARN } = await import('../src/unlocks'), all = [0, 1, 2, 3, 4, 5] as CharId[];
@@ -13,5 +14,6 @@ void (async () => {
   mem.clear(); u.pass = () => true; ok('an admin has everybody', all.every((c) => u.owns(c)));
   ok('looks are cleaned', cleanLook('3.2.1.1.2') === '3.2.1.1.2' && [undefined, '', '<b>', '99.-1.x.1e9.0', {}, '0.0.0.0.0.0.0'].every((v) => cleanLook(v) === LOOK0), cleanLook('99.-1.x.1e9.0'));
   u.dress(2, '4.1.2.3.5'); ok('a look is saved per fighter', u.look(2) === '4.1.2.3.5' && u.look(1) === LOOK0);
+  const un = bodyUniforms(); ok('a fighter nobody has dressed keeps his own colours', un.uDye.value.w === 0 && un.uInk.value.w === 0, [un.uDye.value.w, un.uInk.value.w]);
   if (bad) throw new Error(`${bad} failed`);
 })();
