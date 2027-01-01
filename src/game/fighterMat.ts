@@ -29,7 +29,7 @@ export interface BodyUniforms {
 export function bodyUniforms(): BodyUniforms {
   return {
     uTime: { value: 0 }, uPrev: { value: null }, uCloth: { value: new THREE.Vector3() }, uWind: { value: 0.02 }, uSmear: { value: 0 }, uCarry: { value: new THREE.Vector3() },
-    uFlash: { value: 0 }, uFlashCol: { value: new THREE.Color(1, 1, 1) }, uPower: { value: 1 }, uHue: { value: 0 }, uGlow: { value: new THREE.Color(1, 1, 1) }, uFade: { value: 1 }, uDye: { value: new THREE.Vector4() }, uLift: { value: 0 }, uKeep: { value: 0 }, uInk: { value: new THREE.Vector4() }, uEyes: { value: 0 }, uHeadBone: { value: -1 },
+    uFlash: { value: 0 }, uFlashCol: { value: new THREE.Color(1, 1, 1) }, uPower: { value: 1 }, uHue: { value: 0 }, uGlow: { value: new THREE.Color(1, 1, 1) }, uFade: { value: 1 }, uDye: { value: new THREE.Vector4(0, 0, 0, 0) }, uLift: { value: 0 }, uKeep: { value: 0 }, uInk: { value: new THREE.Vector4(0, 0, 0, 0) }, uEyes: { value: 0 }, uHeadBone: { value: -1 },
     uBox0: { value: new THREE.Vector3() }, uBox1: { value: new THREE.Vector3(1, 1, 1) },
   };
 }
