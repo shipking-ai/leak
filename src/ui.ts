@@ -1,11 +1,11 @@
 // Plain DOM/CSS menus, HUD, announcements and touch controls. No framework.
 import { bag } from './bg/moods';
-import { unlocks } from './unlocks';
+import { EARN, unlocks } from './unlocks';
 import { BACKS, type Dye, HEADS, LOOK0, OUTFITS, parseLook, POWERS, WINS } from './game/looks';
 import { MatchState, BREAK_COST, awakenMaxTicks, dashCooldown } from './sim';
 import { icon } from './icons';
 import { admin } from './admin';
-import { CharId, CHAR_DESCS, CHAR_NAMES, ownerOnly, CHAR_STATS, CHAR_TAGS, MOVES, moveTotal } from './game/moves';
+import { CharId, CHAR_DESCS, CHAR_NAMES, ownerOnly, ROSTER, CHAR_STATS, CHAR_TAGS, MOVES, moveTotal } from './game/moves';
 import { audio } from './audio';
 import type { BattleOpts } from './bg/hud';
 import { TRACKS } from './music';
@@ -35,6 +35,12 @@ export interface UIActions {
 
 export interface HudInfo { online?: { ping: number; status: string } | null; me?: number; }
 
+/** The order on the pickers: open to everyone, then the ones who have to be earned, then the owner's. */
+const LINEUP = [...ROSTER].sort((a, b) => rank(a) - rank(b) || a - b);
+function rank(c: CharId) { return ownerOnly(c) ? 99 : EARN[c] ? 1 + EARN[c]!.kos / 100 : 0; }
+/** A fighter's portrait out of `assets/faces.webp` (six across, in CharId order), with the name for anyone who cannot see it. */
+const face = (c: CharId) => `aria-label="${CHAR_NAMES[c]}" title="${CHAR_NAMES[c]}" style="--fx:${(c % 6) * 20}%;--fy:${Math.floor(c / 6) * 50}%"`;
+
 const CLOSE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>';
 const SND_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9.2a4 4 0 010 5.6M18 6.8a7.4 7.4 0 010 10.4"/></svg>';
 const SND_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
@@ -49,7 +55,8 @@ const TEMPLATE = `
 <section class="screen menu" id="menu">
   <div class="mm">
     <h1 class="mm-logo">LEAK</h1>
-    <div class="mm-pick" id="mm-pick" role="group" aria-label="Your fighter">${CHAR_NAMES.map((n, i) => `<button data-c="${i}" aria-pressed="${i === 0}">${n}</button>`).join('')}</div>
+    <div class="mm-pick" id="mm-pick" role="group" aria-label="Your fighter">${LINEUP.map((i) => `<button data-c="${i}" aria-pressed="${i === 0}" ${face(i)}></button>`).join('')}</div>
+    <h2 class="mm-name" id="mm-name" aria-live="polite">${CHAR_NAMES[0]}</h2>
     <p class="mm-line" id="mm-line"></p>
     <div class="cz" id="cz" hidden></div>
     <button class="mm-go" id="btn-brawl" data-sfx="confirm">Fight</button><button class="mm-cz" id="btn-cz">Customize</button>
@@ -75,7 +82,7 @@ const TEMPLATE = `
       <button class="panel-close" id="online-close" aria-label="Close online panel">${CLOSE_ICON}<span class="esc">ESC</span> Close</button>
     </div>
     <p class="lede">Pick your fighter, then open a room or enter a friend's code. The server runs the match. Host plays as Player 1; the player who joins is Player 2.</p>
-    <div class="online-pick"><span>Your fighter</span><div class="pick-row" id="online-pick-row">${CHAR_NAMES.map((n, i) => `<button class="pick-btn${i ? '' : ' on'}" data-ochar="${i}">${n}</button>`).join('')}</div></div>
+    <div class="online-pick"><span>Your fighter: <b id="online-name">${CHAR_NAMES[0]}</b></span><div class="pick-row" id="online-pick-row">${LINEUP.map((i) => `<button class="pick-btn${i ? '' : ' on'}" data-ochar="${i}" ${face(i)}></button>`).join('')}</div></div>
     <div class="online-grid">
       <div class="online-box">
         <h3>Create room</h3>
@@ -109,12 +116,12 @@ const TEMPLATE = `
     <div class="select-cols">
       <div class="select-col" id="sel-col-0">
         <h3 id="sel-title-0">Your fighter</h3>
-        <div class="pick-row" id="sel-row-0">${CHAR_NAMES.map((n, i) => `<button class="pick-btn${i === 0 ? ' on' : ''}" data-side="0" data-char="${i}">${n}</button>`).join('')}</div>
+        <div class="pick-row" id="sel-row-0">${LINEUP.map((i) => `<button class="pick-btn${i === 0 ? ' on' : ''}" data-side="0" data-char="${i}" ${face(i)}></button>`).join('')}</div>
         <div class="pick-info" id="sel-info-0"></div>
       </div>
       <div class="select-col" id="sel-col-1">
         <h3 id="sel-title-1">AI opponent</h3>
-        <div class="pick-row" id="sel-row-1">${CHAR_NAMES.map((n, i) => `<button class="pick-btn${i === 1 ? ' on' : ''}" data-side="1" data-char="${i}">${n}</button>`).join('')}</div>
+        <div class="pick-row" id="sel-row-1">${LINEUP.map((i) => `<button class="pick-btn${i === 1 ? ' on' : ''}" data-side="1" data-char="${i}" ${face(i)}></button>`).join('')}</div>
         <div class="pick-info" id="sel-info-1"></div>
       </div>
     </div>
@@ -318,7 +325,7 @@ export class UI {
     this.root.querySelectorAll<HTMLElement>('#online-pick-row .pick-btn').forEach((b) => {
       b.addEventListener('click', () => {
         this.onlinePick = Number(b.dataset.ochar) || 0;
-        this.root.querySelectorAll<HTMLElement>('#online-pick-row .pick-btn').forEach((x) => x.classList.toggle('on', x === b));
+        this.root.querySelectorAll<HTMLElement>('#online-pick-row .pick-btn').forEach((x) => x.classList.toggle('on', x === b)); this.$('online-name').textContent = CHAR_NAMES[this.onlinePick];
       });
     });
     this.codeInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') this.submitJoin(); });
@@ -344,10 +351,10 @@ export class UI {
   private refreshLocks() {
     const c = this.shown, own = unlocks.owns(c), go = this.$('btn-brawl') as HTMLButtonElement;
     this.root.querySelectorAll<HTMLElement>('#mm-pick button, .pick-btn').forEach((b) => { const k = Number(b.dataset.c ?? b.dataset.char ?? b.dataset.ochar) as CharId, rival = b.dataset.side === '1' && this.selectMode === 'ai'; b.classList.toggle('locked', !unlocks.owns(k)); if (b instanceof HTMLButtonElement && b.classList.contains('pick-btn')) b.disabled = !unlocks.owns(k) && !rival; });
-    this.$('mm-line').textContent = own ? CHAR_DESCS[c] : unlocks.how(c); this.$('menu').classList.toggle('is-locked', !own);
+    this.$('mm-name').textContent = CHAR_NAMES[c]; this.$('mm-line').textContent = own ? CHAR_DESCS[c] : unlocks.how(c); this.$('menu').classList.toggle('is-locked', !own);
     const n = unlocks.needs(c); go.disabled = !own && !unlocks.ready(c); go.textContent = own ? 'Fight' : ownerOnly(c) ? 'Owner only' : n.after !== null ? 'Locked' : n.kos ? `${n.kos} knockout${n.kos > 1 ? 's' : ''} to go` : `Fight ${CHAR_NAMES[c]}`;
     if (!own) this.closeStyle();
-    if (!unlocks.owns(this.pick)) { this.roomPick = [0, this.roomPick[1]]; this.selectPick = [0, 1]; } if (!unlocks.owns(this.onlinePick as CharId)) { this.onlinePick = 0; this.root.querySelectorAll<HTMLElement>('#online-pick-row .pick-btn').forEach((x, i) => x.classList.toggle('on', i === 0)); }
+    if (!unlocks.owns(this.pick)) { this.roomPick = [0, this.roomPick[1]]; this.selectPick = [0, 1]; } if (!unlocks.owns(this.onlinePick as CharId)) { this.onlinePick = 0; this.root.querySelectorAll<HTMLElement>('#online-pick-row .pick-btn').forEach((x) => x.classList.toggle('on', x.dataset.ochar === '0')); this.$('online-name').textContent = CHAR_NAMES[0]; }
   }
   // ---- customize
   styling = false;
@@ -365,7 +372,7 @@ export class UI {
     if (b.dataset.do === 'reset') unlocks.dress(c, LOOK0); else if (b.dataset.r) { const why = unlocks.hidden(Number(b.dataset.r), Number(b.dataset.i)); if (why) { this.toast(why, 'breaker', 1800); return; } const L = parseLook(unlocks.look(c)); L[Number(b.dataset.r)] = Number(b.dataset.i); unlocks.dress(c, L.join('.')); } else return; this.drawStyle();
   }
   setPick(c: number, quiet = false) {
-    this.shown = c as CharId; if (unlocks.owns(c as CharId)) { this.roomPick = [c, this.roomPick[1]]; this.selectPick = [c, c === 1 ? 0 : 1]; } this.refreshLocks(); if (this.styling) this.drawStyle(); this.root.querySelectorAll<HTMLElement>('#mm-pick button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === c)));
+    this.shown = c as CharId; if (unlocks.owns(c as CharId)) { this.roomPick = [c, this.roomPick[1]]; this.selectPick = [c, c === 1 ? 0 : 1]; } this.refreshLocks(); if (this.styling) this.drawStyle(); this.root.querySelectorAll<HTMLElement>('#mm-pick button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.c) === c)));
     if (!quiet) this.actions.onPreview(c, this.selectPick[1]);
   }
   setRain(on: boolean) { this.$('menu-rain').textContent = on ? 'Rain: on' : 'Rain: off'; }

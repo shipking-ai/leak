@@ -91,7 +91,7 @@ export interface ArenaMap {
   /** how high up people drop in from, and for a moving train, how fast the ground takes whoever falls off */
   drop: number; tow?: number;
   hazard: { kind: 'crane' | 'gantry' | 'train' | 'none'; name: string; every: number; warn: number };
-  /** boxes the camera stays out of besides the solids */
+  /** boxes the camera stays out of besides the solids: x0, x1, y0, y1, z0, z1 */
   blocks: [number, number, number, number, number, number][];
   rain: boolean;
 }

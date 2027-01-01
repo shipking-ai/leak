@@ -728,7 +728,7 @@ function rigCamera(view: Sim.MatchState, dt: number, time: number) {
     const sw = Math.sin(time * 0.11), sw2 = Math.sin(time * 0.07 + 1.0);
     if (!ui.selectOpen) { // title screen: one fighter, large, beside the menu
       const f = menuScene.f[0].x;
-      desPos = portrait ? [f + 1.5 + sw * 0.2, 1.35, 4.9] : [f + 1.35 + sw * 0.25, 1.32 + sw2 * 0.05, 3.75]; desTar = portrait ? [f, 0.62, 0] : [f - 0.92, 1.08, 0]; desFov = portrait ? 44 : 38;
+      desPos = portrait ? [f + 1.5 + sw * 0.2, 1.35, 4.9] : [f + 1.35 + sw * 0.25, 1.32 + sw2 * 0.05, 3.75]; desTar = portrait ? [f, 0.62, 0] : [f - (innerHeight <= 520 ? 1.42 : 0.92), 1.08, 0]; desFov = portrait ? 44 : 38; // a phone on its side: clear of the portraits
     } else if (portrait) {
       desPos = [0.05 + sw * 0.25, 1.55 + sw2 * 0.05, 7.9 + sw * 0.18];
       desTar = [0.0, 1.26, 0.0];
