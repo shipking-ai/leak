@@ -298,10 +298,64 @@ export const STRIKES: Record<CharId, Record<MoveId, StrikeDef>> = [
     throw: { clip: 'dual_cross', at: 0.65, limb: 'hand_l', lunge: 0.2 },
     air: { clip: 'kick_side', at: 0.32, limb: 'foot_r', add: { pelvis: [20, 0, 0] } },
   },
+  { // ATOMIC FUSION
+    light1: { clip: 'cross', at: 0.36, limb: 'hand_r', lunge: 0.24 },
+    light2: { clip: 'hook', at: 0.29, limb: 'hand_r', lunge: 0.28 },
+    light3: { clip: 'kick_side', at: 0.32, limb: 'foot_r', lunge: 0.3 },
+    heavy: { clip: 'overhead', at: 0.62, limb: 'hand_r', lunge: 0.55, hop: 0.3 },
+    launcher: { clip: 'dual_combo', at: 1.35, limb: 'hand_r', lunge: 0.22, hop: 0.3 },
+    throw: { clip: 'dual_cross', at: 0.65, limb: 'hand_l', lunge: 0.24 },
+    air: { clip: 'overhead', at: 0.62, limb: 'hand_r', add: { pelvis: [22, 0, 0] } },
+  },
+  { // OBLIVION
+    light1: { clip: 'cross', at: 0.36, limb: 'hand_r', lunge: 0.24 },
+    light2: { clip: 'sword_b', at: 0.44, limb: 'hand_r', lunge: 0.3 },
+    light3: { clip: 'dual_cross', at: 0.65, limb: 'hand_r', lunge: 0.32 },
+    heavy: { clip: 'overhead', at: 0.62, limb: 'hand_r', lunge: 0.55, hop: 0.3 },
+    launcher: { clip: 'dual_combo', at: 1.35, limb: 'hand_r', lunge: 0.22, hop: 0.3 },
+    throw: { clip: 'dual_cross', at: 0.65, limb: 'hand_l', lunge: 0.24 },
+    air: { clip: 'overhead', at: 0.62, limb: 'hand_r', add: { pelvis: [22, 0, 0] } },
+  },
+  { // ANTE
+    light1: { clip: 'jab_r', at: 0.3, limb: 'hand_r', lunge: 0.22 },
+    light2: { clip: 'hook', at: 0.29, limb: 'hand_r', lunge: 0.28 },
+    light3: { clip: 'kick_spin', at: 0.45, limb: 'foot_r', lunge: 0.3 },
+    heavy: { clip: 'overhead', at: 0.62, limb: 'hand_r', lunge: 0.55, hop: 0.3 },
+    launcher: { clip: 'dual_combo', at: 1.35, limb: 'hand_r', lunge: 0.22, hop: 0.3 },
+    throw: { clip: 'dual_cross', at: 0.65, limb: 'hand_l', lunge: 0.24 },
+    air: { clip: 'overhead', at: 0.62, limb: 'hand_r', add: { pelvis: [22, 0, 0] } },
+  },
+  { // FARID
+    light1: { clip: 'cross', at: 0.36, limb: 'hand_r', lunge: 0.24 },
+    light2: { clip: 'hook', at: 0.29, limb: 'hand_r', lunge: 0.28 },
+    light3: { clip: 'kick_front', at: 0.42, limb: 'foot_r', lunge: 0.3 },
+    heavy: { clip: 'overhead', at: 0.62, limb: 'hand_r', lunge: 0.55, hop: 0.3 },
+    launcher: { clip: 'dual_combo', at: 1.35, limb: 'hand_r', lunge: 0.22, hop: 0.3 },
+    throw: { clip: 'dual_cross', at: 0.65, limb: 'hand_l', lunge: 0.24 },
+    air: { clip: 'overhead', at: 0.62, limb: 'hand_r', add: { pelvis: [22, 0, 0] } },
+  },
+  { // THE ARCHITECT
+    light1: { clip: 'cross', at: 0.36, limb: 'hand_r', lunge: 0.24 },
+    light2: { clip: 'sword_b', at: 0.44, limb: 'hand_r', lunge: 0.26 },
+    light3: { clip: 'spell', at: 0.4, limb: 'hand_r', lunge: 0.24 },
+    heavy: { clip: 'overhead', at: 0.62, limb: 'hand_r', lunge: 0.55, hop: 0.3 },
+    launcher: { clip: 'dual_combo', at: 1.35, limb: 'hand_r', lunge: 0.22, hop: 0.3 },
+    throw: { clip: 'dual_cross', at: 0.65, limb: 'hand_l', lunge: 0.24 },
+    air: { clip: 'overhead', at: 0.62, limb: 'hand_r', add: { pelvis: [22, 0, 0] } },
+  },
+  { // PRISM
+    light1: { clip: 'jab_r', at: 0.3, limb: 'hand_r', lunge: 0.22 },
+    light2: { clip: 'hook', at: 0.29, limb: 'hand_r', lunge: 0.28 },
+    light3: { clip: 'kick_round', at: 0.44, limb: 'foot_r', lunge: 0.3, spin: 360 },
+    heavy: { clip: 'overhead', at: 0.62, limb: 'hand_r', lunge: 0.55, hop: 0.3 },
+    launcher: { clip: 'dual_combo', at: 1.35, limb: 'hand_r', lunge: 0.22, hop: 0.3 },
+    throw: { clip: 'dual_cross', at: 0.65, limb: 'hand_l', lunge: 0.24 },
+    air: { clip: 'overhead', at: 0.62, limb: 'hand_r', add: { pelvis: [22, 0, 0] } },
+  },
 ];
-export const WIN_CLIP: Record<CharId, string> = ['foldarms', 'victory2', 'victory', 'greet', 'foldarms', 'victory2', 'sword_guard', 'foldarms', 'levitate', 'victory2', 'victory', 'foldarms', 'foldarms', 'foldarms', 'sword_guard', 'foldarms', 'foldarms', 'foldarms', 'foldarms', 'foldarms', 'foldarms', 'victory', 'foldarms', 'foldarms', 'foldarms', 'victory', 'foldarms', 'foldarms', 'angry', 'idle_ready', 'foldarms', 'dance'];
-export const INTRO_CLIP: Record<CharId, string> = ['shakeoff', 'angry', 'power_up', 'power_burst', 'foldarms', 'awaken', 'sword_idle', 'foldarms', 'power_burst', 'nin_idle', 'awaken', 'power_burst', 'sword_idle', 'shakeoff', 'sword_guard', 'foldarms', 'shakeoff', 'power_up', 'shakeoff', 'foldarms', 'power_up', 'power_up', 'foldarms', 'shakeoff', 'power_up', 'shakeoff', 'greet', 'shakeoff', 'power_up', 'power_up', 'power_up', 'greet'];
-export const AIR_CLIP: Record<CharId, string> = ['nin_idle', 'jump_air', 'jump_air', 'levitate', 'jump_air', 'nin_idle', 'jump_air', 'jump_air', 'levitate', 'nin_idle', 'jump_air', 'levitate', 'levitate', 'jump_air', 'nin_idle', 'levitate', 'nin_idle', 'jump_air', 'nin_idle', 'jump_air', 'jump_air', 'jump_air', 'nin_idle', 'nin_idle', 'levitate', 'jump_air', 'nin_idle', 'nin_idle', 'levitate', 'levitate', 'levitate', 'jump_air'];
+export const WIN_CLIP: Record<CharId, string> = ['foldarms', 'victory2', 'victory', 'greet', 'foldarms', 'victory2', 'sword_guard', 'foldarms', 'levitate', 'victory2', 'victory', 'foldarms', 'foldarms', 'foldarms', 'sword_guard', 'foldarms', 'foldarms', 'foldarms', 'foldarms', 'foldarms', 'foldarms', 'victory', 'foldarms', 'foldarms', 'foldarms', 'victory', 'foldarms', 'foldarms', 'angry', 'idle_ready', 'foldarms', 'dance', 'power_burst', 'foldarms', 'dance2', 'foldarms', 'foldarms', 'victory'];
+export const INTRO_CLIP: Record<CharId, string> = ['shakeoff', 'angry', 'power_up', 'power_burst', 'foldarms', 'awaken', 'sword_idle', 'foldarms', 'power_burst', 'nin_idle', 'awaken', 'power_burst', 'sword_idle', 'shakeoff', 'sword_guard', 'foldarms', 'shakeoff', 'power_up', 'shakeoff', 'foldarms', 'power_up', 'power_up', 'foldarms', 'shakeoff', 'power_up', 'shakeoff', 'greet', 'shakeoff', 'power_up', 'power_up', 'power_up', 'greet', 'power_up', 'levitate', 'greet', 'shakeoff', 'levitate', 'levitate'];
+export const AIR_CLIP: Record<CharId, string> = ['nin_idle', 'jump_air', 'jump_air', 'levitate', 'jump_air', 'nin_idle', 'jump_air', 'jump_air', 'levitate', 'nin_idle', 'jump_air', 'levitate', 'levitate', 'jump_air', 'nin_idle', 'levitate', 'nin_idle', 'jump_air', 'nin_idle', 'jump_air', 'jump_air', 'jump_air', 'nin_idle', 'nin_idle', 'levitate', 'jump_air', 'nin_idle', 'nin_idle', 'levitate', 'levitate', 'levitate', 'jump_air', 'levitate', 'levitate', 'jump_air', 'jump_air', 'levitate', 'levitate'];
 const EMOTE_CLIP: Record<EmoteId, string> = { wave: 'greet', taunt: 'shakeoff', sit: 'sit', cheer: 'dance2' };
 const HIT_CLIP: Record<MoveId, string> = { light1: 'hit', light2: 'hit_head', light3: 'knockback', heavy: 'knockback', launcher: 'knockback', throw: 'knockback', air: 'hit_head' };
 /** recoil strength and how much of it whips the head */

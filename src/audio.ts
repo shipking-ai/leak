@@ -46,7 +46,7 @@ export type SoundEvent =
 export interface PlayOptions {
   power?: number;
   pan?: number;
-  char?: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash' | 'shipking' | 'wockee' | 'cassian' | 'silhouette' | 'widow' | 'vex' | 'gunner' | 'echo' | 'marcus' | 'reflect' | 'gravity' | 'voidbane' | 'spinover' | 'og' | 'au' | 'sup' | 'f88' | 'f666' | 'robo' | 'prime' | 'weak';
+  char?: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash' | 'shipking' | 'wockee' | 'cassian' | 'silhouette' | 'widow' | 'vex' | 'gunner' | 'echo' | 'marcus' | 'reflect' | 'gravity' | 'voidbane' | 'spinover' | 'og' | 'au' | 'sup' | 'f88' | 'f666' | 'robo' | 'prime' | 'weak' | 'atomic' | 'oblivion' | 'ante' | 'farid' | 'architect' | 'prism';
 }
 
 type AnyAudioContext = AudioContext;
@@ -883,7 +883,7 @@ export class AudioEngine {
   }
 
   /** Rook hits are darker and tighter; Cable hits are snappier with live sparks. */
-  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash' | 'shipking' | 'wockee' | 'cassian' | 'silhouette' | 'widow' | 'vex' | 'gunner' | 'echo' | 'marcus' | 'reflect' | 'gravity' | 'voidbane' | 'spinover' | 'og' | 'au' | 'sup' | 'f88' | 'f666' | 'robo' | 'prime' | 'weak' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
+  private charColor(v: Voice, t: number, char: 'rook' | 'cable' | 'blastforge' | 'cipher' | 'bloodking' | 'voltstrike' | 'halfsword' | 'coldforge' | 'epochus' | 'lavaeyes' | 'skullbash' | 'shipking' | 'wockee' | 'cassian' | 'silhouette' | 'widow' | 'vex' | 'gunner' | 'echo' | 'marcus' | 'reflect' | 'gravity' | 'voidbane' | 'spinover' | 'og' | 'au' | 'sup' | 'f88' | 'f666' | 'robo' | 'prime' | 'weak' | 'atomic' | 'oblivion' | 'ante' | 'farid' | 'architect' | 'prism' | undefined, size: 'light' | 'medium' | 'heavy', amp: number): void {
     if (char === 'rook') {
       const mul = size === 'light' ? 0.4 : size === 'medium' ? 0.7 : 1;
       this.tone(v, t, 'triangle', 76, 46, 0.24 * mul + 0.08, { gain: 0.2 * amp * mul, attack: 0.01 });
@@ -991,6 +991,30 @@ export class AudioEngine {
       const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;
       this.tone(v, t, 'triangle', 620, 420, 0.12 + 0.12 * mul, { gain: 0.2 * amp * mul, attack: 0.001 });
       this.noise(v, t, 0.07 + 0.1 * mul, { type: 'bandpass', f0: 3400, f1: 2200, q: 1.4, gain: 0.16 * amp * mul, attack: 0.001 });
+    } else if (char === 'atomic') {
+      const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;
+      this.tone(v, t, 'square', 70, 34, 0.12 + 0.12 * mul, { gain: 0.34 * amp * mul, attack: 0.001 });
+      this.noise(v, t, 0.07 + 0.1 * mul, { type: 'bandpass', f0: 900, f1: 240, q: 1.4, gain: 0.44 * amp * mul, attack: 0.001 });
+    } else if (char === 'oblivion') {
+      const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;
+      this.tone(v, t, 'sawtooth', 58, 26, 0.12 + 0.12 * mul, { gain: 0.44 * amp * mul, attack: 0.001 });
+      this.noise(v, t, 0.07 + 0.1 * mul, { type: 'bandpass', f0: 420, f1: 120, q: 1.4, gain: 0.4 * amp * mul, attack: 0.001 });
+    } else if (char === 'ante') {
+      const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;
+      this.tone(v, t, 'triangle', 520, 880, 0.12 + 0.12 * mul, { gain: 0.24 * amp * mul, attack: 0.001 });
+      this.noise(v, t, 0.07 + 0.1 * mul, { type: 'bandpass', f0: 4200, f1: 2400, q: 1.4, gain: 0.24 * amp * mul, attack: 0.001 });
+    } else if (char === 'farid') {
+      const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;
+      this.tone(v, t, 'square', 130, 52, 0.12 + 0.12 * mul, { gain: 0.3 * amp * mul, attack: 0.001 });
+      this.noise(v, t, 0.07 + 0.1 * mul, { type: 'bandpass', f0: 2000, f1: 380, q: 1.4, gain: 0.46 * amp * mul, attack: 0.001 });
+    } else if (char === 'architect') {
+      const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;
+      this.tone(v, t, 'square', 980, 240, 0.12 + 0.12 * mul, { gain: 0.16 * amp * mul, attack: 0.001 });
+      this.noise(v, t, 0.07 + 0.1 * mul, { type: 'bandpass', f0: 5200, f1: 1800, q: 1.4, gain: 0.3 * amp * mul, attack: 0.001 });
+    } else if (char === 'prism') {
+      const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;
+      this.tone(v, t, 'sine', 1180, 1760, 0.12 + 0.12 * mul, { gain: 0.24 * amp * mul, attack: 0.001 });
+      this.noise(v, t, 0.07 + 0.1 * mul, { type: 'bandpass', f0: 6200, f1: 3800, q: 1.4, gain: 0.2 * amp * mul, attack: 0.001 });
     } else if (char === 'echo') {
       // A wire going tight.
       const mul = size === 'light' ? 0.5 : size === 'medium' ? 0.8 : 1;

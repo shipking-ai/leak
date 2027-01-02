@@ -10,6 +10,7 @@ export const EARN: Partial<Record<CharId, { kos: number; after?: CharId; level: 
   10: { kos: 30, after: 4, level: 2, line: 'He only fights people who have already bled a king.' },
   15: { kos: 50, after: 10, level: 2, line: 'She only takes meetings with people who have cost her something.', her: true },
   8: { kos: 70, after: 5, level: 2, line: 'He does not notice anybody who has not earned it.' },
+  33: { kos: 80, after: 5, level: 2, line: 'He puts out lights. He came because yours is still on.' },
   30: { kos: 90, after: 15, level: 2, line: 'He moves for people who have already moved everybody else.' },
   24: { kos: 110, after: 8, level: 2, line: 'He killed every other version of himself. Bring somebody.' },
 };
