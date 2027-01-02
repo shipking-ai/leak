@@ -64,6 +64,13 @@ export const DIMS: Record<CharId, CharDims> = [
   { hipY: 1.07, torso: 0.57, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.43, foreArm: 0.4, thigh: 0.49, shin: 0.49, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.17 },
   { hipY: 1.07, torso: 0.57, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.43, foreArm: 0.4, thigh: 0.49, shin: 0.49, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.20 },
   { hipY: 0.92, torso: 0.57, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.43, foreArm: 0.4, thigh: 0.49, shin: 0.49, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.14 },
+  // ATOMIC FUSION, OBLIVION, ANTE, FARID, THE ARCHITECT, PRISM
+  { hipY: 1.07, torso: 0.57, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.43, foreArm: 0.4, thigh: 0.49, shin: 0.49, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.17 },
+  { hipY: 1.07, torso: 0.57, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.43, foreArm: 0.4, thigh: 0.49, shin: 0.49, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.18 },
+  { hipY: 1.00, torso: 0.57, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.43, foreArm: 0.4, thigh: 0.49, shin: 0.49, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.15 },
+  { hipY: 1.02, torso: 0.57, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.43, foreArm: 0.4, thigh: 0.49, shin: 0.49, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.16 },
+  { hipY: 1.07, torso: 0.57, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.43, foreArm: 0.4, thigh: 0.49, shin: 0.49, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.17 },
+  { hipY: 0.99, torso: 0.57, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.43, foreArm: 0.4, thigh: 0.49, shin: 0.49, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.15 },
 ];
 
 // 11 pose parameters + root vertical offset. Angles are absolute, measured from straight down, positive forward.

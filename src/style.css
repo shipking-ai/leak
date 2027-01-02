@@ -1020,6 +1020,12 @@ kbd {
 .pick-btn[data-char="21"], .pick-btn[data-ochar="21"] { --c0: #b6ee3a; }
 .pick-btn[data-char="22"], .pick-btn[data-ochar="22"] { --c0: #d65cff; }
 .pick-btn[data-char="23"], .pick-btn[data-ochar="23"] { --c0: #ffdf4a; }
+.pick-btn[data-char="32"], .pick-btn[data-ochar="32"] { --c0: #ff5a4a; }
+.pick-btn[data-char="33"], .pick-btn[data-ochar="33"] { --c0: #dfe2f2; }
+.pick-btn[data-char="34"], .pick-btn[data-ochar="34"] { --c0: #35f0a0; }
+.pick-btn[data-char="35"], .pick-btn[data-ochar="35"] { --c0: #ff9a2a; }
+.pick-btn[data-char="36"], .pick-btn[data-ochar="36"] { --c0: #2affc8; }
+.pick-btn[data-char="37"], .pick-btn[data-ochar="37"] { --c0: #e6c4ff; }
 .pick-btn[data-char="24"], .pick-btn[data-ochar="24"] { --c0: #a04bff; }
 .pick-btn[data-char="25"], .pick-btn[data-ochar="25"] { --c0: #ffc23a; }
 .pick-btn[data-char="26"], .pick-btn[data-ochar="26"] { --c0: #ffe6a0; }
@@ -1040,6 +1046,12 @@ kbd {
 .pick-info.c21 { --accent: #b6ee3a; }
 .pick-info.c22 { --accent: #d65cff; }
 .pick-info.c23 { --accent: #ffdf4a; }
+.pick-info.c32 { --accent: #ff5a4a; }
+.pick-info.c33 { --accent: #dfe2f2; }
+.pick-info.c34 { --accent: #35f0a0; }
+.pick-info.c35 { --accent: #ff9a2a; }
+.pick-info.c36 { --accent: #2affc8; }
+.pick-info.c37 { --accent: #e6c4ff; }
 .pick-info.c24 { --accent: #a04bff; }
 .pick-info.c25 { --accent: #ffc23a; }
 .pick-info.c26 { --accent: #ffe6a0; }
@@ -1060,6 +1072,12 @@ kbd {
 .fpanel.p1.char21 .hp-track { border-left-color: #b6ee3a; }
 .fpanel.p1.char22 .hp-track { border-left-color: #d65cff; }
 .fpanel.p1.char23 .hp-track { border-left-color: #ffdf4a; }
+.fpanel.p1.char32 .hp-track { border-left-color: #ff5a4a; }
+.fpanel.p1.char33 .hp-track { border-left-color: #dfe2f2; }
+.fpanel.p1.char34 .hp-track { border-left-color: #35f0a0; }
+.fpanel.p1.char35 .hp-track { border-left-color: #ff9a2a; }
+.fpanel.p1.char36 .hp-track { border-left-color: #2affc8; }
+.fpanel.p1.char37 .hp-track { border-left-color: #e6c4ff; }
 .fpanel.p1.char24 .hp-track { border-left-color: #a04bff; }
 .fpanel.p1.char25 .hp-track { border-left-color: #ffc23a; }
 .fpanel.p1.char26 .hp-track { border-left-color: #ffe6a0; }
@@ -1080,6 +1098,12 @@ kbd {
 .fpanel.p2.char21 .hp-track { border-right-color: #ff7a5c; }
 .fpanel.p2.char22 .hp-track { border-right-color: #7be8d0; }
 .fpanel.p2.char23 .hp-track { border-right-color: #8fc8ff; }
+.fpanel.p2.char32 .hp-track { border-right-color: #4a9cff; }
+.fpanel.p2.char33 .hp-track { border-right-color: #7468c8; }
+.fpanel.p2.char34 .hp-track { border-right-color: #ffcf4a; }
+.fpanel.p2.char35 .hp-track { border-right-color: #d6dbde; }
+.fpanel.p2.char36 .hp-track { border-right-color: #ff6a9a; }
+.fpanel.p2.char37 .hp-track { border-right-color: #ffb35e; }
 .fpanel.p2.char24 .hp-track { border-right-color: #ff5a3c; }
 .fpanel.p2.char25 .hp-track { border-right-color: #5c9fe0; }
 .fpanel.p2.char26 .hp-track { border-right-color: #ff6a6a; }
@@ -1182,3 +1206,6 @@ kbd {
 .end-rules select { display: block; width: 100%; min-height: 34px; font: inherit; font-size: 18px; font-weight: 700; color: var(--cream); background: #14110f; border: 0; padding: 4px 2px; } .end-rules select.is-set { color: #ff8d7a; }
 .end-go { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding: 14px 0 18px; background: var(--ink2); border-top: 1px solid var(--line); }
 @media (max-width: 900px) { .end-rules { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; } } @media (max-width: 480px) { .end-sets { grid-template-columns: 1fr 1fr; } .end-sets span { font-size: 15px; } .end-go .end-btn { flex: 1 1 auto; padding: 8px 12px; } }
+/* A full roster is four rows of ten; everything under it still has to fit on a laptop. */
+@media (min-width: 761px) and (min-height: 521px) { .mm-pick { --t: clamp(40px, 6.4vh, 58px); --tg: 5px; grid-template-columns: repeat(10, var(--t)); } .mm-logo { font-size: clamp(84px, 17vh, 210px); margin-bottom: 12px; } .mm-line { min-height: 1.3em; margin: 6px 0 14px; max-width: 32em; } .mm > .mm-go { font-size: clamp(27px, 4vh, 40px); padding: 13px 30px 15px; } .mm > .mm-cz { margin: -48px 0 8px 172px; } .mm-opts { margin: 14px 0 14px; font-size: 19px; } .mm-more button { font-size: 21px; padding: 4px 0; } .mm { padding-top: 16px; padding-bottom: 40px; } }
+@media (max-width: 760px) and (orientation: portrait) { .mm-pick { --t: calc((100vw - 76px) / 10); --tg: 4px; grid-template-columns: repeat(10, var(--t)); } .mm-logo { font-size: 25vw; } .mm { padding-bottom: 78px; } .mm-foot { right: 12px; gap: 4px 14px; font-size: 15px; } .mm-foot button { padding: 4px 0; white-space: nowrap; } .mm-foot { flex-wrap: wrap; } }

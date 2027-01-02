@@ -149,7 +149,7 @@ def mat(name, color, kind='cloth', rough=.8, metal=0., wear=None, dirt=.75, dust
 TONES = {
     'marcus': ('dark', '7d6152'), 'voidbane': ('dark', '765c52'), 'echo': ('dark', '8c6c5c'), 'spinover': ('dark', '967462'),
     'cassian': ('dark', 'ad8873'), 'vex': ('dark', 'b08a76'), 'rook': ('dark', 'c09a84'), 'gravity': ('dark', 'c8a188'),
-    'halfsword': ('light', 'dcbb9c'), 'weak': ('dark', '8a6857'),
+    'halfsword': ('light', 'dcbb9c'), 'weak': ('dark', '8a6857'), 'atomic': ('dark', 'a9836c'), 'ante': ('dark', 'c4987c'), 'farid': ('dark', 'b48e72'), 'prism': ('dark', '785c50'), 'architect': ('light', 'd6c4b4'),
 }
 
 
@@ -2519,6 +2519,198 @@ def forge_weak():
     B.obj.name = 'Body'; B.scale = {}; return B
 
 
+def atomic():
+    """Half of him is running too hot and half too cold, and the armour is the only thing holding the argument together."""
+    B = Body('dark', dict(arm=.024, fore=.022, torso=.03, leg=.02, soft=2)); bone, sh, elbow, wrist, waist, ank, neck, hd = marks(B); X, Y, Z = V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1); c0 = hd + V3(0, -.012, .09); eyes_brows(B, '120d0b', ('ffffff', 3.))
+    under = mat('Under', '15171c', 'leather', .6, wear='4c525e', dirt=.5, fab='fabric_leather_02', bump=1.1); red = mat('RedPlate', 'a8201a', 'paint', .35, .35, wear='ffb09a', dirt=.9, bump=.9); blue = mat('BluePlate', '1b4fb8', 'paint', .35, .35, wear='a8d0ff', dirt=.9, bump=.9); gun = mat('Gunmetal', '24272d', 'metal', .35, .95, wear='c0c6d0', dirt=.9); steel = mat('Steel', '9aa2ac', 'metal', .25, 1., wear='ffffff', dirt=.7); hot = mat('Hot', '3a0c04', 'metal', .3, .3, emit=('ff4a22', 4.6)); cold = mat('Cold', '04163a', 'metal', .3, .3, emit=('2e9dff', 4.8)); core = mat('Core', 'ffffff', 'glow', .2, emit=('fff2dc', 7.)); yel = mat('Hazard', 'e0b21e', 'paint', .5, wear='3a3420', dirt=1.)
+    sk = shell(B, 'Undersuit', lambda c, i: ank - .07 < c.z < neck + .03 and headw(B, i) < .5, .006, 2, cover=True, hems=6); finish(B, sk, under, .003, .22, .003, 0)
+    PL = lambda n, pick, off, seeds, m, **k: plates(B, n, pick, off, seeds, m, **{**dict(sm=5, gap=.008, thick=.018, bev=.006), **k})
+    for sg, m, g in ((1, red, hot), (-1, blue, cold)):
+        s = 'l' if sg > 0 else 'r'; kn, ft, th = bone['calf_' + s][0], bone['foot_' + s][0], bone['thigh_' + s][0]; a, e, w = bone['upperarm_' + s][0], bone['lowerarm_' + s][0], bone['hand_' + s][0]
+        PL('Chest', lambda c, i, sg=sg: c.x * sg > .004 and waist + .18 < c.z < neck - .02 and abs(c.x) < sh + .0 and headw(B, i) < .3 and not armw(B, i) > .5, .036, [V3(sg * .12, -.2, neck - .1), V3(sg * .12, -.2, neck - .24), V3(sg * .12, .2, neck - .14)], m)
+        PL('Abs', lambda c, i, sg=sg: c.x * sg > .004 and waist + .03 < c.z < waist + .175 and not armw(B, i) > .5, .022, [V3(sg * x, y, waist + .06 + .07 * k) for k in range(2) for x, y in ((.06, -.2), (.16, 0.), (.06, .2))], m)
+        PL('Thigh', lambda c, i, sg=sg: c.x * sg > .03 and kn.z + .09 < c.z < waist - .08 and leg(B, i) > .5, .028, [V3(th.x, -.15, (kn.z + waist) / 2), V3(th.x + .12 * sg, .05, (kn.z + waist) / 2)], m); PL('Shin', lambda c, i, sg=sg: c.x * sg > 0 and ank + .06 < c.z < kn.z - .04 and leg(B, i) > .5, .03, [V3(ft.x, -.14, ank + .2), V3(ft.x, .14, ank + .2)], m)
+        PL('Knee', lambda c, i, sg=sg: c.x * sg > 0 and kn.z - .05 < c.z < kn.z + .08 and c.y < kn.y and leg(B, i) > .5, .042, [V3(kn.x, -.1, kn.z)], gun)
+        PL('Upper', lambda c, i, sg=sg: a.x * sg + .07 < c.x * sg < elbow - .03 and armw(B, i) > .5, .022, [a.lerp(e, .55) + V3(0, y, 0) for y in (-.08, .08)], gun); PL('Fore', lambda c, i, sg=sg: elbow + .04 < c.x * sg < wrist - .005 and armw(B, i) > .5, .034, [e.lerp(w, .5) + V3(0, y, z) for y, z in ((-.08, 0), (.08, 0), (0, .08))], m)
+        g_ = shell(B, 'Glove', lambda c, i, sg=sg: c.x * sg > wrist - .01 and armw(B, i) > .5, .012, 1, cover=True, hems=4); finish(B, g_, gun, .004, .14, .002, 0); boot(B, s, under, gun, m, .14, 1.24, 0)
+        for k in range(3): lame(B, a + V3(sg * (-.006 + .044 * k), 0, .03 - .018 * k), sg, .142 - .008 * k, .1, 'upperarm_' + s, m if k != 1 else gun, g, 112, .024, .03, .005)
+        for q in (.2, .5, .8): strap(B, limb_ring(e, w, q, .13), .016, g, [sk], .045, .006, True, reach=.1)
+        strap(B, limb_ring(kn, ft, .35, .085), .016, g, [sk], .018, .006, True, reach=.06)
+        for k in range(3): q = V3(sg * (.07 + .045 * k), .17, neck - .05 - .03 * k); rigid(B, tube('Rod', [q, q + V3(sg * .03, .08, .09), q + V3(sg * .05, .11, .24 - .04 * k)], .02, 14), 'spine_03', gun); rigid(B, tube('RodTip', [q + V3(sg * .05, .11, .24 - .04 * k), q + V3(sg * .052, .112, .3 - .04 * k)], .016, 14), 'spine_03', g)
+        rigid(B, blob('Ear', hd + V3(sg * .088, .0, .09), (.022, .04, .04), 2.4, seg=18, rows=10), 'Head', gun); rigid(B, blob('EarGlow', hd + V3(sg * .105, .0, .09), (.01, .022, .022), 2, seg=14, rows=8), 'Head', g)
+    lay = Lay(tree_of(B, [sk])); c = (lay.ray_cast(V3(0, -1, neck - .17), Y)[0] or V3(0, -.15, neck - .17)) + V3(0, -.05, 0)
+    rigid(B, blob('CoreBall', c + V3(0, -.012, 0), (.036, .026, .036), 2, seg=22, rows=14), 'spine_03', core); rigid(B, tube('CoreRim', [c + V3(math.cos(t) * .066, .01, math.sin(t) * .066) for t in [2 * math.pi * k / 30 for k in range(30)]], .016, 9, True), 'spine_03', steel)
+    for k, m in ((0, hot), (1, cold), (2, core)):  # three orbits that never touch
+        a = k * math.pi / 3 + .3; u = V3(math.cos(a), 0, math.sin(a)); v = V3(-math.sin(a) * .36, -.55, math.cos(a) * .36); rigid(B, tube('Orbit', [c + V3(0, -.02, 0) + u * math.cos(t) * .125 + v * math.sin(t) * .125 for t in [2 * math.pi * j / 40 for j in range(40)]], .0042, 7, True), 'spine_03', m); rigid(B, blob('Electron', c + V3(0, -.02, 0) + u * math.cos(1 + k) * .125 + v * math.sin(1 + k) * .125, (.013, .013, .013), 2, seg=12, rows=8), 'spine_03', m)
+    belt(B, girdle(B, waist + .01, .075, .02, [sk]), .06, .018, gun); [rigid(B, box('Haz', V3(x, -.19, waist + .01), (.03, .02, .05), bevel=.005), 'pelvis', yel) for x in (-.1, -.05, .05, .1)]; roll(B, 'Gorget', ((.1, .0), (.14, .05), (.15, .02), (.13, -.02)), .04, gun, neck + .0, .3, .3)
+    cap = shell(B, 'Helm', lambda c, i: headw(B, i) > .4 and c.z > hd.z + .0 and not (c.y < hd.y - .03 and abs(c.x) < .062 and c.z < hd.z + .135), .02, 4, hems=8); finish(B, cap, gun, .008, .2, .005, trim=(steel, .005))
+    flat(rigid(B, blade('CrestL', [(-.1, .12), (.0, .19), (.13, .16), (.1, .1), (-.02, .13)], V3(.014, hd.y, hd.z + .03), Y, Z, X, .008, .007), 'Head', hot)); flat(rigid(B, blade('CrestR', [(-.1, .12), (.0, .19), (.13, .16), (.1, .1), (-.02, .13)], V3(-.014, hd.y, hd.z + .03), Y, Z, X, .008, .007), 'Head', cold))
+    B.obj.name = 'Body'; B.scale = dict(hand_l=1.16, hand_r=1.16); return B
+
+
+def oblivion():
+    """What is left when everything else has been eaten. Armour that cracked a long time ago and something very bright behind it."""
+    B = Body('dark', dict(arm=.03, fore=.036, torso=.036, leg=.016, soft=1)); bone, sh, elbow, wrist, waist, ank, neck, hd = marks(B); X, Y, Z = V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1); c0 = hd + V3(0, -.012, .09)
+    void = mat('Void', '050509', 'glass', .5, var=.3, dirt=.3, bump=2., cracks=(9, .02, 'dfeaff', 3.2, None)); plate = mat('Plate', '17171c', 'rock', .55, .5, wear='7a7f90', dirt=.9, bump=2.2, cracks=(13, .016, 'eef4ff', 5., None)); shroud = mat('Shroud', '08080c', 'cloth', .95, var=.4, wear='2a2c38', fab='rough_linen', bump=2.4); light = mat('Light', 'ffffff', 'glow', .2, emit=('eaf2ff', 8.)); claw = mat('Claw', '0c0c11', 'metal', .2, .9, wear='c8d2ea', dirt=.4)
+    B.obj.data.materials.clear(); B.obj.data.materials.append(void)
+    for o in B.face: D.objects.remove(o)
+    B.face = []
+    PL = lambda n, pick, off, seeds, m=plate, **k: plates(B, n, pick, off, seeds, m, **{**dict(sm=3, gap=.014, thick=.022, bev=.005), **k})
+    import random
+    r = random.Random(4)
+    PL('Chest', lambda c, i: waist + .1 < c.z < neck and abs(c.x) < sh + .02 and headw(B, i) < .3 and not armw(B, i) > .5, .03, [V3(r.uniform(-.2, .2), sy * .2, waist + .12 + r.random() * .36) for sy in (-1, 1) for _ in range(9)])
+    for s in 'lr':
+        sg = 1 if s == 'l' else -1; kn, ft, th = bone['calf_' + s][0], bone['foot_' + s][0], bone['thigh_' + s][0]; a, e, w = bone['upperarm_' + s][0], bone['lowerarm_' + s][0], bone['hand_' + s][0]
+        PL('Fore', lambda c, i, sg=sg: elbow + .01 < c.x * sg < wrist + .01 and armw(B, i) > .5, .034, [e.lerp(w, .2 + .3 * k) + V3(0, y, z) for k in range(3) for y, z in ((-.08, 0), (.08, .02), (0, .09))]); PL('Shin', lambda c, i, sg=sg: c.x * sg > 0 and ank + .02 < c.z < kn.z + .08 and leg(B, i) > .5, .026, [V3(ft.x + .04 * (k % 2) * sg, -.14 + .28 * (k % 2), ank + .08 * k + .03) for k in range(6)]); PL('Foot', lambda c, i, sg=sg: c.x * sg > 0 and c.z < ank + .01 and leg(B, i) > .5, .016, [V3(ft.x, y, .05) for y in (-.17, -.06, .05)], claw)
+        for k in range(4): lame(B, a + V3(sg * (-.02 + .046 * k), 0, .05 - .02 * k), sg, .16 - .012 * k, .11, 'upperarm_' + s, plate, None, 116, .03, .034, .006)
+        for k in range(6): d = V3(sg * (.3 + .2 * (k % 3)), .25 - .1 * (k % 2), .95).normalized(); q = a + V3(sg * (-.06 + .035 * k), .05 - .04 * (k % 3), .1 - .01 * k); flat(rigid(B, shard('Spire', q - d * .04, q + d * (.34 - .05 * abs(k - 2)), .026, .02, (0, 1, 0), .2), 'upperarm_' + s, claw))
+        for k in range(4): q = e.lerp(w, .1 + .24 * k) + V3(0, .05, .05); flat(rigid(B, shard('Fin', q, q + V3(-sg * .06, .12, .13), .022, .014, (1, 0, 0), .2), 'lowerarm_' + s, claw))
+        for n_ in ('thumb', 'index', 'middle', 'ring', 'pinky'):  # hands made for taking things out of the world
+            tipn = f'{n_}_03_{s}'; 
+            if tipn not in bone: continue
+            p0, p1 = bone[tipn][0], bone[tipn][1]; d = (p1 - p0).normalized(); flat(rigid(B, shard('Claw', p0 - d * .01, p1 + d * (.085 if n_ != 'thumb' else .06) - Z * .02, .0135, .015, (0, 0, 1), .25), tipn, claw))
+    for k in range(18):  # shroud that comes apart as it falls
+        a0 = 360 * k / 18; an = math.radians(a0); d = V3(math.cos(an), math.sin(an), 0); q = V3(d.x * .2, d.y * .15, waist + .04); L = .5 + .36 * r.random(); flat(rigid(B, shard('Rag', q, q + d * (.16 + .1 * r.random()) - Z * L, .05 + .02 * r.random(), .008, (-d.y, d.x, 0), .35), 'pelvis' if k % 2 else ('thigh_l' if d.x > 0 else 'thigh_r'), shroud))
+    cape(B, shroud, neck + .02, 8, 172, lambda q: ank + .1 + .2 * abs(math.sin(q * 9)), (.2, .5, .05, .6, .1, .45, .0), .24, .3, .16, 34, .006)
+    c = V3(0, -.19, neck - .2); flat(rigid(B, shard('Wound', c + V3(.05, 0, .14), c - V3(.06, 0, .2), .03, .014, (1, 0, 0), .45), 'spine_03', light)); [flat(rigid(B, shard('Split', c + V3(x, .0, z), c + V3(x * 2.6, .012, z * 1.9), .01, .008, (0, 0, 1), .2), 'spine_03', light)) for x, z in ((.05, .05), (-.05, .03), (.045, -.06), (-.05, -.07))]
+    # no face: a smooth dark mask, two slots, and an eclipse standing behind it
+    hood = shell(B, 'Mask', lambda c, i: headw(B, i) > .35, .022, 8, hems=8); finish(B, hood, claw, .008, .2, .005); ht = Lay(tree_of(B, [hood])); hp = lambda x, z: (ht.ray_cast(V3(x, -1, z), Y)[0] or V3(x, hd.y - .12, z))
+    for sg in (1, -1): rigid(B, tube('Eye', [hp(sg * (.018 + .011 * k), hd.z + .088 + .005 * k) + V3(0, -.001, 0) for k in range(5)], lambda q: .0068 * math.sin(math.pi * min(.95, max(.08, q))) ** .6, 7), 'Head', light)
+    ec = hd + V3(0, .13, .12); rigid(B, tube('Corona', [ec + V3(math.cos(t) * .24, .0, math.sin(t) * .24) for t in [2 * math.pi * k / 48 for k in range(48)]], lambda q: .011 + .007 * math.sin(q * 40) ** 2, 9, True), 'spine_03', light); rigid(B, blob('Eclipse', ec + V3(0, .012, 0), (.226, .012, .226), 2, seg=44, rows=8), 'spine_03', claw)
+    for k in range(20): t = 2 * math.pi * k / 20; d = V3(math.cos(t), .1, math.sin(t)); L = .07 + .14 * r.random(); flat(rigid(B, shard('Ray', ec + d * .25, ec + d * (.25 + L), .012, .008, (0, 1, 0), .2), 'spine_03', claw if k % 2 else light))
+    for k in range(5): an = math.radians(90 + 30 * (k - 2)); d = V3(math.cos(an), .15, math.sin(an)); q = c0 + V3(math.cos(an) * .1, .0, .02 + math.sin(an) * .11); flat(rigid(B, shard('Horn', q, q + d * (.2 - .03 * abs(k - 2)), .02, .016, (0, 1, 0), .2), 'Head', claw))
+    B.obj.name = 'Body'; B.scale = dict(hand_l=1.3, hand_r=1.3); return B
+
+
+def ante():
+    """Controls the odds and will bet you he doesn't. Waistcoat, rolled sleeves, a deck that is never short a card when it matters."""
+    B = Body('dark', dict(arm=-.004, fore=-.004, torso=-.008, leg=-.003, soft=2)); bone, sh, elbow, wrist, waist, ank, neck, hd = marks(B); X, Y, Z = V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1); c0 = hd + V3(0, -.012, .09); eyes_brows(B, '17100c', ('3dffa0', 1.4))
+    shirt = mat('Shirt', 'e9e2d2', 'cloth', .9, wear='ffffff', dirt=.7, fab='cotton_jersey', bump=1.); vest = mat('Waistcoat', '0d5a3c', 'cloth', .7, var=.2, wear='56b48a', dirt=.5, fab='denim_fabric', bump=1.1); sat = mat('Satin', '141a18', 'cloth', .35, wear='56645e', dirt=.3, fab='cotton_jersey', bump=.6); trs = mat('Trousers', '23252b', 'cloth', .85, wear='6c707c', dirt=.7, fab='denim_fabric', bump=1.2); gold = mat('Gold', 'd0a03a', 'metal', .22, 1., wear='ffeab0', dirt=.5); card = mat('Card', 'f4efe2', 'paint', .45, wear='d8ccb0', dirt=.3); back = mat('CardBack', 'b3202c', 'paint', .45, wear='ffb0a8', dirt=.3); glow = mat('Luck', '05301c', 'metal', .3, .3, emit=('35f0a0', 4.2)); red = mat('Pip', 'c8202c', 'paint', .4, dirt=.1); hair = mat('Hair', '150f0d', 'leather', .85, var=.25, wear='30231c', dirt=.1); tipm = mat('HairTip', '1b8a5e', 'leather', .8, var=.3, wear='5cf0b0', dirt=.1); shoe = mat('Shoe', '4a1d12', 'leather', .35, wear='b8694a', dirt=.5)
+    p = shell(B, 'Trousers', lambda c, i: ank + .01 < c.z < waist + .03 and leg(B, i) > .3, lambda c, i: .012 + .012 * max(0, min(1, (waist - .05 - c.z) / .3)), 5, hems=8); drape(B, p, 11, .014, lambda c: 1 if c.z > waist - .05 or c.z < ank + .06 else 0, bend=1.3, stiff=10); finish(B, p, trs, .005, .3, .005)
+    sl = shell(B, 'Shirt', lambda c, i: waist - .03 < c.z < neck + .02 and abs(c.x) < elbow + .03 and headw(B, i) < .5, lambda c, i: .012 + .014 * max(0, min(1, (abs(c.x) - sh) / .1)), 5, hems=8); drape(B, sl, 11, .016, lambda c: 1 if abs(c.x) > elbow - .01 or c.z < waist + .03 or c.z > neck - .03 else 0, bend=1.1, stiff=8); finish(B, sl, shirt, .005, .3, .004)
+    vt = shell(B, 'Waistcoat', lambda c, i: waist - .03 < c.z < neck - .05 and abs(c.x) < sh - .035 and not armw(B, i) > .35 and not (c.y < 0 and abs(c.x) < .075 * max(0, (c.z - waist - .17) / .2)), .03, 5, hems=8); finish(B, vt, vest, .006, .3, .005, trim=(gold, .004))
+    # the house coat: never put on properly, never falls off
+    coat = mat('HouseCoat', '0b2a20', 'cloth', .75, var=.25, wear='2f7a5c', dirt=.5, fab='cotton_jersey', bump=1.4); lin = mat('CoatSilk', '8e1a24', 'cloth', .35, wear='ff8a80', dirt=.2, fab='cotton_jersey', bump=.5)
+    cape(B, coat, neck - .02, 6, 174, lambda f: .3, [.02, .05, .0, .04, .01], .235, .15, .165, thick=.012); cape(B, lin, neck - .035, 9, 171, lambda f: .31, [.02, .05, .0, .04, .01], .2, .11, .118)
+    lay = Lay(tree_of(B, [vt, sl])); f = lambda x, z, k: (lay.ray_cast(V3(x, -1, z), Y)[0] or V3(x, -.15, z)) + V3(0, -k, 0)
+    [rigid(B, blob('Button', f(0, waist + .03 + .05 * k, .004), (.009, .006, .009), 2, seg=12, rows=6), 'spine_01' if k < 2 else 'spine_02', gold) for k in range(4)]
+    for sx in (1, -1): flat(rigid(B, shard('Bow', V3(0, f(0, neck - .01, .01).y, neck - .005), V3(sx * .075, f(0, neck - .01, .0).y, neck + .0), .026, .012, (0, 0, 1), .8), 'neck_01', sat)); flat(rigid(B, shard('Collar', V3(sx * .02, f(0, neck, .0).y + .01, neck + .01), V3(sx * .07, f(0, neck, .0).y + .012, neck - .035), .022, .006, (1, 0, 0), .4), 'neck_01', shirt))
+    roll(B, 'CollarBand', ((.064, .0), (.07, .035), (.074, .03), (.072, .0)), .012, shirt, neck + .008, .2, .2); rigid(B, blob('Knot', V3(0, f(0, neck - .01, .016).y, neck - .005), (.014, .012, .014), 2.4, seg=12, rows=8), 'neck_01', sat)
+    rigid(B, tube('Chain', smoothpath([f(.0, waist + .08, .006), f(.05, waist + .035, .008), f(.1, waist + .03, .008), f(.13, waist + .06, .006)], 5), .0038, 6), 'spine_01', gold); belt(B, girdle(B, waist + .0, .05, .016, [p, vt]), .034, .01, shoe); rigid(B, box('Buckle', f(0, waist, .02), (.045, .012, .036), bevel=.005), 'pelvis', gold)
+    for s in 'lr':
+        sg = 1 if s == 'l' else -1; a, e, w = bone['upperarm_' + s][0], bone['lowerarm_' + s][0], bone['hand_' + s][0]; strap(B, limb_ring(a, e, .97, .1), .05, shirt, [sl], .006, .012, True, reach=.1); strap(B, limb_ring(a, e, .55, .1), .022, sat, [sl], .004, .006, True, reach=.1); strap(B, limb_ring(a, e, .55, .1), .006, gold, [sl], .01, .004, True, reach=.1)
+        boot(B, s, shoe, sat, gold, .07, .98, 4); ring = bone['ring_01_' + s]; rigid(B, tube('Ring', [ring[0].lerp(ring[1], .5) + V3(0, math.cos(t) * .012, math.sin(t) * .012) for t in [2 * math.pi * k / 12 for k in range(12)]], .003, 6, True), 'ring_01_' + s, gold)
+        for k in range(3): q = e.lerp(w, .35 + .2 * k); rigid(B, box('Tucked', q + V3(0, -.0, .05), (.05, .034, .003), bevel=.001), 'lowerarm_' + s, card if k % 2 else back)
+        strap(B, limb_ring(e, w, .45, .09), .014, sat, [], .008, .005, True, reach=.08)
+    # a fan of cards in the left hand and a few that decided to orbit
+    g0, U, L, N = held(B, 'l'); import random
+    r = random.Random(11)
+    def cardp(c, u, v, bn, k):
+        n = u.cross(v).normalized(); R = Matrix((u, v, n)).transposed(); rigid(B, box('Card', c, (.062, .092, .003), R, .001), bn, card); rigid(B, box('CardBack', c - n * .0022, (.054, .084, .002), R, .0008), bn, back); flat(rigid(B, shard('Pip', c + n * .002 - v * .018, c + n * .002 + v * .018, .011, .0015, u, .5), bn, red if k % 2 else sat))
+    for k in range(5): t = math.radians(-44 + 22 * k); v = (L * math.cos(t) + U * math.sin(t)).normalized(); cardp(g0 + v * .085 + N * (.004 * k), v.cross(N).normalized(), v, 'hand_l', k)
+    for k in range(7):
+        t = 2 * math.pi * k / 7 + .4; c = V3(math.cos(t) * .42, .05 + math.sin(t) * .34, waist + .12 + .22 * math.sin(t * 2)); c.y = max(c.y, -.02) if abs(c.x) < .2 else c.y; u = V3(-math.sin(t), math.cos(t), .3 * r.uniform(-1, 1)).normalized(); v = (Z + V3(r.uniform(-.4, .4), r.uniform(-.4, .4), 0)).normalized(); v = (v - u * v.dot(u)).normalized(); cardp(c, u, v, 'spine_01', k)
+    hairdo(B, c0, lambda d: d.z > .0 - .55 * max(0, d.y) and not (d.y < -.55 and d.z < .5) and not (abs(d.x) > .86 and d.y < .1 and d.z < .15), 460, lambda q, w: V3(q.x * 8 + 1.2 * math.sin(q.z * 40 + w * 5), q.y * 6 + 1.2 * math.cos(q.x * 37 + w * 4), .6 * math.sin(q.y * 29 + w * 6) + .5), lambda d: .1 + .05 * max(0, d.z), .0165, (hair, tipm, .2), 7, .014, 9, 1.)
+    rigid(B, tube('Coin', [V3(.0, 0, 0) + bone['hand_r'][0].lerp(bone['middle_01_r'][0], .9) + V3(0, -.0, .06), bone['hand_r'][0].lerp(bone['middle_01_r'][0], .9) + V3(0, -.0, .066)], .019, 20), 'hand_r', gold); rigid(B, tube('EarRing', [hd + V3(.083, .0 + .012 * math.cos(t), .045 + .012 * math.sin(t)) for t in [2 * math.pi * k / 14 for k in range(14)]], .0024, 6, True), 'Head', gold)
+    B.obj.name = 'Body'; B.scale = {}; return B
+
+
+def farid():
+    """Combat engineer, Ghost Unit Twelve. Turns empty rooms into fortresses or traps, and enjoys the second one more than he should."""
+    B = Body('dark', dict(arm=.016, fore=.014, torso=.024, leg=.014, soft=2)); bone, sh, elbow, wrist, waist, ank, neck, hd = marks(B); X, Y, Z = V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1); c0 = hd + V3(0, -.012, .09); eyes_brows(B, '120d0b'); add_hair(B, 'Hair_Beard', '17110e')
+    snow = mat('SnowShell', 'd6dbde', 'cloth', .9, var=.3, wear='8f9aa0', dirt=1.2, dust=.3, fab='denim_fabric', bump=1.4); grey = mat('Grey', '5d666c', 'cloth', .9, wear='a8b2b8', dirt=.9, fab='denim_fabric', bump=1.3); plate = mat('Carrier', '3a4247', 'cloth', .8, wear='8d989e', dirt=.9, fab='fabric_leather_02', bump=1.5); gun = mat('Gunmetal', '24282b', 'metal', .4, .9, wear='b4bbc2', dirt=.9); red = mat('RedTape', 'b81f22', 'paint', .55, wear='ffa89a', dirt=.9); led = mat('Led', '3a0404', 'metal', .3, .3, emit=('ff2a24', 5.)); amber = mat('Lens', '3a1e04', 'metal', .06, .3, emit=('ff9a2a', 1.5)); clay = mat('Clay', 'c8bda0', 'paint', .8, wear='efe6cc', dirt=.8); wirem = mat('Wire', 'd02a2a', 'leather', .5); hide = mat('Glove', '2b2622', 'leather', .6, wear='8a7866', dirt=.8, fab='fabric_leather_02', bump=1.2); wool = mat('Wool', '7c1f20', 'cloth', .95, var=.3, wear='d0746c', dirt=.5, fab='rough_linen', bump=2.)
+    p = shell(B, 'Trousers', lambda c, i: ank + .03 < c.z < waist + .03 and leg(B, i) > .3, lambda c, i: .018 + .02 * max(0, min(1, (waist - .1 - c.z) / .3)), 5, hems=8); drape(B, p, 11, .018, lambda c: 1 if c.z > waist - .05 or c.z < ank + .1 else 0, bend=1.3, stiff=10); finish(B, p, snow, .006, .3, .005)
+    jk = shell(B, 'Smock', lambda c, i: waist - .03 < c.z < neck + .07 and abs(c.x) < wrist - .02 and headw(B, i) < .4, lambda c, i: .022 + .014 * max(0, min(1, (neck - .1 - c.z) / .3)), 5, hems=8); drape(B, jk, 12, .018, lambda c: 1 if c.z < waist + .03 or abs(c.x) > wrist - .08 else 0, bend=1.3, stiff=10); finish(B, jk, snow, .007, .3, .005, trim=(grey, .005))
+    skirt(B, 'SmockTail', snow, waist + .04, -62, 242, lambda q: waist - .19 + .015 * math.sin(q * 13), .09, (.0, .03, .01), clear=.045, folds=18, wave=.016)
+    plates(B, 'Vest', lambda c, i: waist + .08 < c.z < neck - .05 and abs(c.x) < sh - .03 and not armw(B, i) > .4, .05, [V3(0, -.2, neck - .2), V3(0, .2, neck - .2)], plate, 6, gap=.012, thick=.026, bev=.008)
+    lay = Lay(tree_of(B, [jk])); f = lambda x, z, k: (lay.ray_cast(V3(x, -1, z), Y)[0] or V3(x, -.18, z)) + V3(0, -k, 0)
+    for k in range(4): c = f(-.12 + .08 * k, neck - .32, .055); rigid(B, box('Charge', c, (.062, .038, .1), bevel=.008), 'spine_02', clay); rigid(B, box('Tape', c, (.066, .042, .022), bevel=.004), 'spine_02', red); rigid(B, blob('Led', c + V3(.0, -.022, .034), (.006, .005, .006), 2, seg=10, rows=6), 'spine_02', led)
+    rigid(B, tube('Fuse', smoothpath([f(-.12, neck - .27, .07), f(-.06, neck - .22, .075), f(0, neck - .26, .08), f(.07, neck - .2, .075), f(.13, neck - .12, .06)], 5), .0045, 6), 'spine_02', wirem)
+    rigid(B, box('Panel', f(.09, neck - .15, .05), (.1, .026, .075), bevel=.008), 'spine_03', gun); rigid(B, box('Screen', f(.09, neck - .15, .064), (.075, .006, .048), bevel=.003), 'spine_03', amber); rigid(B, box('Patch', f(-.09, neck - .14, .05), (.075, .008, .045), bevel=.003), 'spine_03', red)
+    belt(B, girdle(B, waist + .02, .08, .026, [jk, p]), .055, .014, hide)
+    for x in (-.17, -.1, .1, .17): rigid(B, box('Pouch', f(x, waist - .01, .05), (.06, .046, .09), bevel=.011), 'pelvis', grey); rigid(B, box('Flap', f(x, waist + .03, .054), (.064, .05, .03), bevel=.009), 'pelvis', plate)
+    for s in 'lr':
+        sg = 1 if s == 'l' else -1; kn, ft = bone['calf_' + s][0], bone['foot_' + s][0]; a, e, w = bone['upperarm_' + s][0], bone['lowerarm_' + s][0], bone['hand_' + s][0]
+        plates(B, 'Knee', lambda c, i, sg=sg: c.x * sg > 0 and kn.z - .08 < c.z < kn.z + .09 and c.y < kn.y + .0 and leg(B, i) > .5, .07, [V3(kn.x, -.1, kn.z + z) for z in (-.04, .05)], gun, 4, gap=.007, thick=.018, bev=.005); plates(B, 'Elbow', lambda c, i, sg=sg: elbow - .05 < c.x * sg < elbow + .06 and c.z < e.z + .03 and armw(B, i) > .5, .066, [e - Z * .1], gun, 4, gap=.007, thick=.014, bev=.005)
+        g = shell(B, 'Glove', lambda c, i, sg=sg: c.x * sg > wrist - .03 and armw(B, i) > .5, .01, 2, cover=True, hems=5); finish(B, g, hide, .004, .16, .003, 0); boot(B, s, grey, gun, plate, .2, 1.14, 6); lame(B, a + V3(sg * .01, 0, .03), sg, .125, .12, 'upperarm_' + s, plate, None, 104, .02, .03, .006); rigid(B, box('ArmTape', a + V3(sg * .075, .0, .135), (.05, .07, .008), bevel=.002), 'upperarm_' + s, red)
+    # the pack: everything he needs to leave nothing standing
+    bk = V3(0, .22, neck - .2); rigid(B, box('Pack', bk, (.32, .17, .4), bevel=.035), 'spine_03', grey); rigid(B, box('PackTop', bk + Z * .21, (.33, .19, .08), bevel=.03), 'spine_03', snow); rigid(B, tube('Drum', [bk + V3(x, .05, -.25) for x in (-.15, -.145, .145, .15)], .07, 20), 'spine_03', gun); rigid(B, tube('DrumWire', [bk + V3(-.1 + .2 * k / 40, .05 + .074 * math.cos(k * 1.5), -.25 + .074 * math.sin(k * 1.5)) for k in range(41)], .0055, 5), 'spine_03', wirem)
+    for sx in (1, -1): c = bk + V3(sx * .2, .0, -.02); rigid(B, tube('Mine', [c - X * sx * .02, c + X * sx * .035], .088, 24), 'spine_03', gun); rigid(B, tube('MineRim', [c + X * sx * .036 + V3(0, math.cos(t) * .07, math.sin(t) * .07) for t in [2 * math.pi * k / 24 for k in range(24)]], .007, 6, True), 'spine_03', red); rigid(B, blob('MineLed', c + X * sx * .04, (.012, .022, .022), 2, seg=14, rows=8), 'spine_03', led)
+    rigid(B, tube('Aerial', [bk + V3(-.12, .0, .2), bk + V3(-.14, .03, .5), bk + V3(-.17, .08, .72)], lambda q: .006 * (1 - .6 * q), 6), 'spine_03', gun)
+    roll(B, 'Scarf', ((.084, .05), (.112, .06), (.126, .01), (.108, -.03)), .03, wool, neck + .0, 1., 1.)
+    helm = shell(B, 'Helmet', lambda c, i: headw(B, i) > .4 and c.z > hd.z + .152 - .1 * max(0, min(1, (c.y - hd.y + .07) / .1)), .03, 6, hems=8); finish(B, helm, snow, .012, .2, .006, trim=(gun, .006)); ht = Lay(tree_of(B, [helm])); q0 = (ht.ray_cast(V3(0, -1, hd.z + .2), Y)[0] or V3(0, -.13, hd.z + .2)); rigid(B, box('Mount', q0 + V3(0, -.012, .005), (.045, .03, .04), bevel=.006), 'Head', gun)
+    for sx in (1, -1): q = q0 + V3(sx * .03, -.03, .035); rigid(B, tube('Optic', [q + V3(0, .02, 0), q + V3(0, -.055, .012)], .0215, 18), 'Head', gun); rigid(B, blob('OpticGlass', q + V3(0, -.056, .012), (.017, .005, .017), 2, seg=16, rows=6), 'Head', amber); rigid(B, blob('EarCup', hd + V3(sx * .1, .0, .07), (.028, .042, .05), 2.6, seg=18, rows=10), 'Head', gun)
+    # the clacker lives in his right hand
+    g0, U, L, N = held(B, 'r'); R = Matrix((U, L, N)).transposed(); rigid(B, box('Clacker', g0 + N * .03, (.038, .05, .13), R, .01), 'hand_r', gun); rigid(B, box('Trigger', g0 + N * .1 + L * .02, (.03, .07, .016), R, .005), 'hand_r', red); rigid(B, blob('ClackLed', g0 + N * .08 - L * .026, (.007, .007, .007), 2, seg=10, rows=6), 'hand_r', led)
+    B.obj.name = 'Body'; B.scale = {}; return B
+
+
+def architect():
+    """Gaunt, patient, certain. A suit of living circuitry and a visor full of code; he has notes on your reality."""
+    B = Body('light', dict(arm=-.012, fore=-.01, torso=-.016, leg=-.012, soft=2)); bone, sh, elbow, wrist, waist, ank, neck, hd = marks(B); X, Y, Z = V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1); c0 = hd + V3(0, -.012, .09)
+    for o in B.face: D.objects.remove(o)
+    B.face = []
+    suit = mat('Board', '0c1f1c', 'leather', .45, .2, wear='3f7a6c', dirt=.4, fab='fabric_leather_02', bump=.9, cracks=(26, .014, '2affc8', 2.6, None)); coat = mat('Coat', 'e3e6e2', 'cloth', .55, var=.1, wear='ffffff', dirt=.5, fab='cotton_jersey', bump=.7); lin = mat('CoatLining', '10302a', 'cloth', .6, emit=('18b890', .25), fab='cotton_jersey'); blk = mat('Chip', '121415', 'metal', .35, .6, wear='8a9492', dirt=.5); gold = mat('Trace', 'c89b3c', 'metal', .25, 1., wear='ffe6a8', dirt=.3); code = mat('Code', '03241c', 'metal', .2, .2, emit=('38ffce', 5.)); err = mat('Error', '2c0418', 'metal', .2, .2, emit=('ff3c8c', 5.)); glass = mat('Visor', '04100e', 'metal', .04, .9, emit=('0c5a48', .4), wear='ffffff', dirt=.1)
+    sk = shell(B, 'Suit', lambda c, i: ank - .07 < c.z < neck + .05 and headw(B, i) < .6, .005, 2, cover=True, hems=6); finish(B, sk, suit, .003, .24, .003, 0); hdsh = shell(B, 'Skull', lambda c, i: headw(B, i) > .3, .014, 7, hems=6); finish(B, hdsh, blk, .006, .2, .004)
+    B.obj.data.materials.clear(); B.obj.data.materials.append(suit)
+    for s in 'lr':
+        sg = 1 if s == 'l' else -1; kn, ft = bone['calf_' + s][0], bone['foot_' + s][0]; a, e, w = bone['upperarm_' + s][0], bone['lowerarm_' + s][0], bone['hand_' + s][0]
+        boot(B, s, blk, blk, gold, .16, .9, 0)
+        for k in range(5): q = e.lerp(w, .12 + .18 * k); rigid(B, box('Chip', q + V3(0, .0, .05), (.05, .05 + .01 * (k % 2), .014), bevel=.003), 'lowerarm_' + s, blk); [rigid(B, tube('Pin', [q + V3(x, sy * .03, .052), q + V3(x, sy * .043, .04)], .0022, 5), 'lowerarm_' + s, gold) for x in (-.016, 0, .016) for sy in (1, -1)]; rigid(B, box('ChipLit', q + V3(0, 0, .059), (.02, .02, .003), bevel=.001), 'lowerarm_' + s, err if k == 3 else code)
+        for n_ in ('index', 'middle', 'ring', 'pinky', 'thumb'):
+            t_ = f'{n_}_03_{s}'
+            if t_ in bone: p0, p1 = bone[t_][0], bone[t_][1]; d = (p1 - p0).normalized(); rigid(B, tube('Stylus', [p0 - d * .005, p1 + d * .035, p1 + d * .05], lambda q: .009 * (1 - .8 * q), 9), t_, blk); rigid(B, blob('Nib', p1 + d * .05, (.0035, .0035, .0035), 2, seg=8, rows=6), t_, code)
+        for k in range(3): strap(B, limb_ring(kn, ft, .2 + .25 * k, .1), .007, gold, [sk], .003, .003, True, reach=.08)
+    ct = shell(B, 'Coat', lambda c, i: waist + .0 < c.z < neck + .0 and abs(c.x) < wrist - .1 and headw(B, i) < .4 and not (c.y < 0 and abs(c.x) < .05 + .05 * max(0, (c.z - waist) / .4)), lambda c, i: .03, 6, hems=10); finish(B, ct, coat, .008, .3, .006, trim=(gold, .004))
+    for nm, a0, a1 in (('TailL', -58, 88), ('TailR', 92, 238)): skirt(B, nm, coat, waist + .05, a0, a1, lambda q: ank + .16, .15, (.0, .01, .0), clear=.062, folds=8, wave=.012, thick=.014); skirt(B, nm + 'In', lin, waist + .04, a0, a1, lambda q: ank + .2, .09, (.0, .01, .0), clear=.008, folds=8, wave=.012, thick=.01)
+    lay = Lay(tree_of(B, [sk, ct])); f = lambda x, z, k: (lay.ray_cast(V3(x, -1, z), Y)[0] or V3(x, -.13, z)) + V3(0, -k, 0)
+    for k in range(6): z = neck - .06 - .062 * k; rigid(B, box('Spine', f(0, z, .006), (.05 - .004 * k, .016, .04), bevel=.005), 'spine_03' if k < 3 else 'spine_02' if k < 5 else 'spine_01', blk); rigid(B, box('SpineLit', f(0, z, .015), (.026 - .002 * k, .004, .012), bevel=.001), 'spine_03' if k < 3 else 'spine_02' if k < 5 else 'spine_01', code)
+    for sx in (1, -1):
+        for k in range(4): z = neck - .1 - .07 * k; strap(B, [f(sx * (.028 + .05 * t), z - .02 * (t > .5), .004) for t in (0, .25, .5, .75, 1.)], .005, gold, [sk], .004, .003, bone='spine_02', reach=.2)
+        flat(rigid(B, blade('Collar', [(.03, .0), (.1, .03), (.13, .2), (.1, .25), (.06, .12)], V3(0, .05, neck - .02), X * sx, Z, Y, .008, .005), 'spine_03', coat))
+    # the visor: one sheet of black glass with rows of code running down it
+    R = lambda t, z, k=0.: c0 + V3(math.sin(t) * (.1 + k), -math.cos(t) * (.125 + k), z); W = 26; zs = [-.075, -.04, .0, .045, .085]; vv = [R(-1.25 + 2.5 * j / W, z * (1 - .12 * abs(-1.25 + 2.5 * j / W))) for z in zs for j in range(W + 1)]; fc = [[r_ * (W + 1) + j, r_ * (W + 1) + j + 1, (r_ + 1) * (W + 1) + j + 1, (r_ + 1) * (W + 1) + j] for r_ in range(len(zs) - 1) for j in range(W)]; o = mesh('Visor', vv, fc); apply(o, 'SOLIDIFY', thickness=.008, offset=-1); rigid(B, o, 'Head', glass)
+    import random
+    r = random.Random(3)
+    for row in range(9):
+        t = -1.05
+        while t < 1.0:
+            ln = r.uniform(.05, .26); z = .068 - .0165 * row
+            if r.random() < .72: rigid(B, tube('Line', [R(t + ln * q, z * (1 - .1 * abs(t)), .0035) for q in (0, .5, 1)], .0026, 5), 'Head', err if r.random() < .1 else code)
+            t += ln + .05
+    for k in range(7): x = (k - 3) * .022; rigid(B, tube('Fin', [c0 + V3(x, .05, .09), c0 + V3(x * 1.15, .09, .13 + .02 * (k % 2))], .0055, 6), 'Head', gold if k % 2 else blk)
+    for k in range(6): an = math.radians(200 + 28 * k + (0 if k < 3 else 0)); q = c0 + V3(math.cos(an) * .06, .07, -.02 + math.sin(an) * .03); rigid(B, tube('Cable', smoothpath([q, q + V3((k - 2.5) * .02, .06, -.08), V3((k - 2.5) * .045, .17, neck - .1)], 4), .0085, 7), 'neck_01', blk)
+    for k in range(22):  # pieces of a better world, still loading
+        a = 2 * math.pi * k / 22 * 2.4; h = k / 22; q = V3(math.cos(a) * (.34 + .1 * r.random()), .12 + math.sin(a) * .3, waist - .1 + .95 * h); q.y = max(q.y, .1); z = .012 + .03 * r.random(); rigid(B, box('Voxel', q, (z, z, z), bevel=z * .08), 'spine_02', (code, blk, coat, blk, err)[k % 5])
+    B.obj.name = 'Body'; B.scale = dict(hand_l=1.06, hand_r=1.06); return B
+
+
+def prism():
+    """She feels what the whole room feels and hands it back as light. Cut glass, white cloth, and every colour there is."""
+    B = Body('dark', dict(female=1, arm=-.001, fore=-.002, torso=.0, leg=.0, soft=2)); bone, sh, elbow, wrist, waist, ank, neck, hd = marks(B); X, Y, Z = V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1); c0 = hd + V3(0, -.012, .09); eyes_brows(B, '1a1210', ('ffffff', 2.6))
+    white = mat('White', 'e8e6ec', 'cloth', .6, var=.1, wear='ffffff', dirt=.5, fab='cotton_jersey', bump=.9); ink_ = mat('Ink', '1d2036', 'leather', .55, wear='6a72a8', dirt=.4, fab='fabric_leather_02', bump=1.); silver = mat('Silver', 'c4cad8', 'metal', .14, 1., wear='ffffff', dirt=.35); hair = mat('Hair', 'f1eef6', 'leather', .6, var=.12, wear='ffffff', dirt=.05)
+    col = ['ff4d6a', 'ff9a3c', 'ffe14d', '4dff9a', '3cc8ff', '7a6cff', 'e85cff']; gl = [mat('Ray%d' % k, c, 'glow', .08, emit=(c, 2.2)) for k, c in enumerate(col)]; clear = mat('Clear', 'd8ecff', 'glass', .04, .1, emit=('a8c8ff', .5), wear='ffffff', dirt=.05)
+    sk = shell(B, 'Suit', lambda c, i: ank - .07 < c.z < neck + .03 and headw(B, i) < .5 and not (abs(c.x) > sh + .05 and abs(c.x) < elbow + .02), .005, 2, cover=True, hems=6); finish(B, sk, ink_, .003, .22, .003, 0)
+    tp = shell(B, 'Tunic', lambda c, i: waist - .02 < c.z < neck - .02 and abs(c.x) < sh + .01 and not armw(B, i) > .5 and not (c.y < 0 and abs(c.x) < .05 * max(0, (c.z - neck + .16) / .14)), .014, 5, hems=8); finish(B, tp, white, .006, .28, .005, trim=(silver, .004))
+    plates(B, 'Breast', lambda c, i: waist + .17 < c.z < neck - .04 and abs(c.x) < sh - .01 and c.y < .02 and not armw(B, i) > .5, .028, [V3(sx * .09, -.2, neck - .1 - .1 * k) for sx in (1, -1) for k in range(1)] if 0 else [V3(0, -.2, neck - .15)], ink_, 7, gap=.004, thick=.008, bev=.004)
+    S = lambda nm, m, a0, a1, zb, g, **k: skirt(B, nm, m, waist + .03, a0, a1, lambda q: zb + .02 * math.sin(q * 11), g, (.0, .05, .01), clear=.03, folds=16, wave=.016, thick=.018, **k)
+    S('Back', white, 20, 160, ank + .12, .2); S('SideL', white, -40, 14, ank + .34, .13); S('SideR', white, 166, 220, ank + .34, .13); belt(B, girdle(B, waist + .03, .07, .016, [tp]), .04, .012, silver)
+    lay = Lay(tree_of(B, [tp])); f = lambda x, z, k: (lay.ray_cast(V3(x, -1, z), Y)[0] or V3(x, -.14, z)) + V3(0, -k, 0)
+    for k in range(7): a = math.radians(200 + 23.3 * k); q = V3(math.cos(a) * .17, math.sin(a) * .15, waist - .02); flat(rigid(B, shard('Drop', q + V3(0, -.03, .03), q + V3(math.cos(a) * .05, -.05, -.2 - .06 * math.sin(k * math.pi / 6)), .021, .016, (1, 0, 0), .3), 'pelvis', gl[k]))
+    c = f(0, neck - .16, .034); flat(rigid(B, shard('Heart', c + Z * .075, c - Z * .085, .036, .03, (1, 0, 0), .42), 'spine_03', clear)); [flat(rigid(B, shard('Spread', c + V3(0, -.004, 0) + V3(math.cos(t), 0, math.sin(t)) * .045, c + V3(math.cos(t), .1, math.sin(t)) * .13, .0095, .007, (0, 1, 0), .3), 'spine_03', gl[k])) for k, t in enumerate([math.pi * (1.08 + .14 * j) for j in range(7)])]
+    for s in 'lr':
+        sg = 1 if s == 'l' else -1; kn, ft = bone['calf_' + s][0], bone['foot_' + s][0]; a, e, w = bone['upperarm_' + s][0], bone['lowerarm_' + s][0], bone['hand_' + s][0]
+        boot(B, s, white, silver, silver, .2, .94, 0); plates(B, 'Brace', lambda c, i, sg=sg: elbow + .05 < c.x * sg < wrist - .0 and armw(B, i) > .5, .014, [e.lerp(w, .5) + V3(0, y, 0) for y in (-.06, .06)], silver, 4, gap=.006, thick=.008, bev=.003)
+        for k in range(5): q = e.lerp(w, .1 + .18 * k); flat(rigid(B, shard('Facet', q + V3(-sg * .02, 0, .035), q + V3(sg * .03, .03, .12 - .012 * k), .018, .014, (0, 1, 0), .35), 'lowerarm_' + s, gl[(k + (0 if sg > 0 else 3)) % 7]))
+        for k in range(6): d = V3(sg * (.55 + .12 * k), .12 - .05 * k, 1.1 - .2 * k).normalized(); q = a + V3(sg * (-.01 + .014 * k), .01 * k - .02, .075 - .012 * k); flat(rigid(B, shard('Mantle', q - d * .03, q + d * (.19 - .018 * abs(k - 2)), .027, .02, (0, 1, 0), .35), 'upperarm_' + s, clear if k % 2 else gl[(k + (1 if sg > 0 else 4)) % 7]))
+    # a broken ring of colour that follows her around
+    hc = hd + V3(0, .17, .1)
+    for k in range(21): t = math.radians(-35 + 250 * k / 20); d = V3(math.cos(t), 0, math.sin(t)); L = .1 + .05 * (k % 3 == 0) + .03 * (k % 2); flat(rigid(B, shard('Halo', hc + d * .25, hc + d * (.25 + L), .017, .012, (0, 1, 0), .35), 'spine_03', gl[k % 7] if k % 3 else clear))
+    hairdo(B, c0, lambda d: d.z > .02 - .5 * max(0, d.y) and not (d.y < -.6 and d.z < .5) and not (abs(d.x) > .86 and d.y < .1 and d.z < .1), 460, lambda q, w: V3(q.x * 7 + 1.4 * math.sin(w * 9 + q.y * 30), q.y * 6 + .6 + 1.4 * math.cos(w * 8 + q.x * 30), .9 * math.sin(w * 10 + q.x * 22) + .4), lambda d: .085 + .035 * max(0, d.z), .0135, (hair, gl[6], .05), 9, .014, 9, .8)
+    for k in range(3): z = hd.z + .075 - .016 * k; h = B.bvh.ray_cast(V3(.05, -1, z), Y)[0]; flat(rigid(B, shard('Mark', h + V3(0, -.002, .006), h + V3(.004, -.002, -.006), .004, .002, (1, 0, 0), .5), 'Head', gl[k * 2]))
+    B.obj.name = 'Body'; B.scale = {}; return B
+
+
 def locs(B, c0, pick, n, flow, length, width, hair, cuff, seed=3, steps=13):
     """Locs: round, rope-like, each rooted on the scalp and resting on the ones below. Some carry a metal cuff."""
     import random
@@ -2652,7 +2844,7 @@ def wockee():
 # ------------------------------------------------------------------ run
 for name in ONLY:
     bpy.ops.wm.read_factory_settings(use_empty=True); D = bpy.data
-    B = {'rook': rook, 'cable': cable, 'forge': forge, 'cipher': cipher, 'king': king, 'volt': volt, 'halfsword': halfsword, 'coldforge': coldforge, 'epochus': epochus, 'lavaeyes': lavaeyes, 'skullbash': skullbash, 'cassian': cassian, 'silhouette': silhouette, 'widow': widow, 'shipking': shipking, 'wockee': wockee, 'vex': vex, 'gunner': gunner, 'echo': echo, 'marcus': marcus, 'reflect': reflect, 'gravity': gravity, 'voidbane': voidbane, 'spinover': spinover, 'og': forge_og, 'au': forge_au, 'sup': forge_sup, 'f88': forge_88, 'f666': forge_666, 'robo': forge_robo, 'prime': forge_prime, 'weak': forge_weak}[name]()
+    B = {'rook': rook, 'cable': cable, 'forge': forge, 'cipher': cipher, 'king': king, 'volt': volt, 'halfsword': halfsword, 'coldforge': coldforge, 'epochus': epochus, 'lavaeyes': lavaeyes, 'skullbash': skullbash, 'cassian': cassian, 'silhouette': silhouette, 'widow': widow, 'shipking': shipking, 'wockee': wockee, 'vex': vex, 'gunner': gunner, 'echo': echo, 'marcus': marcus, 'reflect': reflect, 'atomic': atomic, 'oblivion': oblivion, 'ante': ante, 'farid': farid, 'architect': architect, 'prism': prism, 'gravity': gravity, 'voidbane': voidbane, 'spinover': spinover, 'og': forge_og, 'au': forge_au, 'sup': forge_sup, 'f88': forge_88, 'f666': forge_666, 'robo': forge_robo, 'prime': forge_prime, 'weak': forge_weak}[name]()
     strip_covered(B)
     count = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons)
     cloth = [o for o in D.objects if o.type == 'MESH' and count(o) > 2500 and o is not B.obj and o.name not in ('Eyes', 'Brows') and not o.name.startswith('Sigil')]; total = sum(count(o) for o in cloth); rest = 34000 / max(1, total)
