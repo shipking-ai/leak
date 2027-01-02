@@ -5,6 +5,7 @@ import type { StrikeDef } from '../game/characters';
 import { STRIKES } from '../game/characters';
 import type { CharId } from '../game/moves';
 import { KEYS } from './awaken';
+import { callK, combo, dropK, gripK, heldK, hitK } from './shapes';
 
 const k = (f: number, c: string, t: number, e: Key['e'] = 'io', o: Partial<Key> = {}): Key => ({ f, c, t, e, ...o });
 const low = { spine_01: [14, 0, 0], spine_02: [10, 0, 0] } as const, back = { spine_01: [-16, 0, 0], spine_02: [-14, 0, 0], Head: [10, 0, 0] } as const;
@@ -28,6 +29,7 @@ const dig = { spine_01: [24, 0, 0], spine_02: [18, 0, 0], Head: [-26, 0, 0] } as
 /** Chin up, arms loose: how the other person hangs in a finisher. */
 const limp = { Head: [-22, 0, 0], spine_02: [-8, 0, 0] } as const, chin = { Head: [14, 0, 0], spine_02: [12, 0, 0] } as const;
 const lean = { spine_01: [-4, 0, 0], spine_02: [-3, 0, 0], Head: [-8, 0, 0] } as const;
+
 export const CHOREO: Record<string, Key[]> = {
   // ---- finishers: `+` is the fighter doing it, `-` the one it is done to
   'fin0+': [k(0, 'hook', 0.12), k(8, 'cross', 0.17, 'out', { add: coilR }), k(12, 'cross', 0.36, 'snap', { z: 0.1, add: openR }), k(26, 'cross', 0.38, 'out', { y: 0.03, add: openR }), k(46, 'cross', 0.39, 'lin', { y: 0.02, add: openR }), k(54, 'ground_pound', 0.73, 'snap', { y: -0.08, add: low }), k(74, 'ground_pound', 0.78, 'lin', { y: -0.1, add: low }), k(80, 'hook', 0.12, 'out', { y: -0.22, add: { spine_01: [12, 24, 0], spine_02: [10, 20, 0], Head: [0, -20, 0] } }), k(86, 'hook', 0.29, 'snap', { y: 0.12, z: 0.1, add: back }), k(102, 'hook', 0.33, 'out', { y: 0.02 }), k(120, 'fight_idle', 0.2)],
@@ -130,6 +132,30 @@ export const CHOREO: Record<string, Key[]> = {
   doubleshift: [k(0, 'dash', 0.05), k(6, 'dash', 0.16, 'out', { y: -0.22, flip: 10, add: dig }), k(17, 'hook', 0.1, 'hold', { spin: -60, add: wound }), k(20, 'hook', 0.29, 'snap', { spin: 20, z: 0.26, add: thru }), k(26, 'dual_cross', 0.3, 'out', { spin: 200, y: -0.14, add: wound }), k(31, 'dual_cross', 0.65, 'snap', { spin: 370, z: 0.34, y: 0.04, add: thru }), k(40, 'dual_cross', 0.72, 'out', { spin: 390, z: 0.3, y: -0.1, add: dig }), k(54, 'fight_idle', 0.3, 'io', { spin: 360 })],
   headwind: [k(0, 'fight_idle', 0.2), k(8, 'power_up', 0.3, 'out', { y: -0.2, z: -0.12, add: dig }), k(17, 'dual_cross', 0.28, 'out', { z: -0.26, y: -0.1, add: arch }), k(22, 'dual_cross', 0.65, 'snap', { z: 0.44, y: -0.12, add: dig }), k(34, 'dual_cross', 0.7, 'lin', { z: 0.4, y: -0.14, add: dig }), k(60, 'fight_idle', 0.3)],
   samedream: [k(0, 'dash', 0.05), k(14, 'block', 0.4, 'out', { y: -0.28, spin: -90, add: wound }), ...Array.from({ length: 12 }, (_, i) => i).map((i) => k(22 + i * 6.5, i % 3 === 2 ? 'kick_round' : i % 2 ? 'dual_cross' : 'hook', i % 3 === 2 ? 0.44 : i % 2 ? 0.65 : 0.29, 'lin', { spin: 300 * (i + 1), y: 0.1 + i * 0.09, add: thru })), k(106, 'overhead', 0.5, 'out', { spin: 3600, y: 1.4, add: arch }), k(114, 'kick_front', 0.42, 'snap', { spin: 3600, y: -0.1, add: dig }), k(124, 'ground_pound', 0.79, 'out', { spin: 3600, y: -0.14, add: dig }), k(146, 'fight_idle', 0.3, 'io', { spin: 3600 })],
+  // OG BLASTFORGE
+  'fin24+': gripK(104, 138, 'slam', 0.1), 'fin24-': heldK(104, 138, [44, 62, 80]),
+  twofires: combo(['jab', 'hook', 'both'], 16, 6, 52, 30), conquest: hitK('pound', 26, 70, { y: -0.18 }), untouchable: hitK('both', 28, 60, { spin: 360, y: 0.06 }), therule: hitK('hook', 12, 44, { z: 0.34 }), 'therule+': gripK(62, 88, 'front'), trueform: callK(28, 120, 156, 1.1, 0),
+  // AU BLASTFORGE
+  'fin25+': gripK(100, 134, 'rise', 0.14), 'fin25-': heldK(100, 134, [], 360),
+  girder: hitK('both', 20, 50), framework: hitK('pound', 22, 66), loadbearing: hitK('side', 24, 58, { z: 0.5 }), cage: callK(18, 54, 74, 0.2), cathedral: callK(28, 116, 150, 0.8),
+  // SUPERIOR
+  'fin26+': gripK(98, 132, 'kick', 0.12), 'fin26-': heldK(98, 132, [48, 66]),
+  lion: hitK('both', 22, 56, { z: 0.44 }), brushstroke: hitK('arc', 18, 52, { spin: 360 }), encore: dropK(10, 32, 74), pride: hitK('slash', 20, 68, { spin: 360 }), masterpiece: callK(26, 112, 148, 0.7, 360),
+  // FORGE-88
+  'fin27+': gripK(98, 132, 'both', 0.06), 'fin27-': heldK(98, 132, []),
+  lefthand: hitK('jab', 18, 50, { z: 0.44 }), righthand: hitK('hook', 17, 52, { z: 0.42 }), flashboil: hitK('pound', 20, 62), blackice: combo(['hook', 'kick'], 22, 12, 58, 200), bothhands: callK(26, 114, 148, 0.8),
+  // DEMON-666
+  'fin28+': gripK(102, 136, 'slam', 0.5), 'fin28-': heldK(102, 136, [60], 180),
+  brimstone: combo(['hook', 'jab', 'hook', 'both'], 16, 5, 56, 24), hornsfirst: [k(0, 'fight_idle', 0.2), k(7, 'power_up', 0.34, 'out', { y: -0.3, z: -0.16, add: dig }), k(13, 'dash', 0.2, 'snap', { y: -0.34, flip: 24, add: dig }), k(32, 'dash', 0.4, 'lin', { y: -0.34, flip: 26, add: dig }), k(38, 'awaken', 0.55, 'snap', { y: 0.06, flip: -12, add: arch }), k(60, 'fight_idle', 0.3)], wingbeat: callK(9, 20, 58, 0.4), collect: hitK('hook', 11, 44), 'collect+': gripK(66, 92, 'slam', 0.6), openfloor: callK(28, 116, 150, 1),
+  // ROBO-FORGE
+  'fin29+': gripK(102, 134, 'blast', 0.04), 'fin29-': heldK(102, 134, []),
+  salvo: [k(0, 'fight_idle', 0.2), k(9, 'dual_cross', 0.3, 'out', { y: -0.12, add: wound }), k(12, 'dual_cross', 0.65, 'snap', { y: -0.14, z: 0.2, add: low }), ...[17, 22, 27, 32].map((f, i) => k(f, 'dual_cross', i % 2 ? 0.65 : 0.56, 'snap', { y: -0.14, z: i % 2 ? 0.2 : 0.12, add: low })), k(54, 'idle_ready', 0.3)], targetlock: hitK('blast', 28, 64, { z: 0.08, end: 'idle_ready' }), ram: [k(0, 'fight_idle', 0.2), k(8, 'power_up', 0.34, 'out', { y: -0.24, add: dig }), k(12, 'dash', 0.2, 'snap', { y: -0.1, flip: 34, add: dig }), k(29, 'dash', 0.4, 'lin', { y: -0.1, flip: 36, add: dig }), k(34, 'hook', 0.29, 'snap', { z: 0.3, add: thru }), k(56, 'idle_ready', 0.3)], recalculate: hitK('rise', 22, 58, { y: 0.16, end: 'idle_ready' }), terminate: [k(0, 'power_up', 0.05), k(16, 'power_up', 0.36, 'out', { y: -0.26, add: dig }), k(24, 'levitate', 0.4, 'snap', { y: 0.6, add: arch }), k(60, 'levitate', 0.9, 'lin', { y: 0.7, add: arch }), k(70, 'blast', 0.2, 'out', { y: 0.5, z: -0.2, add: dig }), k(76, 'blast', 0.45, 'snap', { y: 0.4, z: 0.1, add: low }), k(112, 'blast', 0.46, 'lin', { y: 0.3, z: -0.2, add: low }), k(118, 'dual_cross', 0.65, 'snap', { y: 0, z: 0.3, add: thru }), k(130, 'dual_cross', 0.7, 'out', { y: -0.1, z: 0.3, add: dig }), k(150, 'idle_ready', 0.3)],
+  // PLANET PRIME
+  'fin30+': gripK(108, 142, 'slam', 0.16), 'fin30-': heldK(108, 142, [], 720),
+  smallmoon: hitK('slam', 30, 70, { z: 0.34 }), tectonics: hitK('pound', 26, 76, { y: -0.2 }), hightide: callK(14, 28, 68, 0.2), orbit: callK(20, 62, 84, 0.3), extinction: callK(30, 126, 160, 0.7),
+  // WEAK BLASTFORGE
+  'fin31+': [k(0, 'hook', 0.29), k(16, 'greet', 0.3, 'out', { y: 0, z: -0.2, add: back }), k(40, 'greet', 0.8, 'lin', { z: -0.2 }), k(56, 'power_up', 0.3, 'io', { y: -0.06, add: low }), k(74, 'awaken', 0.4, 'out', { y: 0.02, z: -0.26, add: arch }), k(96, 'awaken', 0.6, 'lin', { y: 0.05, z: -0.36, add: arch }), k(104, 'dual_cross', 0.65, 'snap', { z: 0.2, y: -0.12, add: dig }), k(116, 'hit', 0.1, 'snap', { z: -0.3, add: back }), k(134, 'dance', 0.3, 'io')], 'fin31-': [k(0, 'hit_head', 0.06), k(14, 'fight_idle', 0.3, 'out'), k(44, 'foldarms', 0.4, 'io', { spin: 10 }), k(96, 'foldarms', 0.7, 'lin', { spin: 0, add: chin }), k(104, 'hit_head', 0.1, 'snap', { flip: -30, add: back }), k(134, 'ko', 0.7, 'lin', { flip: -700 })],
+  sparkler: [k(0, 'fight_idle', 0.2), k(8, 'sword_b', 0.26, 'out', { y: -0.06, add: wound }), ...[12, 18, 24, 30].map((f, i) => k(f, i % 2 ? 'sword_a' : 'sword_b', i % 2 ? 0.5 : 0.44, 'snap', { z: 0.14, y: i % 2 ? 0.04 : -0.06, add: thru })), k(40, 'fight_idle', 0.3)], smallfire: hitK('jab', 16, 42, { z: 0.24 }), waitwait: [k(0, 'fight_idle', 0.2), k(5, 'hit', 0.1, 'snap', { y: -0.06, z: -0.2, add: back }), k(14, 'dizzy', 0.3, 'out', { spin: -20, add: arch }), k(26, 'dizzy', 0.6, 'lin', { spin: 20, y: -0.1, add: low }), k(32, 'dual_cross', 0.28, 'out', { y: -0.2, add: dig }), k(36, 'dual_cross', 0.65, 'snap', { z: 0.4, y: -0.1, add: thru }), k(54, 'fight_idle', 0.3)], hotwax: hitK('slam', 20, 50), twocandles: callK(30, 106, 140, 0.16),
   // VEX
   'fin16+': [k(0, 'dual_cross', 0.3), k(12, 'dual_cross', 0.39, 'snap', { z: 0.1, add: openR }), ...[24, 30, 36, 42, 48, 54].flatMap((f, i) => [k(f - 3, i % 2 ? 'sword_a' : 'dual_cross', i % 2 ? 0.3 : 0.22, 'out', { spin: i % 3 === 2 ? 360 * Math.floor(i / 3) + 180 : 360 * Math.floor((i + 1) / 3), add: coilR }), k(f, i % 2 ? 'sword_a' : 'dual_cross', i % 2 ? 0.5 : 0.39, 'snap', { spin: 360 * Math.floor((i + 1) / 3), z: 0.14, add: openR })]), k(62, 'foldarms', 0.3, 'io', { spin: 720, add: { Head: [-10, 0, 8] } }), k(74, 'block', 0.4, 'out', { spin: 720, z: 0.1, add: { Head: [12, 0, 0] } }), k(84, 'sword_guard', 0.3, 'out', { spin: 900, z: -0.5, add: { Head: [6, 0, 0] } }), k(98, 'foldarms', 0.4, 'io', { spin: 900, z: -0.7, add: { Head: [14, 0, 0] } }), k(128, 'foldarms', 0.6, 'lin', { spin: 900, z: -0.7, add: { Head: [10, 0, 6] } })],
   'fin16-': [k(0, 'hit_head', 0.06), ...[12, 24, 30, 36, 42, 48, 54].map((f, i) => k(f, i % 2 ? 'hit_head' : 'hit', 0.12 + i * 0.008, 'snap', { spin: i % 2 ? 22 : -22, add: i % 2 ? limp : back })), k(66, 'dizzy', 0.3, 'out', { add: limp }), k(76, 'dizzy', 0.5, 'lin', { add: back }), k(90, 'levitate', 0.6, 'io', { add: back }), k(98, 'hit_head', 0.1, 'snap', { flip: -30 }), k(128, 'knockback', 0.44, 'lin', { flip: -60 })],
@@ -262,6 +288,7 @@ const THIRD: Record<CharId, StrikeDef> = [
   { clip: 'dual_cross', at: 0.65, limb: 'hand_r', lunge: 0.26 }, { clip: 'cross', at: 0.36, limb: 'hand_r', lunge: 0.24, add: { spine_01: [8, 12, 0] } },
   { clip: 'sword_b', at: 0.44, limb: 'hand_r', lunge: 0.28 }, { clip: 'cross', at: 0.36, limb: 'hand_r', lunge: 0.3 }, { clip: 'hook', at: 0.29, limb: 'hand_r', lunge: 0.26 },
   { clip: 'dual_cross', at: 0.65, limb: 'hand_r', lunge: 0.28 }, { clip: 'swing2h', at: 0.6, limb: 'hand_r', lunge: 0.3 }, { clip: 'sword_a', at: 0.5, limb: 'hand_r', lunge: 0.34 },
+  { clip: 'dual_cross', at: 0.65, limb: 'hand_r', lunge: 0.3 }, { clip: 'kick_side', at: 0.32, limb: 'foot_r', lunge: 0.28 }, { clip: 'kick_round', at: 0.44, limb: 'foot_r', lunge: 0.3 }, { clip: 'kick_round', at: 0.44, limb: 'foot_r', lunge: 0.28 }, { clip: 'hook', at: 0.29, limb: 'hand_r', lunge: 0.3 }, { clip: 'kick_side', at: 0.32, limb: 'foot_r', lunge: 0.28 }, { clip: 'overhead', at: 0.62, limb: 'hand_r', lunge: 0.3 }, { clip: 'kick_front', at: 0.42, limb: 'foot_r', lunge: 0.24 },
 ];
 const SLAM: StrikeDef = { clip: 'overhead', at: 0.52, limb: 'hand_r', flip: 0, add: { spine_01: [24, 0, 0], spine_02: [18, 0, 0] } };
 export function m1Strike(c: CharId, i: number, fin: string): StrikeDef { const s = STRIKES[c]; return i === 0 ? s.light1 : i === 1 ? s.light2 : i === 2 ? THIRD[c] : fin === 'upper' ? { ...s.launcher, hop: Math.max(0.3, s.launcher.hop ?? 0) } : fin === 'slam' ? SLAM : s.light3; }
