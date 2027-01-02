@@ -26,8 +26,12 @@ export const INK: Record<CharId, [number, number, number][]> = [
   [[0.85, 0.08, 0.4], [3.0, 0.95, 1.9]], [[0.8, 0.27, 0.04], [3.1, 1.6, 0.55]],
   [[0.03, 0.62, 0.45], [0.7, 3.0, 2.3]], [[0.5, 0.03, 0.04], [2.7, 2.5, 2.4]], [[0.3, 0.1, 0.85], [2.3, 1.9, 3.4]],
   [[0.28, 0.55, 0.04], [1.9, 3.0, 0.5]], [[0.42, 0.04, 0.62], [3.0, 0.9, 3.6]], [[0.6, 0.5, 0.22], [3.0, 2.6, 1.0]],
+  [[0.34, 0.05, 0.6], [2.6, 0.7, 3.5]], [[0.62, 0.36, 0.04], [3.3, 2.2, 0.5]], [[0.6, 0.36, 0.1], [2.5, 1.45, 0.42]], [[0.1, 0.42, 0.6], [1.2, 2.7, 3.5]], [[0.6, 0.03, 0.01], [3.7, 0.55, 0.2]], [[0.08, 0.24, 0.62], [0.9, 1.9, 3.7]], [[0.12, 0.42, 0.2], [1.3, 3.0, 1.5]], [[0.5, 0.26, 0.05], [3.0, 1.8, 0.6]],
 ];
 /** SKULL BASH carries two dragons: the red one is in his palette, this is the other. */
+/** What each Blastforge burns. Two colours for the ones with a fire in each hand. */
+export const BURN: Partial<Record<CharId, [number, number, number][]>> = { 2: [[1, 1, 1]], 24: [[1.25, 0.16, 2.1], [1, 1, 1]], 25: [[2.1, 1.15, 0.12]], 26: [[1.9, 1.05, 0.2], [2, 0.72, 0.12]], 27: [[0.25, 1.25, 2.1], [1, 1, 1]], 28: [[2.1, 0.1, 0.03], [1, 1, 1]], 29: [[0.16, 0.7, 2.1]], 30: [[0.35, 1.7, 0.5], [0.2, 0.95, 1.7]], 31: [[1, 1, 1]] };
+export const burn = (c: CharId): [number, number, number] => { const b = BURN[c] ?? BURN[2]!; return b[Math.floor(Math.random() * b.length)]; };
 export const DRAKE: [number, number, number][] = [[2.1, 0.13, 0.05], [0.03, 1.3, 0.3]];
 
 const VERT = /* glsl */`
@@ -222,7 +226,7 @@ export class VFX {
     const n = Math.round(3 + w * 7), c = INK[char];
     if (char === 0) for (let i = 0; i < n; i++) this.add(K.Shadow, p, { x: d.x * rnd(1, 5) + sgn() * 2, y: d.y * 2 + sgn() * 2 + 0.6, z: d.z * rnd(1, 5) + sgn() * 2 }, rnd(0.22, 0.5), 0.1, rnd(0.25, 0.3 + w * 0.4), c[1], 0.95, { drag: 4.5 });
     if (char === 1) for (let i = 0; i < 2 + w * 4; i++) this.bolt(p, p.clone().add(v3(d.x * 0.5 + sgn() * 0.8, sgn() * 0.8, d.z * 0.5 + sgn() * 0.8)), 0.05 + w * 0.03, rnd(0.06, 0.18));
-    if (char === 2) { for (let i = 0; i < n; i++) this.add(K.Fire, p, { x: d.x * rnd(0.5, 3) + sgn() * 1.4, y: rnd(0.5, 2.4), z: d.z * rnd(0.5, 3) + sgn() * 1.4 }, rnd(0.25, 0.5), 0.14, 0.26 + w * 0.36, [1, 1, 1], 1, { drag: 3.5, vr: 0, rot: 0 }); this.sparks(p, d, Math.round(4 + w * 10), 5, [3.4, 1.1, 0.2], 1, 5); }
+    if (BURN[char]) { for (let i = 0; i < n; i++) this.add(K.Fire, p, { x: d.x * rnd(0.5, 3) + sgn() * 1.4, y: rnd(0.5, 2.4), z: d.z * rnd(0.5, 3) + sgn() * 1.4 }, rnd(0.25, 0.5), 0.14, 0.26 + w * 0.36, burn(char), 1, { drag: 3.5, vr: 0, rot: 0 }); this.sparks(p, d, Math.round(4 + w * 10), 5, char === 2 ? [3.4, 1.1, 0.2] : INK[char][1], 1, 5); }
     if (char === 3) for (let i = 0; i < n * 1.6; i++) this.add(K.Glint, p, { x: d.x * rnd(1, 6) + sgn() * 2.6, y: sgn() * 2.4 + 1.4, z: d.z * rnd(1, 6) + sgn() * 2.6 }, rnd(0.3, 0.8), rnd(0.03, 0.09), 0.015, c[1], 1, { grav: 8, drag: 0.8, vr: sgn() * 16 });
     if (char === 5) { for (let i = 0; i < 2 + w * 3; i++) this.fork(p, p.clone().add(v3(d.x * 0.6 + sgn(), sgn() * 0.9, d.z * 0.6 + sgn()).multiplyScalar(0.7 + w * 0.6)), 0.05 + w * 0.035, rnd(0.08, 0.2), w > 0.6 ? 1 : 0); this.sparks(p, d, Math.round(4 + w * 12), 7, c[1], 0.8); if (w > 0.6) this.light(p, [0.45, 0.68, 1], 1.4 * w, 0.16, 9); }
     if (char === 6) { this.sparks(p, d, Math.round(4 + w * 12), 9, [2.8, 2.3, 1.9], 0.5); for (let i = 0; i < 1 + w * 2; i++) { const a = rnd(6.28), s = v3(Math.cos(a) * 0.6, Math.sin(a) * 0.9, Math.sin(a) * 0.6).multiplyScalar(0.5 + w * 0.8); this.bolt(p.clone().sub(s), p.clone().add(s), 0.035 + w * 0.025, rnd(0.07, 0.14), c[1]); } }
@@ -248,7 +252,7 @@ export class VFX {
   /** One small breath of a fighter's element: what comes off a blade that is only being held. */
   wisp(p: V, char: CharId) {
     const c = INK[char], up = { x: sgn() * 0.25, y: rnd(0.25, 0.9), z: sgn() * 0.25 };
-    if (char === 2) this.add(K.Fire, p, up, rnd(0.18, 0.34), 0.07, 0.11, [1, 1, 1], 0.9, { drag: 1.5, vr: 0, rot: 0 });
+    if (BURN[char]) this.add(K.Fire, p, up, rnd(0.18, 0.34), 0.07, 0.11, burn(char), 0.9, { drag: 1.5, vr: 0, rot: 0 });
     else if (char === 0 || char === 8) { this.add(K.Shadow, p, up, rnd(0.2, 0.4), 0.05, 0.12, c[0], 0.9, { drag: 2 }); if (char === 8) this.add(K.Glint, p, up, rnd(0.4, 0.8), 0.025, 0.006, c[1], 1, { drag: 1 }); }
     else if (char === 9) { this.add(K.Fire, p, up, rnd(0.16, 0.3), 0.05, 0.09, [1, 1, 1], 0.9, { drag: 1.5, vr: 0, rot: 0 }); this.lava(p, v3(0, -1, 0), 1, 0.6); }
     else if (char === 10) this.add(K.Fire, p, up, rnd(0.18, 0.34), 0.06, 0.11, DRAKE[Math.random() < 0.5 ? 0 : 1], 0.9, { drag: 1.5, vr: 0, rot: 0 });
@@ -299,7 +303,7 @@ export class VFX {
     this.crack(p, r * 1.35, 11, char === 2 ? 1 : 0); this.crater(p, r * 0.62); this.rubble(p, Math.round(12 + r * 7), 0.12 + r * 0.025, 5 + r); this.wave(p, r * 2, 0.5); this.wave(p, r * 1.2, 0.3, [0.7, 0.66, 0.6], 0.8);
     this.puff(p, Math.round(10 + r * 4), 0.6 + r * 0.2, 3.5 + r * 1.3, 1.6, this.dust, 0.62, 1.5); const q = p.clone(); q.y += 0.4; this.sign(q, v3(0, 1, 0), char, 1.6); this.light(q, INK[char][1], 0.5, 0.25, 8 + r * 2);
     if (char === 1) for (let i = 0; i < 9; i++) { const a = rnd(6.28); this.bolt(q, v3(p.x + Math.cos(a) * r, p.y + 0.05, p.z + Math.sin(a) * r), 0.09, rnd(0.1, 0.3)); }
-    if (char === 2) for (let i = 0; i < 12 + r * 3; i++) { const a = rnd(6.28), s = rnd(r); this.add(K.Fire, { x: p.x + Math.cos(a) * s, y: p.y + 0.1, z: p.z + Math.sin(a) * s }, { x: Math.cos(a), y: rnd(1.5, 4), z: Math.sin(a) }, rnd(0.4, 0.8), 0.2, rnd(0.4, 0.9), [1, 1, 1], 1, { drag: 1.4, vr: 0, rot: 0, delay: rnd(0.1) }); }
+    if (BURN[char]) for (let i = 0; i < 12 + r * 3; i++) { const a = rnd(6.28), s = rnd(r); this.add(K.Fire, { x: p.x + Math.cos(a) * s, y: p.y + 0.1, z: p.z + Math.sin(a) * s }, { x: Math.cos(a), y: rnd(1.5, 4), z: Math.sin(a) }, rnd(0.4, 0.8), 0.2, rnd(0.4, 0.9), burn(char), 1, { drag: 1.4, vr: 0, rot: 0, delay: rnd(0.1) }); }
     if (char === 5) { for (let i = 0; i < (this.lite ? 5 : 10); i++) { const a = (i / 10) * 6.283 + rnd(0.5); this.fork(q, v3(p.x + Math.cos(a) * r * 1.15, p.y + 0.06, p.z + Math.sin(a) * r * 1.15), 0.1, rnd(0.14, 0.34), 1); } this.fork(v3(p.x + sgn() * 2, p.y + 15, p.z + sgn() * 2), p, 0.42, 0.24, 4); this.light(v3(p.x, p.y + 2, p.z), [0.5, 0.72, 1], 3.2, 0.3, 14); }
     if (char === 6) { const a0 = rnd(6.28); for (let i = 0; i < 3; i++) { const a = a0 + i * 1.05, s = v3(Math.cos(a) * r, 0.06, Math.sin(a) * r); this.bolt(q.clone().sub(s), q.clone().add(s), 0.09, 0.22, INK[6][1]); } }
     if (char === 7) { this.spires(p, r * 0.85, 0.7 + r * 0.4, Math.round(6 + r * 3), 1.1, 0.07); this.wave(p, r * 1.7, 0.5, INK[7][1], 0.7); for (let i = 0; i < 6; i++) this.smoke(v3(p.x + sgn() * r, p.y + 0.2, p.z + sgn() * r), 0.6 + r * 0.15, [0.75, 0.88, 0.96], 0.3, 0.4); }
@@ -338,7 +342,7 @@ export class VFX {
     else if (f.char === 6) { if (Math.random() < 0.6) this.sparks(p, v3(0, 1, 0), 1, 2, INK[6][1], 0.5, -2); f.joint('hand_r', p); this.add(K.Glint, p, { x: sgn() * 0.4, y: rnd(0.4, 1.2), z: sgn() * 0.4 }, rnd(0.3, 0.6), 0.05, 0.01, INK[6][1], 1, { drag: 0.6 }); }
     else if (f.char === 7) { this.add(K.Smoke, p, { x: sgn() * 0.25, y: rnd(-0.5, 0.15), z: sgn() * 0.25 }, rnd(0.6, 1.1), 0.1, rnd(0.3, 0.55), [0.72, 0.87, 0.96], 0.28, { drag: 0.7 }); if (Math.random() < 0.4) this.add(K.Glint, p, { x: sgn() * 0.3, y: -0.2, z: sgn() * 0.3 }, rnd(0.5, 1), 0.035, 0.01, INK[7][1], 1, { grav: 1, drag: 0.8 }); }
     else if (f.char === 8) { this.add(K.Shadow, p, { x: sgn() * 0.25, y: rnd(0.2, 0.9), z: sgn() * 0.25 }, rnd(0.5, 0.9), 0.08, rnd(0.16, 0.34), INK[8][0], 0.9, { drag: 0.6 }); this.motes(p, 1, 0.7); if (Math.random() < 0.3) this.infall(f.joint('spine_03', v3()), 1.3, 2); }
-    else if (f.char === 2) this.add(K.Fire, p, { x: sgn() * 0.3, y: rnd(1, 2.2), z: sgn() * 0.3 }, rnd(0.3, 0.6), 0.1, rnd(0.16, 0.3), [1, 1, 1], 0.9, { drag: 0.5, vr: 0, rot: 0 });
+    else if (BURN[f.char]) this.add(K.Fire, p, { x: sgn() * 0.3, y: rnd(1, 2.2), z: sgn() * 0.3 }, rnd(0.3, 0.6), 0.1, rnd(0.16, 0.3), burn(f.char), 0.9, { drag: 0.5, vr: 0, rot: 0 });
     else if (f.char === 11) { f.joint(J[Math.floor(rnd(J.length))], p); this.sea(p, v3(0, 0.5, 0), 1, 1.6); f.joint('spine_03', p); p.y += 0.35; this.add(K.Smoke, p, { x: sgn() * 0.4, y: rnd(0.3, 0.9), z: sgn() * 0.4 }, 0.9, 0.3, 0.8, [0.2, 0.62, 0.74], 0.13); }
     else if (f.char === 13) { f.joint('hand_r', p); if (Math.random() < 0.5) this.smoke(p, 0.16, [0.5, 0.5, 0.54], 0.16, 1); else this.sparks(p, v3(0, 1, 0), 1, 2, INK[13][1], 0.8); }
     else if (f.char === 21) { f.joint(Math.random() < 0.5 ? 'hand_l' : 'hand_r', p); this.infall(p, 0.6, 1, INK[21][1]); if (Math.random() < 0.06) this.add(K.Dust, v3(p.x + rnd(-0.6, 0.6), 0.1, p.z + rnd(-0.6, 0.6)), v3(0, 1.4, 0), 0.9, 0.05, 0.03, INK[21][1], 0.5); }

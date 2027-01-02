@@ -104,15 +104,15 @@ export function patchBody(m: THREE.MeshStandardMaterial, u: BodyUniforms, smear:
 }
 
 /** Living fire: tongues lick upward and trail behind movement; hot at the root, red and ragged at the tips. */
-export function flameMaterial(src: THREE.MeshStandardMaterial, u: BodyUniforms): THREE.MeshStandardMaterial {
+export function flameMaterial(src: THREE.MeshStandardMaterial, u: BodyUniforms, tint?: readonly [number, number, number], /** candles: several small flames in one mesh, so height up the box means nothing */ tiny = false): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ name: 'Flame', color: 0x000000, roughness: 1, side: THREE.DoubleSide, transparent: true, depthWrite: true });
   src.dispose();
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u);
+    Object.assign(sh.uniforms, u, { uBurn: { value: tint ? new THREE.Vector4(...tint, 1) : new THREE.Vector4() } });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n uniform float uTime, uPower; uniform vec3 uCloth, uBox0, uBox1; varying vec3 vP01; varying float vHang;')
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>
-        vP01 = (position - uBox0) / uBox1; float up = clamp(vP01.y, 0.0, 1.0); vHang = up;
+        vP01 = (position - uBox0) / uBox1; float up = ${tiny ? '0.16' : 'clamp(vP01.y, 0.0, 1.0)'}; vHang = up;
         float lick = up * up * (0.6 + 0.4 * uPower);
         vec3 n = normalize(objectNormal);
         transformed += n * (sin(uTime * 11.0 - up * 9.0 + vP01.x * 7.0) * 0.022 + sin(uTime * 17.0 - up * 14.0 + vP01.z * 9.0) * 0.012) * up;
@@ -121,17 +121,18 @@ export function flameMaterial(src: THREE.MeshStandardMaterial, u: BodyUniforms):
         transformed += uCloth * 0.55 * lick;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\n${FRAG_HEAD}
-        float fn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float r = 0.0;
+        uniform vec4 uBurn; float fn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float r = 0.0;
           for (int k = 0; k < 8; k++) { vec3 o = vec3(k & 1, (k >> 1) & 1, (k >> 2) & 1); vec3 w = mix(1.0 - f, f, o); r += w.x * w.y * w.z * fract(sin(dot(i + o, vec3(12.99, 78.23, 37.72))) * 43758.55); } return r; }`)
       .replace('#include <opaque_fragment>', `
         float face = abs(dot(normalize(vViewPosition), normal)); float n1 = fn(vec3(vP01.x * 7.0, vP01.y * 5.0 - uTime * 3.2, vP01.z * 7.0)), n2 = fn(vec3(vP01.x * 15.0, vP01.y * 9.0 - uTime * 6.0, vP01.z * 15.0));
         float heat = face * 1.05 + (n1 * 0.7 + n2 * 0.35 - 0.5) - vHang * 0.75;
         vec3 fire = mix(vec3(0.55, 0.03, 0.0), vec3(3.2, 0.62, 0.04), smoothstep(-0.25, 0.3, heat)); fire = mix(fire, vec3(6.5, 3.3, 0.85), smoothstep(0.35, 0.95, heat));
+        if (uBurn.w > 0.0) fire = uBurn.rgb * (0.1 + 0.62 * dot(fire, vec3(0.34, 0.24, 0.1))) + vec3(1.6) * smoothstep(0.7, 1.2, heat);
         if (heat < -0.34 + vHang * 0.12) discard;
         if (uHue != 0.0) fire = hueTurn(fire, uHue); if (uInk.w > 0.0) fire = mix(inked(fire), fire, smoothstep(3.5, 9.0, fire.r + fire.g) * 0.35);
         outgoingLight = fire * uPower; diffuseColor.a = smoothstep(-0.4, 0.0, heat);
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'flame';
+  m.customProgramCacheKey = () => (tiny ? 'candle' : 'flame');
   return m;
 }

@@ -55,6 +55,15 @@ export const DIMS: Record<CharId, CharDims> = [
   { hipY: 0.95, torso: 0.56, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.42, foreArm: 0.39, thigh: 0.475, shin: 0.475, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.15 },
   { hipY: 1, torso: 0.57, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.44, foreArm: 0.41, thigh: 0.5, shin: 0.5, shoulderZ: 0.23, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.15 },
   { hipY: 0.98, torso: 0.57, neck: 0.11, headOff: 0.18, headR: 0.15, upperArm: 0.43, foreArm: 0.4, thigh: 0.49, shin: 0.49, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.15 },
+  // OG BLASTFORGE, AU BLASTFORGE, SUPERIOR, FORGE-88, DEMON-666, ROBO-FORGE, PLANET PRIME, WEAK BLASTFORGE
+  { hipY: 1.07, torso: 0.57, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.43, foreArm: 0.4, thigh: 0.49, shin: 0.49, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.18 },
+  { hipY: 1.07, torso: 0.57, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.43, foreArm: 0.4, thigh: 0.49, shin: 0.49, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.17 },
+  { hipY: 1.07, torso: 0.57, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.43, foreArm: 0.4, thigh: 0.49, shin: 0.49, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.17 },
+  { hipY: 1.02, torso: 0.57, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.43, foreArm: 0.4, thigh: 0.49, shin: 0.49, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.16 },
+  { hipY: 1.07, torso: 0.57, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.43, foreArm: 0.4, thigh: 0.49, shin: 0.49, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.17 },
+  { hipY: 1.07, torso: 0.57, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.43, foreArm: 0.4, thigh: 0.49, shin: 0.49, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.17 },
+  { hipY: 1.07, torso: 0.57, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.43, foreArm: 0.4, thigh: 0.49, shin: 0.49, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.20 },
+  { hipY: 0.92, torso: 0.57, neck: 0.1, headOff: 0.18, headR: 0.15, upperArm: 0.43, foreArm: 0.4, thigh: 0.49, shin: 0.49, shoulderZ: 0.25, hipZ: 0.12, shoulderDrop: 0.06, bodyR: 0.14 },
 ];
 
 // 11 pose parameters + root vertical offset. Angles are absolute, measured from straight down, positive forward.

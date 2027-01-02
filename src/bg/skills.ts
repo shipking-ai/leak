@@ -31,8 +31,8 @@ export interface HitDef {
   leech?: number;
   w: number;
 }
-export interface Shot { at: number; speed: number; r: number; life: number; yaw?: number; dmg: number; stun: number; kb: number; up: number; boom?: number; /** passes through people and hits again every n frames */ every?: number; kind: 'slag' | 'shard' | 'orb' | 'edge' | 'ice' | 'void' | 'drake' | 'cannon' | 'moon' | 'bullet' | 'nade' | 'knife' | 'gum' | 'round' | 'mirror' | 'hook' | 'rock' | 'scythe' | 'gale'; /** drags everybody within this distance toward it */ draw?: number; ice?: boolean; pull?: boolean; chain?: number; leech?: number; brk?: boolean; }
-export interface Blast { at: number; fwd: number; side?: number; r: number; dmg: number; stun: number; kb: number; up: number; brk?: boolean; seek?: boolean; kind: 'fire' | 'bolt' | 'glass' | 'shadow' | 'blood' | 'ice' | 'star' | 'lava' | 'drake' | 'sea' | 'moon' | 'bullet' | 'gum' | 'wire' | 'mirror' | 'grav' | 'reap' | 'gust'; }
+export interface Shot { at: number; speed: number; r: number; life: number; yaw?: number; dmg: number; stun: number; kb: number; up: number; boom?: number; /** passes through people and hits again every n frames */ every?: number; kind: 'slag' | 'shard' | 'orb' | 'edge' | 'ice' | 'void' | 'drake' | 'cannon' | 'moon' | 'bullet' | 'nade' | 'knife' | 'gum' | 'round' | 'mirror' | 'hook' | 'rock' | 'blaze' | 'lion' | 'bolt' | 'scythe' | 'gale'; /** drags everybody within this distance toward it */ draw?: number; ice?: boolean; pull?: boolean; chain?: number; leech?: number; brk?: boolean; }
+export interface Blast { at: number; fwd: number; side?: number; r: number; dmg: number; stun: number; kb: number; up: number; brk?: boolean; seek?: boolean; kind: 'fire' | 'blaze' | 'bolt' | 'glass' | 'shadow' | 'blood' | 'ice' | 'star' | 'lava' | 'drake' | 'sea' | 'moon' | 'bullet' | 'gum' | 'wire' | 'mirror' | 'grav' | 'reap' | 'gust'; }
 export interface Grab { dur: number; rel: number; dmg: number; kb: number; up: number; back?: boolean; run?: number; /** victim path: frame, ahead, height */ path: [number, number, number][]; tick?: [number, number]; /** what the throw does on top of throwing */ ice?: number; boom?: number; chain?: number; leech?: number; /** a finisher: the throw at the end always puts them down */ fatal?: boolean; }
 export interface Skill {
   id: string; name: string; dur: number; cd: number; range: number;
@@ -278,6 +278,78 @@ export const KITS: Record<CharId, Kit> = {
       { id: 'headwind', name: 'Headwind', dur: 60, cd: 660, range: 9, armor: [6, 30], hits: [h(22, 1, 1.7, 13, 40, 22, 6, 1.4, { to: 27, len: 7, brk: true })], blasts: [0, 1, 2].map((i) => ({ at: 24 + i * 4, fwd: 2.6 + i * 2.2, r: 1.5, dmg: 4, stun: 30, kb: 8, up: 7, kind: 'gust' as const })) },
     ],
     super: { id: 'samedream', name: 'The Same Dream', dur: 146, cd: 0, range: 12, armor: [0, 130], go: [[20, 96, 3.5]], hits: [h(22, 0, 6.8, 3.2, 30, -5, 2, 0.1, { to: 96, every: 9, radial: true, brk: true }), h(114, 0, 7.2, 31, 54, 22, 14, 1.9, { to: 119, radial: true, brk: true, otg: true })] } },
+  // OG BLASTFORGE: the strongest thing any universe made of this man
+  24: { hp: 150, might: 1.3, run: 5.5, sprint: 8.2, weight: 1.4, m1: [m(8, 3, 10, 6, 3.1), m(9, 3, 11, 6.5, 3.2), m(9, 3, 12, 7.5, 3.4), m(12, 4, 22, 12, 4.4, 1.5)],
+    skills: [
+      { id: 'twofires', name: 'Two Fires', dur: 52, cd: 390, range: 15, shots: [0, 1, 2].map((i) => ({ at: 16 + i * 6, yaw: (i - 1) * 0.16, speed: 23, r: 0.8, life: 64, dmg: 9, stun: 32, kb: 8, up: 5, boom: 2.5, kind: 'blaze' as const })) },
+      { id: 'conquest', name: 'Conquest', dur: 70, cd: 600, range: 10, armor: [0, 50], blasts: [3, 5.2, 7.4, 9.6].map((fwd, i) => ({ at: 26 + i * 5, fwd, r: 2, dmg: 10, stun: 36, kb: 4, up: 12, brk: true, kind: 'blaze' as const })) },
+      { id: 'untouchable', name: 'Out of Phase', dur: 60, cd: 600, range: 13, inv: [4, 34], blink: { a: 9, b: 24, how: 'under' }, hits: [h(28, 0.2, 2.7, 20, 44, 14, 8, 1.5, { to: 33, radial: true, brk: true })] },
+      { id: 'therule', name: 'That Is the Rule', dur: 44, cd: 780, range: 4, armor: [0, 24], go: [[5, 18, 9]], hits: [h(12, 0.9, 1.2, 3, 30, 0, 0, 0.4, { to: 19, grab: true, brk: true })], grab: { dur: 88, rel: 62, dmg: 22, kb: 18, up: 9, tick: [9, 1], path: [[0, 0.9, 0], [14, 0.95, 0.7], [54, 0.95, 0.9], [62, 1, 0.8]] } },
+    ],
+    super: { id: 'trueform', name: 'True Form', dur: 156, cd: 0, range: 13, armor: [0, 140], inv: [0, 20], hits: [h(28, 0, 8.4, 3, 34, -5, 2, 0.2, { to: 96, every: 10, radial: true, brk: true }), h(120, 0, 9.4, 40, 60, 20, 15, 2.2, { to: 126, radial: true, brk: true, otg: true })] } },
+  // AU BLASTFORGE: armour on nearly everything, and fire you can stand behind
+  25: { hp: 124, might: 1.02, run: 5.2, sprint: 7.8, weight: 1.3, m1: [m(8, 3, 10, 5.5, 3.0), m(9, 3, 10, 6, 3.1), m(9, 3, 12, 6.5, 3.3), m(13, 4, 22, 11, 4.1, 1.35)],
+    skills: [
+      { id: 'girder', name: 'Girder', dur: 50, cd: 420, range: 15, shots: [{ at: 20, speed: 27, r: 0.9, life: 60, dmg: 6, stun: 32, kb: 6, up: 2, every: 6, brk: true, kind: 'blaze' }] },
+      { id: 'framework', name: 'Framework', dur: 66, cd: 600, range: 10, armor: [6, 44], blasts: [0, 1, 2, 3, 4].map((i) => ({ at: 22 + i * 5, fwd: 2.4 + i * 1.7, side: i % 2 ? 0.7 : -0.7, r: 1.7, dmg: 8, stun: 34, kb: 3, up: 11, brk: true, kind: 'blaze' as const })) },
+      { id: 'loadbearing', name: 'Load-Bearing', dur: 58, cd: 540, range: 5.5, armor: [0, 46], go: [[16, 26, 12]], hits: [h(24, 0.7, 2.1, 18, 42, 18, 6, 1.5, { to: 29, brk: true })] },
+      { id: 'cage', name: 'Cage', dur: 74, cd: 780, range: 8, armor: [0, 40], hits: [h(18, 0, 6.2, 2.6, 34, -6, 0, 0.2, { to: 42, every: 8, radial: true, brk: true }), h(54, 0, 4.2, 14, 44, 6, 13, 1.5, { to: 59, radial: true, brk: true })] },
+    ],
+    super: { id: 'cathedral', name: 'Cathedral', dur: 150, cd: 0, range: 12, armor: [0, 134], hits: [h(28, 0, 7.6, 3, 34, -5, 1, 0.1, { to: 92, every: 11, radial: true, brk: true }), h(116, 0, 8.4, 34, 56, 14, 18, 2, { to: 122, radial: true, brk: true, otg: true })], blasts: [0, 1, 2, 3, 4, 5].map((i) => ({ at: 60 + i * 9, fwd: Math.cos(i * 1.047) * 4.4, side: Math.sin(i * 1.047) * 4.4, r: 2, dmg: 4, stun: 34, kb: 2, up: 6, kind: 'blaze' as const })) } },
+  // SUPERIOR: reach, style, and animals
+  26: { hp: 112, might: 1.1, run: 5.8, sprint: 8.7, weight: 1.05, m1: [m(7, 3, 9, 5.5, 3.3), m(8, 3, 10, 6, 3.4), m(9, 3, 11, 6.5, 3.6), m(12, 4, 20, 11, 4.4, 1.3)],
+    skills: [
+      { id: 'lion', name: 'Charging Lion', dur: 56, cd: 480, range: 16, shots: [{ at: 22, speed: 20, r: 1.35, life: 84, dmg: 8, stun: 34, kb: 7, up: 5, every: 9, boom: 3, brk: true, kind: 'lion' }] },
+      { id: 'brushstroke', name: 'Brushstroke', dur: 52, cd: 420, range: 6, armor: [4, 24], go: [[8, 20, 11]], hits: [h(18, 0.3, 3.1, 16, 40, 14, 6, 1.3, { to: 24, radial: true, brk: true })] },
+      { id: 'encore', name: 'Encore', dur: 74, cd: 600, range: 11, leap: { at: 10, air: 32, h: 6 }, land: h(0, 0, 4.1, 18, 42, 10, 12, 1.5, { radial: true, brk: true }) },
+      { id: 'pride', name: 'Two More', dur: 68, cd: 720, range: 15, shots: [-1, 1].map((i) => ({ at: 20, yaw: i * 0.34, speed: 17, r: 1.1, life: 80, dmg: 6, stun: 32, kb: 5, up: 5, every: 9, boom: 2.6, brk: true, kind: 'lion' as const })) },
+    ],
+    super: { id: 'masterpiece', name: 'Masterpiece', dur: 148, cd: 0, range: 14, armor: [0, 130], shots: [0, 1, 2, 3].map((i) => ({ at: 34 + i * 12, yaw: (i - 1.5) * 0.3, speed: 21, r: 1.4, life: 80, dmg: 5, stun: 34, kb: 4, up: 4, every: 9, boom: 3, brk: true, kind: 'lion' as const })), hits: [h(26, 0, 7, 3, 32, -4, 1, 0.1, { to: 84, every: 11, radial: true, brk: true }), h(112, 0, 8, 31, 54, 20, 13, 1.9, { to: 118, radial: true, brk: true, otg: true })] } },
+  // FORGE-88: freeze with one hand, and then there is the other hand
+  27: { hp: 106, might: 1.04, run: 6.1, sprint: 9.1, weight: 0.95, m1: [m(7, 3, 8, 5, 3.1), m(7, 3, 9, 5.5, 3.2), m(8, 3, 11, 6, 3.5), m(11, 4, 20, 10, 4.2, 1.25)],
+    skills: [
+      { id: 'lefthand', name: 'Left Hand', dur: 50, cd: 600, range: 7.5, hits: [h(18, 1, 1.15, 9, 60, 0, 0, 0.8, { to: 23, len: 6.4, ice: true, brk: true })] },
+      { id: 'righthand', name: 'Right Hand', dur: 52, cd: 420, range: 6, armor: [6, 22], go: [[8, 18, 15]], hits: [h(17, 0.8, 1.9, 18, 42, 16, 9, 1.5, { to: 22, brk: true })] },
+      { id: 'flashboil', name: 'Flash Boil', dur: 62, cd: 600, range: 11, blasts: [0, 1, 2, 3].map((i) => ({ at: 20 + i * 5, fwd: 2.6 + i * 1.9, r: 1.8, dmg: 9, stun: 34, kb: 4, up: 12, brk: true, kind: 'blaze' as const })) },
+      { id: 'blackice', name: 'Black Ice', dur: 58, cd: 660, range: 12, inv: [4, 24], blink: { a: 7, b: 18, how: 'under' }, hits: [h(22, 0.3, 2.3, 8, 34, 0, 0, 0.8, { to: 25, radial: true, brk: true }), h(34, 0.4, 2.5, 11, 42, 13, 9, 1.4, { to: 38, radial: true, brk: true })] },
+    ],
+    super: { id: 'bothhands', name: 'Both Hands', dur: 148, cd: 0, range: 12, armor: [0, 132], hits: [h(26, 0, 7.4, 3, 34, -4, 0, 0.1, { to: 90, every: 11, radial: true, brk: true }), h(114, 0, 8, 33, 56, 18, 15, 2, { to: 120, radial: true, brk: true, otg: true })] } },
+  // DEMON-666: horns first, and it burns afterwards
+  28: { hp: 116, might: 1.12, run: 5.8, sprint: 9, weight: 1.15, m1: [m(7, 3, 10, 5.5, 3.1), m(8, 3, 10, 6, 3.2), m(9, 3, 12, 7, 3.5), m(12, 4, 22, 12, 4.3, 1.4)],
+    skills: [
+      { id: 'brimstone', name: 'Brimstone', dur: 56, cd: 450, range: 15, shots: [0, 1, 2, 3].map((i) => ({ at: 16 + i * 5, yaw: [-0.18, 0.18, -0.06, 0.06][i], speed: 21, r: 0.75, life: 62, dmg: 7, stun: 30, kb: 7, up: 6, boom: 2.3, kind: 'blaze' as const })) },
+      { id: 'hornsfirst', name: 'Horns First', dur: 60, cd: 480, range: 12, armor: [4, 36], go: [[12, 34, 24]], hits: [h(14, 0.8, 1.6, 17, 42, 14, 14, 1.5, { to: 34, brk: true })] },
+      { id: 'wingbeat', name: 'Wingbeat', dur: 58, cd: 600, range: 7, armor: [0, 32], hits: [h(20, 0, 5.4, 14, 40, 22, 9, 1.3, { to: 26, radial: true, brk: true })] },
+      { id: 'collect', name: 'Collect', dur: 44, cd: 780, range: 4, go: [[5, 17, 11]], hits: [h(11, 0.9, 1.2, 3, 30, 0, 0, 0.4, { to: 18, grab: true, brk: true })], grab: { dur: 92, rel: 66, dmg: 19, kb: 10, up: -4, tick: [8, 1], path: [[0, 0.9, 0], [16, 0.9, 1.2], [50, 0.9, 3], [60, 0.9, 2.8], [66, 1, 0]] } },
+    ],
+    super: { id: 'openfloor', name: 'Open the Floor', dur: 150, cd: 0, range: 12, armor: [0, 134], hits: [h(28, 0, 7.6, 3, 34, -6, 0, 0.1, { to: 94, every: 11, radial: true, brk: true }), h(116, 0, 8.4, 35, 58, 14, 20, 2.1, { to: 122, radial: true, brk: true, otg: true })], blasts: [0, 1, 2, 3, 4, 5].map((i) => ({ at: 40 + i * 11, fwd: 3, seek: true, r: 2, dmg: 4, stun: 34, kb: 1, up: 6, brk: true, kind: 'blaze' as const })) } },
+  // ROBO-FORGE: optimal range, optimal angle, no opinions
+  29: { hp: 118, might: 1.04, run: 5.6, sprint: 9.4, weight: 1.3, m1: [m(7, 3, 9, 5.5, 3.0), m(7, 3, 9, 5.5, 3.1), m(8, 3, 11, 6.5, 3.5), m(12, 4, 21, 11, 4.2, 1.35)],
+    skills: [
+      { id: 'salvo', name: 'Salvo', dur: 54, cd: 420, range: 17, shots: [0, 1, 2, 3, 4].map((i) => ({ at: 12 + i * 5, yaw: [0, -0.06, 0.06, -0.03, 0.03][i], speed: 38, r: 0.5, life: 44, dmg: 5, stun: 26, kb: 4, up: 2, boom: 1.3, kind: 'bolt' as const })) },
+      { id: 'targetlock', name: 'Target Lock', dur: 64, cd: 600, range: 14, armor: [0, 30], hits: [h(28, 1, 0.95, 3.4, 30, 1, 0, 0.2, { to: 46, every: 4, len: 12, brk: true })] },
+      { id: 'ram', name: 'Full Thrust', dur: 56, cd: 480, range: 13, armor: [4, 34], go: [[10, 30, 30]], hits: [h(12, 0.7, 1.6, 16, 40, 18, 7, 1.4, { to: 31, brk: true })] },
+      { id: 'recalculate', name: 'Recalculate', dur: 58, cd: 660, range: 14, inv: [4, 24], blink: { a: 7, b: 18, how: 'under' }, hits: [h(22, 0.6, 2.2, 18, 42, 9, 13, 1.5, { to: 27, brk: true })] },
+    ],
+    super: { id: 'terminate', name: 'Terminate', dur: 150, cd: 0, range: 15, armor: [0, 134], hits: [h(24, 0, 6.8, 3, 32, -5, 1, 0.1, { to: 64, every: 10, radial: true, brk: true }), h(76, 1, 2.2, 5, 32, 1, 1, 0.3, { to: 112, every: 7, len: 13, brk: true }), h(118, 1, 2.8, 22, 54, 24, 10, 1.9, { to: 124, len: 13, brk: true, otg: true })] } },
+  // PLANET PRIME: slowest man in the game, and the last one standing
+  30: { hp: 190, might: 1.34, run: 4.4, sprint: 6.6, weight: 2.1, m1: [m(11, 4, 12, 7.5, 3.2, 1.2), m(12, 4, 13, 8, 3.3, 1.2), m(13, 4, 15, 9, 3.5, 1.3), m(17, 5, 26, 15, 4.4, 1.7)],
+    skills: [
+      { id: 'smallmoon', name: 'Small Moon', dur: 70, cd: 540, range: 15, armor: [0, 40], shots: [{ at: 30, speed: 17, r: 1.7, life: 80, dmg: 22, stun: 44, kb: 13, up: 10, boom: 3.8, brk: true, kind: 'rock' }] },
+      { id: 'tectonics', name: 'Tectonics', dur: 76, cd: 600, range: 12, armor: [0, 56], blasts: [0, 1, 2, 3, 4].map((i) => ({ at: 26 + i * 5, fwd: 2.8 + i * 2, r: 2.1, dmg: 9, stun: 36, kb: 4, up: 13, brk: true, kind: 'grav' as const })) },
+      { id: 'hightide', name: 'High Tide', dur: 68, cd: 600, range: 8, armor: [0, 50], hits: [h(28, 0, 6.4, 17, 44, 24, 8, 1.5, { to: 34, radial: true, brk: true })] },
+      { id: 'orbit', name: 'Pulled Into Orbit', dur: 84, cd: 780, range: 11, armor: [0, 64], hits: [h(20, 0, 9.4, 2.6, 34, -9, 1, 0.1, { to: 48, every: 8, radial: true, brk: true }), h(62, 0, 4.8, 18, 46, 12, 12, 1.7, { to: 68, radial: true, brk: true })] },
+    ],
+    super: { id: 'extinction', name: 'Extinction Event', dur: 160, cd: 0, range: 14, armor: [0, 146], hits: [h(30, 0, 9.4, 3, 36, -6, 2, 0.1, { to: 100, every: 11, radial: true, brk: true }), h(126, 0, 10, 42, 62, 18, 18, 2.3, { to: 132, radial: true, brk: true, otg: true })], blasts: [0, 1, 2, 3, 4, 5, 6].map((i) => ({ at: 44 + i * 10, fwd: 3, seek: true, r: 2.3, dmg: 5, stun: 36, kb: 1, up: 5, brk: true, kind: 'grav' as const })) } },
+  // WEAK BLASTFORGE: the hard mode. Fast feet, small fire, and one wish
+  31: { hp: 84, might: 0.8, run: 7.2, sprint: 10.8, weight: 0.7, m1: [m(5, 3, 7, 4, 3.0), m(6, 3, 8, 4, 3.1), m(7, 3, 9, 4.5, 3.3), m(10, 4, 18, 8, 3.8, 1.15)],
+    skills: [
+      { id: 'sparkler', name: 'Sparkler', dur: 40, cd: 240, range: 9, hits: [h(12, 0.9, 1, 4, 34, 2, 1, 0.4, { to: 30, every: 6, len: 3.4 })] },
+      { id: 'smallfire', name: 'Small Fire', dur: 42, cd: 240, range: 13, shots: [{ at: 16, speed: 24, r: 0.5, life: 50, dmg: 7, stun: 32, kb: 5, up: 3, kind: 'blaze' }] },
+      { id: 'waitwait', name: 'Wait, Wait, WAIT', dur: 54, cd: 420, range: 6, inv: [2, 30], go: [[4, 18, -6], [30, 42, 26]], hits: [h(36, 0.7, 1.7, 15, 42, 12, 8, 1.3, { to: 42, brk: true })] },
+      { id: 'hotwax', name: 'Hot Wax', dur: 50, cd: 540, range: 9, blasts: [{ at: 20, fwd: 3, seek: true, r: 1.9, dmg: 10, stun: 70, kb: 0, up: 2, brk: true, kind: 'blaze' }] },
+    ],
+    super: { id: 'twocandles', name: 'Two Whole Candles', dur: 140, cd: 0, range: 11, armor: [0, 122], hits: [h(30, 0, 7.8, 2.6, 32, -5, 1, 0.1, { to: 84, every: 11, radial: true, brk: true }), h(106, 0, 8.4, 32, 54, 18, 14, 1.8, { to: 112, radial: true, brk: true, otg: true })] } },
 };
 /** What the hull throws up as it goes under. */
 function round11(kind: Blast['kind'] = 'sea'): Blast[] { return Array.from({ length: 10 }, (_, i) => ({ at: 54 + i * 5, fwd: 5 + Math.cos(i * 2.4) * (3 + i * 0.7), side: Math.sin(i * 2.4) * (3 + i * 0.7), r: 2.6, dmg: 14, stun: 36, kb: 6, up: 14, brk: true, kind })); }
@@ -344,6 +416,14 @@ export const FORGED: Partial<Record<CharId, Set4>> = {
   22: forge('Reaper', { kind: 'scythe', speed: 16, life: 60, every: 10, dmg: 6, kb: 2, up: 1, brk: true }, { dur: 58, range: 11, inv: [6, 24], blink: { a: 9, b: 19, how: 'under' }, go: [], blasts: line('reap', 3, { dmg: 6 }) }, { at: 24, to: 29, fwd: 0.4, len: 2, dmg: 16, kb: 11, up: 6 }, { kb: 16, up: 9, tick: [8, 2] }),
   // wind: three cuts before the first one lands
   23: forge('Gale', [-0.07, 0.07, 0].map((yaw, i) => ({ kind: 'gale' as const, at: 13 + i * 4, yaw, speed: 32, dmg: 6, kb: 4, up: 1 })), { dur: 46, range: 10, go: [[9, 19, 27]] }, { dmg: 16, kb: 18, up: 5 }, { kb: 23, up: 8, tick: [5, 2] }),
+  24: forge('Shadowfire', { kind: 'blaze', speed: 25, dmg: 13, kb: 9, up: 6, boom: 2.8, brk: true }, { dur: 58, range: 11, inv: [5, 24], blasts: line('blaze', 4, { dmg: 7 }) }, { dmg: 18, kb: 12, up: 9 }, { kb: 20, up: 12, boom: 2.8 }),
+  25: forge('Built', { kind: 'blaze', speed: 27, life: 60, every: 7, dmg: 6, kb: 5, up: 2, brk: true }, { dur: 56, range: 9, armor: [4, 30], blasts: line('blaze', 4, { dmg: 6, up: 12 }) }, { dmg: 17, kb: 13, up: 6 }, { kb: 18, up: 9, boom: 2.2 }),
+  26: forge('Lion', { kind: 'lion', speed: 22, life: 70, every: 9, dmg: 6, kb: 6, up: 5, boom: 2.6, brk: true }, { dur: 54, range: 10, go: [[9, 20, 20]] }, { dmg: 18, kb: 15, up: 7 }, { kb: 20, up: 10, boom: 2.4 }),
+  27: forge('Both', [-0.1, 0.1].map((yaw, i) => ({ kind: 'blaze' as const, at: 14 + i * 5, yaw, speed: 26, dmg: 8, kb: 7, up: 5, boom: 2.2, brk: true })), { dur: 56, range: 10, blasts: line('blaze', 3, { dmg: 7 }) }, { dmg: 17, kb: 11, up: 9 }, { kb: 18, up: 11, boom: 2.2 }),
+  28: forge('Hell', [-0.14, 0.14, 0].map((yaw, i) => ({ kind: 'blaze' as const, at: 13 + i * 4, yaw, speed: 24, dmg: 6, kb: 7, up: 6, boom: 2.2, brk: true })), { dur: 56, range: 11, armor: [4, 28], go: [[9, 24, 22]] }, { dmg: 18, kb: 14, up: 12 }, { kb: 14, up: 16, boom: 2.6, tick: [7, 1] }),
+  29: forge('Replica', [0, -0.06, 0.06].map((yaw, i) => ({ kind: 'bolt' as const, at: 12 + i * 4, yaw, speed: 38, dmg: 6, kb: 5, up: 2, boom: 1.6, brk: true })), { dur: 50, range: 12, go: [[8, 20, 29]] }, { dmg: 17, kb: 16, up: 5 }, { kb: 22, up: 6, tick: [6, 1] }),
+  30: forge('Planet', { kind: 'rock', speed: 20, r: 1.3, dmg: 15, kb: 11, up: 9, boom: 3, brk: true }, { dur: 66, range: 10, armor: [0, 34], blasts: line('grav', 5, { dmg: 6, up: 13 }) }, { dmg: 20, kb: 12, up: 12 }, { kb: 14, up: 18, boom: 3 }),
+  31: forge('Small', { kind: 'blaze', speed: 27, dmg: 9, kb: 6, up: 4 }, { dur: 44, range: 9, go: [[7, 17, 20]] }, { dmg: 14, kb: 10, up: 6 }, { kb: 14, up: 8 }),
 };
 /** The four specials a fighter has right now. */
 /** The four moves on the buttons right now: awakened, forged from a stolen power, or the usual ones. */
@@ -377,6 +457,14 @@ export const FINISH: Record<CharId, Skill> = {
   21: fin(21, 'What Goes Up', 138, 104, 5, 6, [[0, 1.1, 0], [14, 1.1, 0.1], [30, 1.3, 1.4], [56, 1.4, 4.6], [82, 1.4, 5.2], [94, 1.4, 5.2], [104, 1.4, 0]]),
   22: fin(22, 'Last Rites for Nobody', 132, 98, 12, 6, [[0, 1.3, 0], [14, 1.25, 0], [30, 1.3, 0.5], [60, 1.35, 0.7], [90, 1.35, 0.7], [98, 1.35, 0.5]]),
   23: fin(23, 'Table for One', 128, 96, 22, 9, [[0, 1.1, 0], [12, 1.15, 0], [30, 1.2, 0.5], [60, 1.2, 1.1], [86, 1.2, 1.2], [96, 1.3, 0.9]]),
+  24: fin(24, 'Only I Get To', 138, 104, 24, 10, [[0, 1.1, 0], [16, 1.15, 0.5], [40, 1.2, 1.3], [90, 1.2, 1.5], [104, 1.2, 0.9]]),
+  25: fin(25, 'Something That Lasts', 134, 100, 10, 14, [[0, 1.1, 0], [16, 1.2, 0.3], [44, 1.5, 0.6], [88, 1.5, 0.9], [100, 1.5, 0.6]]),
+  26: fin(26, 'Critics', 132, 98, 22, 9, [[0, 1.1, 0], [16, 1.15, 0.2], [40, 1.25, 0.9], [84, 1.25, 1.6], [98, 1.25, 1.2]]),
+  27: fin(27, 'Thermal Shock', 132, 98, 14, 9, [[0, 1.1, 0], [16, 1.1, 0.1], [50, 1.1, 0.1], [88, 1.1, 0.1], [98, 1.1, 0.1]]),
+  28: fin(28, 'Downstairs', 136, 102, 4, 4, [[0, 1.1, 0], [16, 1.1, 0.7], [44, 1.1, 2.6], [82, 1.1, 3.6], [94, 1.1, 3.6], [102, 1.1, 0]]),
+  29: fin(29, 'Power Level: Negligible', 134, 102, 26, 8, [[0, 1.2, 0], [16, 1.25, 0.5], [44, 1.25, 0.6], [90, 1.25, 0.6], [102, 1.25, 0.6]]),
+  30: fin(30, 'One Rotation', 142, 108, 20, 16, [[0, 1.3, 0], [18, 1.4, 0.6], [40, 2, 1.4], [70, 2, 1.8], [98, 1.8, 1.8], [108, 1.5, 0]]),
+  31: fin(31, 'Blow It Out', 134, 104, 24, 10, [[0, 1, 0], [14, 1, 0], [40, 1, 0.1], [96, 1, 0.1], [104, 1, 0.1]]),
 };
 /** Two finishers everybody knows. Each fighter does them with their own power, and they take turns with the fighter's own. */
 export const SHARED: readonly Skill[] = [
